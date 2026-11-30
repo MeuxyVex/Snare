@@ -169,6 +169,10 @@ flowchart TB
 
 ## Game profiles
 
+The offline CLI supports [declarative profile rules](./tests/fixtures/detectors/README.md)
+that label existing findings by type and module. The example below illustrates the
+planned profile with symbols and game data.
+
 A game profile tells Snare what matters in your game. You write it once per build (or generate it from your symbols):
 
 ```yaml

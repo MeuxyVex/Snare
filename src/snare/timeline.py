@@ -11,10 +11,15 @@ import typer
 from snare.detectors.offline import classify
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding
+from snare.profiles import Profile, label_finding, load_profile
 from snare.report.html import render_html
 from snare.runs import load_run, save_run
 
 app = typer.Typer(help="Inspect offline JSONL timelines.")
+ProfileOption = Annotated[
+    Path | None,
+    typer.Option(exists=True, dir_okay=False, help="Optional YAML profile."),
+]
 
 
 def _signature(event: Event) -> tuple[str, str, str]:
@@ -41,11 +46,13 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
 
 
 def findings_with_events(
-    baseline: Iterable[Event], observed: Iterable[Event]
+    baseline: Iterable[Event], observed: Iterable[Event], profile: Profile | None = None
 ) -> Iterator[tuple[int, Finding, Event]]:
     for index, event in indexed_additions(baseline, observed):
         finding = classify(index, event)
         if finding is not None:
+            if profile is not None:
+                finding = label_finding(finding, profile)
             yield index, finding, event
 
 
@@ -72,13 +79,15 @@ def analyze(
     output_format: Annotated[
         Literal["json", "html"], typer.Option("--format", help="Output format.")
     ] = "json",
+    profile: ProfileOption = None,
 ) -> None:
     """Report selected findings from additional observed events."""
     try:
+        rules = load_profile(profile) if profile is not None else None
         findings: list[Finding] = []
         evidence: dict[str, Event] = {}
         for index, finding, event in findings_with_events(
-            read_events(baseline), read_events(observed)
+            read_events(baseline), read_events(observed), rules
         ):
             findings.append(finding)
             if output_format == "html":
@@ -107,14 +116,18 @@ def archive(
     runs_dir: Annotated[
         Path, typer.Option(file_okay=False, help="Root directory of saved runs.")
     ] = Path("runs"),
+    profile: ProfileOption = None,
 ) -> None:
     """Save an offline comparison under its observed run ID."""
     try:
         run = load_run(metadata)
+        rules = load_profile(profile) if profile is not None else None
         events = list(read_events(observed))
         findings = [
             finding
-            for _, finding, _ in findings_with_events(read_events(baseline), events)
+            for _, finding, _ in findings_with_events(
+                read_events(baseline), events, rules
+            )
         ]
         directory = save_run(runs_dir, run, events, findings)
     except (OSError, ValueError) as error:

@@ -79,3 +79,18 @@ Notes are saved separately in `markers.jsonl`, using the selected event's
 timestamp. Existing evidence references keep their original positions.
 The annotated view prints events and notes in timestamp order. At equal
 timestamps, it shows the recorded events before the notes.
+
+The YAML [demo profile](v1/profile.yaml) labels the synthetic integrity finding.
+Validate it or apply it during offline analysis:
+
+```sh
+uv run snare profile check tests/fixtures/detectors/v1/profile.yaml
+uv run snare timeline analyze tests/fixtures/detectors/v1/baseline.jsonl tests/fixtures/detectors/v1/observed.jsonl --profile tests/fixtures/detectors/v1/profile.yaml
+```
+
+Rules match a finding type and optionally its target module, compared without
+distinguishing case. The first matching rule supplies a label for an unlabeled
+finding. The label expresses the profile's interpretation of the existing evidence.
+Use the same `--profile` option with `timeline save-run` to keep labels in the
+saved findings and report. The [JSON Schema](../../../schemas/profile.schema.json)
+describes this format. Quote version strings such as `"1.0"`.
