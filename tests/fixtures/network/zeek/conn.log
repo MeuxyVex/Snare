@@ -1,0 +1,2 @@
+{"ts":1760000000.000000003,"uid":"C-fixture-1","id.orig_h":"192.0.2.10","id.orig_p":45231,"id.resp_h":"198.51.100.20","id.resp_p":443,"proto":"tcp","orig_bytes":2097152,"resp_bytes":64}
+{"ts":1760000000.000000002,"uid":"C-fixture-2","id.orig_h":"198.51.100.30","id.resp_h":"192.0.2.10","proto":"tcp"}

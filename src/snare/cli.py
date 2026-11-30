@@ -5,9 +5,11 @@ from typing import Annotated
 import typer
 
 from snare import __version__
+from snare.acquisition.volatility import app as memory_app
 from snare.compare import compare_runs
 from snare.config import app as config_app
 from snare.markers import app as marker_app
+from snare.network.zeek import app as network_app
 from snare.profiles import app as profile_app
 from snare.report.html import app as report_app
 from snare.runs import app as runs_app
@@ -41,6 +43,8 @@ app = typer.Typer(add_completion=False)
 app.callback(invoke_without_command=True)(root)
 app.add_typer(config_app, name="config")
 app.add_typer(marker_app, name="marker")
+app.add_typer(memory_app, name="memory")
+app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")
 app.add_typer(report_app, name="report")
 app.add_typer(runs_app, name="runs")
