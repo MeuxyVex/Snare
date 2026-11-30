@@ -535,11 +535,12 @@ runs/<run_id>/
 - **Acceptance:** An empty or populated runs folder opens in the browser. A selected run displays its existing report with evidence. The dashboard binds to loopback and exposes only the supported pages.
 - **Done:** 2026-11-30, commit 1e02f13. Verified local HTTP and the test suite on Python 3.11 and 3.13.
 
-### [~] P7.7 Compare saved findings offline
+### [x] P7.7 Compare saved findings offline
 - **Depends on:** P7.6, P2.12
 - **Goal:** Compare findings from two existing run directories in the local dashboard and CLI.
 - **Deliverables:** `snare compare`, a local comparison page, and tests for identical runs, changed findings, and duplicates.
 - **Acceptance:** The comparison shows added, removed, and unchanged findings, links to both reports, and leaves the saved runs intact.
+- **Done:** 2026-11-30, commit d0f720d. Verified JSON and dashboard comparisons on Python 3.11 and 3.13.
 
 ---
 
