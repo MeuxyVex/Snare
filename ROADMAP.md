@@ -379,11 +379,12 @@ runs/<run_id>/
 - **Acceptance:** A note records the selected event's time, survives reopening the run, and appears in the report and annotated view without changing existing timeline references.
 - **Done:** 2026-11-30, commit cf39404. Verified with saved runs on Python 3.11 and 3.13.
 
-### [~] P3.9 Profiles for offline findings
+### [x] P3.9 Profiles for offline findings
 - **Depends on:** P0.3, P2.12
 - **Goal:** Apply declarative game profiles to normalized findings.
 - **Deliverables:** A YAML loader, profile schema, `snare profile check`, and optional profile rules for offline analysis and saved runs.
 - **Acceptance:** The demo profile validates and labels a matching finding in JSON and HTML. Invalid profiles fail with a field or location, and findings retain their evidence.
+- **Done:** 2026-11-30, commit a9d8dba. Verified the exported schema, saved findings and report on Python 3.11 and 3.13.
 
 ---
 
