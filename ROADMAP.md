@@ -542,11 +542,12 @@ runs/<run_id>/
 - **Acceptance:** The comparison shows added, removed, and unchanged findings, links to both reports, and leaves the saved runs intact.
 - **Done:** 2026-11-30, commit d0f720d. Verified JSON and dashboard comparisons on Python 3.11 and 3.13.
 
-### [~] P7.8 Timeline and network context for saved comparisons
+### [x] P7.8 Timeline and network context for saved comparisons
 - **Depends on:** P7.7
 - **Goal:** Compare the sequence of saved events and the observed outbound destinations.
 - **Deliverables:** Timeline previews and destination overlap in the local comparison view, with tests.
 - **Acceptance:** Both event previews use time relative to their own first event. Destination overlap uses the full recorded timelines. Missing or invalid timelines leave the findings comparison available.
+- **Done:** 2026-11-30, commit 4ec61d0. Verified the local comparison on Python 3.11 and 3.13.
 
 ---
 
