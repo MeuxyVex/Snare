@@ -319,11 +319,12 @@ runs/<run_id>/
 - **Acceptance:** The list validates run metadata and sorts runs by start time. A report renders the selected run metadata, findings and linked timeline events. Both commands work without a VM.
 - **Done:** 2026-11-30, commit 24ab350. Verified with saved synthetic runs.
 
-### [~] P2.15 Save offline comparisons as runs
+### [x] P2.15 Save offline comparisons as runs
 - **Depends on:** P2.12, P2.14
 - **Goal:** Save a comparison of existing timelines in the standard run layout.
 - **Deliverables:** `snare timeline save-run`, synthetic metadata, tests, and a worked example.
 - **Acceptance:** An offline comparison saves metadata, timeline and findings together. The saved run appears in `runs list`, renders with `report run`, and cannot overwrite an existing run.
+- **Done:** 2026-11-30, commit 023417d. Verified the complete offline workflow on Python 3.11 and 3.13.
 
 ---
 
