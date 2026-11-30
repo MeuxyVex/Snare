@@ -12,7 +12,7 @@ Agentless, game-aware cheat analysis.
 Built for game developers and small anti-cheat teams.
 
 [![License: Apache 2.0](https://img.shields.io/badge/Apache_2.0-00E5B0?style=for-the-badge&label=License&labelColor=171B24)](LICENSE)
-![Status: early design](https://img.shields.io/badge/Early_design-FF625C?style=for-the-badge&label=Status&labelColor=171B24)
+![Status: offline prototype](https://img.shields.io/badge/Offline_prototype-FF625C?style=for-the-badge&label=Status&labelColor=171B24)
 ![Python 3.11+](https://img.shields.io/badge/3.11%2B-00E5B0?style=for-the-badge&label=Python&labelColor=171B24)
 
 ![Host: Linux](https://img.shields.io/badge/Linux-363D4D?style=flat-square&label=Host&labelColor=171B24)
@@ -30,7 +30,7 @@ Built for game developers and small anti-cheat teams.
 Snare is an open-source analysis sandbox built for game developers and small anti-cheat teams. You run a cheat next to your game inside an isolated virtual machine. Snare watches everything **from outside the VM**: memory, processes, kernel drivers and network traffic. It compares the result against a clean baseline and tells you what the cheat did to *your* game: which functions it hooks, which data it reads or writes, how it gets into memory, and who it talks to.
 
 > [!NOTE]
-> **Status: early design.** This README describes the target architecture. The capabilities below are planned, not a list of available features. See the [roadmap](#roadmap) and [detailed implementation plan](./ROADMAP.md).
+> **Status: working offline prototype.** On Windows or Linux, Snare can import recorded telemetry, compare two sessions, and show the findings in a local dashboard. The full lab and live analysis are still in development. See the [roadmap](#roadmap) and the [recorded evidence walkthrough](./docs/recorded-workflow.md).
 
 ## At a glance
 
@@ -247,15 +247,36 @@ snare/
 
 ## Roadmap
 
-From an isolated lab to game-aware analysis and AI-assisted investigation. See [ROADMAP.md](./ROADMAP.md) for the detailed plan.
+**Current stage · Working offline prototype.** You can try the full recorded
+workflow on Windows without a VM. It combines process, module, PE version, and
+network observations into one timeline and produces a saved report with linked
+evidence. The local dashboard can open those reports and compare saved runs.
 
-- [ ] **Phase 0: lab.** Hardened Windows guest on KVM/libvirt, snapshot restore, host-side PCAP.
-- [ ] **Phase 1: MVP.** Baseline vs. cheat runs, memory dumps, module and executable-memory diff, `Present` and inline hook detection, basic HTML report.
-- [ ] **Phase 2: game-aware.** Game profiles, symbol resolution, behaviour classification, unified timeline, JSON findings.
-- [ ] **Phase 3: interactive and network.** Browser desktop with markers, Zeek / Suricata, TLS handling.
-- [ ] **Phase 4: introspection.** Agentless VMI backend (DRAKVUF / LibVMI), EPT watches, kernel driver analysis.
-- [ ] **Phase 5: AI.** MCP server, Ghidra headless integration for disassembly.
-- [ ] **Ongoing: stealth.** VM detection test suite, hardening improvements.
+The checks below mark the parts that are implemented. A phase stays open until
+its remaining work is done. See [ROADMAP.md](./ROADMAP.md) for the detailed
+milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototype.
+
+- [ ] **Phase 0 · Lab**
+  - [x] Linux setup guide, offline Windows guest XML, device isolation checks, and a read-only libvirt preflight. The preflight was tested with simulated libvirt responses.
+  - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
+- [ ] **Phase 1 · MVP analysis**
+  - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
+  - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
+  - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
+- [ ] **Phase 2 · Game-aware analysis**
+  - [x] Validate YAML profiles, label matching offline findings, export JSON, and merge recorded timelines by wall time.
+  - [ ] Resolve game symbols and data structures and align live events on the host clock.
+- [ ] **Phase 3 · Interface and network**
+  - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
+  - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
+  - [ ] Add the live VM desktop, Suricata integration, and deeper protocol and TLS analysis.
+- [ ] **Phase 4 · Live introspection** · Live VMI, EPT memory watches, and kernel driver analysis are planned.
+- [ ] **Phase 5 · AI and deep static analysis** · The MCP server and Ghidra integration are planned.
+- [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
+
+**Next milestone.** Record one benign reference session on a dedicated Linux
+host, verify that the `clean` snapshot restores correctly, then feed its
+network and memory captures through the existing offline workflow.
 
 ---
 
