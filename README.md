@@ -282,6 +282,8 @@ invalid or a configured executable is unavailable.
 
 Try the [offline demo](./tests/fixtures/detectors/README.md) to compare synthetic
 events, generate findings, and open an HTML report from a Windows or Linux checkout.
+The [recorded evidence walkthrough](./docs/recorded-workflow.md) covers process,
+module, PE version, and network imports using synthetic exports.
 
 To browse saved analyses in a local dashboard, run `uv run snare dashboard`
 and open **http://127.0.0.1:8765** in your browser. The dashboard reads the

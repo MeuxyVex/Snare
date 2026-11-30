@@ -1,18 +1,20 @@
 """Import already recorded Zeek connection and DNS telemetry."""
 
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
 import typer
 from pydantic import BaseModel, Field, IPvAnyAddress, JsonValue, ValidationError
 
+from snare.external import find_analysis_tool, run_tool
 from snare.models import Event
 
-app = typer.Typer(help="Import recorded network telemetry.")
 EpochSeconds = Annotated[Decimal, Field(ge=0, le=253402300799, allow_inf_nan=False)]
 Port = Annotated[int, Field(strict=True, ge=0, le=65535)]
 ByteCount = Annotated[int, Field(strict=True, ge=0)]
@@ -20,6 +22,10 @@ LogType = Literal["conn", "dns"]
 Address = IPv4Address | IPv6Address
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NANOSECONDS = 1_000_000_000
+PCAP_HEADERS = {"a1b2c3d4", "d4c3b2a1", "a1b23c4d", "4d3cb2a1", "0a0d0d0a"}
+GuestIpOption = Annotated[
+    list[str] | None, typer.Option(help="Guest address for classifying direction.")
+]
 
 
 class ZeekRecord(BaseModel):
@@ -114,28 +120,71 @@ def _event(stamp: int, origin: int, row: ZeekRecord, guest_ips: set[Address]) ->
     )
 
 
-@app.command("import-zeek")
+def _normalized(
+    conn: Path | None, dns: Path | None, guest_ips: set[Address]
+) -> Iterator[Event]:
+    rows = _read_log(conn, "conn") if conn is not None else []
+    if dns is not None:
+        rows.extend(_read_log(dns, "dns"))
+    rows.sort(key=lambda item: item[0])
+    if rows:
+        origin = rows[0][0]
+        for stamp, row in rows:
+            yield _event(stamp, origin, row, guest_ips)
+
+
 def import_zeek(
     conn: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
     dns: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
-    guest_ip: Annotated[
-        list[str] | None, typer.Option(help="Guest address for classifying direction.")
-    ] = None,
+    guest_ip: GuestIpOption = None,
 ) -> None:
     """Convert JSON conn.log and dns.log files into an Event JSONL timeline."""
     if conn is None and dns is None:
         raise typer.BadParameter("Pass --conn, --dns, or both.")
     try:
         guest_ips = {ip_address(address) for address in guest_ip or []}
-        rows = _read_log(conn, "conn") if conn is not None else []
-        if dns is not None:
-            rows.extend(_read_log(dns, "dns"))
-        rows.sort(key=lambda item: item[0])
+        events = list(_normalized(conn, dns, guest_ips))
     except (OSError, ValueError) as error:
         typer.echo(f"Unable to import Zeek logs: {error}", err=True)
         raise typer.Exit(1) from error
+    for event in events:
+        typer.echo(event.model_dump_json())
 
-    if rows:
-        origin = rows[0][0]
-        for stamp, row in rows:
-            typer.echo(_event(stamp, origin, row, guest_ips).model_dump_json())
+
+def import_pcap(
+    capture: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    guest_ip: GuestIpOption = None,
+    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    timeout: Annotated[int, typer.Option(min=1, max=3600)] = 120,
+) -> None:
+    """Run Zeek on a saved PCAP file and print its normalized timeline."""
+    try:
+        guest_ips = {ip_address(address) for address in guest_ip or []}
+        source = capture.resolve(strict=True)
+        if not source.is_file():
+            raise ValueError("Expected a regular PCAP or PCAPNG file.")
+        with source.open("rb") as stream:
+            if stream.read(4).hex() not in PCAP_HEADERS:
+                raise ValueError("The capture does not have a PCAP or PCAPNG header.")
+        zeek = find_analysis_tool("zeek", config)
+        with TemporaryDirectory(prefix="snare-zeek-") as temp:
+            directory = Path(temp)
+            run_tool(
+                [zeek, "-r", str(source), "LogAscii::use_json=T"],
+                label="Zeek",
+                timeout=timeout,
+                directory=directory,
+            )
+            conn, dns = directory / "conn.log", directory / "dns.log"
+            events = list(
+                _normalized(
+                    conn if conn.is_file() else None,
+                    dns if dns.is_file() else None,
+                    guest_ips,
+                )
+            )
+    except (OSError, ValueError) as error:
+        typer.echo(f"Unable to import packet capture: {error}", err=True)
+        raise typer.Exit(1) from error
+    for event in events:
+        typer.echo(event.model_dump_json())

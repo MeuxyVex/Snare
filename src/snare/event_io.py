@@ -1,6 +1,8 @@
 """Read normalized event timelines from disk."""
 
+from codecs import BOM_UTF8
 from collections.abc import Iterable, Iterator
+from datetime import UTC
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -13,6 +15,8 @@ def read_events(path: Path) -> Iterator[Event]:
     with path.open("rb") as stream:
         previous = -1
         for number, line in enumerate(stream, start=1):
+            if number == 1:
+                line = line.removeprefix(BOM_UTF8)
             try:
                 event = Event.model_validate_json(line)
             except ValidationError as error:
@@ -41,3 +45,21 @@ def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]
         for index, event in enumerate(read_events(path))
         for ref in by_index.get(str(index), ())
     }
+
+
+def merge_recorded_events(paths: Iterable[Path]) -> Iterator[Event]:
+    """Rebase recorded events using wall time and file order for ties."""
+    timed = [
+        (event.wall_time.astimezone(UTC), event)
+        for path in paths
+        for event in read_events(path)
+    ]
+    timed.sort(key=lambda item: item[0])
+    if timed:
+        origin = timed[0][0]
+        for timestamp, event in timed:
+            delta = timestamp - origin
+            t_ns = (
+                (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+            ) * 1000
+            yield event.model_copy(update={"t_ns": t_ns})

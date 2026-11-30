@@ -1,0 +1,5 @@
+[
+  {"__children":[],"PID":4300,"Process":"demogame.exe","Name":"display.dll","Path":"c:/demo/display.dll","Base":2097152,"Size":65536,"LoadTime":null},
+  {"__children":[],"PID":4300,"Process":"DemoGame.exe","Name":"DemoExtension.dll","Path":"C:\\Demo\\DemoExtension.dll","Base":3145728,"Size":4096,"LoadTime":"2026-11-30T11:59:30+00:00"},
+  {"__children":[],"PID":4300,"Process":"DemoGame.exe","Name":null,"Path":null,"Base":null,"Size":null,"LoadTime":null}
+]

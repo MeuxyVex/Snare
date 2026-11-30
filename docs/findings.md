@@ -1,0 +1,24 @@
+# Offline findings
+
+Snare records evidence for each finding. A finding describes an observation or
+a difference in the available data. Confirm its significance using the run's
+profile, collection settings, and evidence before drawing conclusions.
+
+| Type | Observation |
+| --- | --- |
+| `access.cross_process` | The recorded event shows a process opening a handle that grants read or write access to another process. It does not establish that a read or write occurred. |
+| `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
+| `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |
+| `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |
+| `module.new` | One more occurrence of a named module was recorded for a process image. Comparison uses the process name, module name and recorded path. It does not identify how a module was loaded. |
+| `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |
+
+Inventory findings are informational. Compare inventories taken at a similar
+point in equivalent sessions. If the reference timeline contains no named rows
+of an inventory kind, Snare suppresses that kind of finding. Missing module
+names are skipped. Windows names and paths match without distinguishing case,
+and slash direction does not affect paths. Missing paths can change the match.
+The version rule reports a distinct added version once per module identity.
+
+To inspect the recorded evidence, follow a `timeline#N` reference in an HTML
+report. The number identifies a zero-based row in the observed timeline.

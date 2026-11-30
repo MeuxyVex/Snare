@@ -2,9 +2,17 @@
 
 from pathlib import Path
 from typing import Annotated
-from xml.etree.ElementTree import ParseError, TreeBuilder, XMLParser, parse
+from xml.etree.ElementTree import (
+    Element,
+    ParseError,
+    TreeBuilder,
+    XMLParser,
+    fromstring,
+)
 
 import typer
+
+GUEST_NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
 
 
 class _DomainTreeBuilder(TreeBuilder):
@@ -12,12 +20,17 @@ class _DomainTreeBuilder(TreeBuilder):
         raise ValueError("Domain XML must not contain a document type declaration.")
 
 
-def isolation_issues(path: Path) -> list[str]:
-    document = parse(path, parser=XMLParser(target=_DomainTreeBuilder())).getroot()
+def parse_domain_xml(xml: bytes | str) -> Element:
+    return fromstring(xml, parser=XMLParser(target=_DomainTreeBuilder()))
+
+
+def device_issues(document: Element) -> list[str]:
     if document.tag != "domain":
         raise ValueError("Expected a libvirt domain XML document.")
 
     issues = []
+    if document.find("devices") is None:
+        issues.append("Domain XML has no devices section to check.")
     if any(child.tag.startswith("{") for child in document):
         issues.append("Domain extensions are outside the offline guest policy.")
 
@@ -55,6 +68,7 @@ def isolation_issues(path: Path) -> list[str]:
         if (
             graphics.get("type") not in {"spice", "vnc"}
             or graphics.get("listen")
+            or graphics.get("autoport") not in {None, "no"}
             or len(listeners) != 1
             or listeners[0].attrib != {"type": "none"}
             or any(
@@ -68,6 +82,10 @@ def isolation_issues(path: Path) -> list[str]:
         ):
             issues.append("Disable SPICE clipboard sharing and file transfer.")
     return issues
+
+
+def isolation_issues(path: Path) -> list[str]:
+    return device_issues(parse_domain_xml(path.read_bytes()))
 
 
 def check_xml(

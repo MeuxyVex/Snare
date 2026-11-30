@@ -2,9 +2,9 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from ipaddress import ip_address
 
 from snare.models import Event
+from snare.network.summary import outbound_destination
 
 PREVIEW_LIMIT = 12
 
@@ -35,15 +35,7 @@ def summarize_timeline(events: Iterable[Event]) -> TimelineSummary:
             preview.append(PreviewEvent(event.t_ns - start, event.kind, event.source))
         total += 1
 
-        if (
-            event.source == "network"
-            and event.kind == "network.flow"
-            and event.data.get("direction") == "outbound"
-        ):
-            address = event.data.get("destination_ip")
-            if isinstance(address, str):
-                try:
-                    destinations.add(str(ip_address(address)))
-                except ValueError:
-                    continue
+        address = outbound_destination(event)
+        if address is not None:
+            destinations.add(address)
     return TimelineSummary(preview, total, destinations)
