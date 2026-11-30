@@ -32,4 +32,46 @@
       {% endif %}
     </section>
   {% endfor %}
+  <section aria-labelledby="timeline-comparison">
+    <h2 id="timeline-comparison">Timelines</h2>
+    <p class="muted">Each preview starts at the first recorded event in its run.</p>
+    <div class="comparison-meta">
+    {% for label, timeline in timelines %}
+      <div>
+        <h3>{{ label }}</h3>
+        {% if timeline is none %}
+          <p class="muted">Timeline unavailable.</p>
+        {% elif timeline.total == 0 %}
+          <p class="muted">No recorded events.</p>
+        {% else %}
+          <p class="muted">Showing {{ timeline.preview | length }} of {{ timeline.total }} events</p>
+          <ol class="panel event-list">
+            {% for event in timeline.preview %}
+              <li><span><code>{{ event.kind }}</code><br><small class="muted">{{ event.source }}</small></span><span>+{{ event.offset_ns }} ns</span></li>
+            {% endfor %}
+          </ol>
+        {% endif %}
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+  <section aria-labelledby="network-comparison">
+    <h2 id="network-comparison">Outbound destinations</h2>
+    {% if destination_groups is none %}
+      <p class="muted">Both timelines are needed to compare destinations.</p>
+    {% else %}
+      <div class="destinations">
+      {% for label, addresses in destination_groups %}
+        <div class="panel empty">
+          <strong>{{ label }} ({{ addresses | length }})</strong>
+          {% if addresses %}
+            <ul>{% for address in addresses %}<li><code>{{ address }}</code></li>{% endfor %}</ul>
+          {% else %}
+            <p class="muted">No destinations.</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  </section>
 {% endblock %}

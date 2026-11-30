@@ -94,6 +94,11 @@ IDs, timestamps, confidence scores, and evidence references are ignored when
 matching. Repeated findings are counted separately. Open each run's report to
 inspect its original evidence.
 
+The comparison also previews the first 12 events in each saved timeline.
+Times are relative to the first event in each run. The destination comparison
+uses all recorded outbound flow events, including events beyond the preview.
+It lists observed addresses from the data and does not classify their intent.
+
 The YAML [demo profile](v1/profile.yaml) labels the synthetic integrity finding.
 Validate it or apply it during offline analysis:
 

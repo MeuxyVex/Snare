@@ -30,8 +30,12 @@
     select:focus-visible, button:focus-visible { outline: 2px solid #73f7d7; outline-offset: .2rem }
     .comparison-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
     .comparison-item { display: block; overflow-wrap: anywhere }
+    .comparison-meta > * { min-width: 0 }
+    .event-list li { padding: .6rem .75rem; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr) auto }
+    .destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem }
+    .destinations li { display: block; padding: .4rem 0; overflow-wrap: anywhere }
     @media (max-width: 36rem) {
-      li, form, .comparison-meta { grid-template-columns: minmax(0, 1fr); gap: .5rem }
+      li, form, .comparison-meta, .destinations { grid-template-columns: minmax(0, 1fr); gap: .5rem }
       .mode { justify-self: start }
     }
   </style>

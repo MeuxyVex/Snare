@@ -7,8 +7,10 @@ from typer.testing import CliRunner
 from snare.cli import app
 from snare.compare import compare_findings
 from snare.event_io import read_events
+from snare.models import Event
 from snare.runs import load_findings, load_run, save_run
 from snare.web.dashboard import create_dashboard
+from snare.web.timeline_summary import PREVIEW_LIMIT, summarize_timeline
 
 FIXTURE = Path(__file__).parent / "fixtures" / "detectors" / "v1"
 
@@ -54,7 +56,51 @@ def test_saved_runs_compare_in_cli_and_dashboard(tmp_path: Path) -> None:
         assert "No removed findings." in page.text
         assert f'href="/runs/{left.name}"' in page.text
         assert f'href="/runs/{right.name}"' in page.text
+        assert "Showing 2 of 2 events" in page.text
+        assert "Showing 5 of 5 events" in page.text
+        assert "+200 ns" in page.text
+        assert "Only in compared run (1)" in page.text
+        assert "<code>192.0.2.20</code>" in page.text
         invalid = client.get(
             "/compare", params={"left": "../outside", "right": right.name}
         )
         assert invalid.status_code == 404
+
+        (left / "timeline.jsonl").write_text("invalid JSON", encoding="utf-8")
+        incomplete = client.get(
+            "/compare", params={"left": left.name, "right": right.name}
+        )
+        assert incomplete.status_code == 200
+        assert "Timeline unavailable." in incomplete.text
+        assert "Both timelines are needed" in incomplete.text
+        assert 'Added <span class="muted">(3)' in incomplete.text
+
+
+def test_network_summary_includes_records_beyond_the_preview() -> None:
+    event = next(read_events(FIXTURE / "baseline.jsonl"))
+    flows = [
+        Event.model_validate(
+            {
+                "t_ns": 1000 + index,
+                "wall_time": event.wall_time,
+                "source": "network",
+                "kind": "network.flow",
+                "data": {"direction": direction, "destination_ip": address},
+            }
+        )
+        for index, (direction, address) in enumerate(
+            [
+                ("outbound", "2001:db8::1"),
+                ("outbound", "2001:0db8::1"),
+                ("inbound", "192.0.2.5"),
+                ("outbound", "not-an-address"),
+            ]
+        )
+    ]
+    summary = summarize_timeline(
+        [event.model_copy(update={"t_ns": 100 + i}) for i in range(PREVIEW_LIMIT)]
+        + flows
+    )
+    assert [item.offset_ns for item in summary.preview] == list(range(PREVIEW_LIMIT))
+    assert summary.total == PREVIEW_LIMIT + len(flows)
+    assert summary.destinations == {"2001:db8::1"}
