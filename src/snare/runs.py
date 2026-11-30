@@ -1,13 +1,15 @@
 """Read the metadata of locally saved analyses."""
 
 import json
+from collections.abc import Iterable
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from pydantic import ValidationError
 
-from snare.models import Run
+from snare.models import Event, Finding, Run
 
 app = typer.Typer(help="Browse locally saved analysis runs.")
 
@@ -41,6 +43,38 @@ def list_runs(root: Path) -> list[Run]:
                 field = ".".join(map(str, issue["loc"])) or "document"
                 raise ValueError(f"{metadata}: {field}: {issue['msg']}") from error
     return sorted(runs, key=lambda run: (run.started_at, run.run_id), reverse=True)
+
+
+def save_run(
+    root: Path, run: Run, events: Iterable[Event], findings: list[Finding]
+) -> Path:
+    """Reserve a new run directory and publish its metadata after the artifacts."""
+    root.mkdir(parents=True, exist_ok=True)
+    directory = root / run.run_id
+    directory.mkdir()
+    with ExitStack() as rollback:
+        rollback.callback(directory.rmdir)
+        timeline_path = directory / "timeline.jsonl"
+        with timeline_path.open("x", encoding="utf-8", newline="\n") as stream:
+            rollback.callback(timeline_path.unlink, missing_ok=True)
+            for event in events:
+                stream.write(event.model_dump_json() + "\n")
+
+        findings_path = directory / "findings.json"
+        with findings_path.open("x", encoding="utf-8", newline="\n") as stream:
+            rollback.callback(findings_path.unlink, missing_ok=True)
+            json.dump(
+                [item.model_dump(mode="json") for item in findings], stream, indent=2
+            )
+            stream.write("\n")
+
+        pending = directory / ".metadata.json.tmp"
+        with pending.open("x", encoding="utf-8", newline="\n") as stream:
+            rollback.callback(pending.unlink, missing_ok=True)
+            stream.write(run.model_dump_json(indent=2) + "\n")
+        pending.replace(directory / "metadata.json")
+        rollback.pop_all()
+    return directory
 
 
 @app.command("list")

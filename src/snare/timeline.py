@@ -12,6 +12,7 @@ from snare.detectors.offline import classify
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding
 from snare.report.html import render_html
+from snare.runs import load_run, save_run
 
 app = typer.Typer(help="Inspect offline JSONL timelines.")
 
@@ -37,6 +38,15 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
     """Yield extra observed occurrences, matching event payloads without timestamps."""
     for _, event in indexed_additions(baseline, observed):
         yield event
+
+
+def findings_with_events(
+    baseline: Iterable[Event], observed: Iterable[Event]
+) -> Iterator[tuple[int, Finding, Event]]:
+    for index, event in indexed_additions(baseline, observed):
+        finding = classify(index, event)
+        if finding is not None:
+            yield index, finding, event
 
 
 @app.command()
@@ -67,14 +77,12 @@ def analyze(
     try:
         findings: list[Finding] = []
         evidence: dict[str, Event] = {}
-        for index, event in indexed_additions(
+        for index, finding, event in findings_with_events(
             read_events(baseline), read_events(observed)
         ):
-            finding = classify(index, event)
-            if finding is not None:
-                findings.append(finding)
-                if output_format == "html":
-                    evidence[f"timeline#{index}"] = event
+            findings.append(finding)
+            if output_format == "html":
+                evidence[f"timeline#{index}"] = event
     except (OSError, ValueError) as error:
         typer.echo(f"Timeline analysis failed: {error}", err=True)
         raise typer.Exit(1) from error
@@ -84,3 +92,32 @@ def analyze(
         typer.echo(
             json.dumps([item.model_dump(mode="json") for item in findings], indent=2)
         )
+
+
+@app.command("save-run")
+def archive(
+    baseline: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    observed: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    metadata: Annotated[
+        Path,
+        typer.Option(
+            exists=True, dir_okay=False, help="Metadata for the observed run."
+        ),
+    ],
+    runs_dir: Annotated[
+        Path, typer.Option(file_okay=False, help="Root directory of saved runs.")
+    ] = Path("runs"),
+) -> None:
+    """Save an offline comparison under its observed run ID."""
+    try:
+        run = load_run(metadata)
+        events = list(read_events(observed))
+        findings = [
+            finding
+            for _, finding, _ in findings_with_events(read_events(baseline), events)
+        ]
+        directory = save_run(runs_dir, run, events, findings)
+    except (OSError, ValueError) as error:
+        typer.echo(f"Unable to save run: {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(directory)
