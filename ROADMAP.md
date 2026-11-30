@@ -372,11 +372,12 @@ runs/<run_id>/
 - **Deliverables:** Bump `schemas/finding.schema.json` to `$id: .../v1`; document every `type` slug in `docs/findings.md`; add `snare schema diff` to detect breaking changes between versions; CHANGELOG entry.
 - **Acceptance:** `snare schema diff v1 v1` returns clean; a hand-crafted broken schema fails the check.
 
-### [~] P3.8 Markers for saved offline runs
+### [x] P3.8 Markers for saved offline runs
 - **Depends on:** P2.15
 - **Goal:** Annotate a saved event and view the note in the offline report.
 - **Deliverables:** `snare marker add`, saved `markers.jsonl`, an annotated timeline view, report integration, and tests.
 - **Acceptance:** A note records the selected event's time, survives reopening the run, and appears in the report and annotated view without changing existing timeline references.
+- **Done:** 2026-11-30, commit cf39404. Verified with saved runs on Python 3.11 and 3.13.
 
 ---
 
