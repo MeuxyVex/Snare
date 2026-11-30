@@ -7,33 +7,13 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
-from pydantic import ValidationError
 
 from snare.detectors.offline import classify
-from snare.models import Event
+from snare.event_io import read_events as read_events
+from snare.models import Event, Finding
 from snare.report.html import render_html
 
 app = typer.Typer(help="Inspect offline JSONL timelines.")
-
-
-def read_events(path: Path) -> Iterator[Event]:
-    """Read a timeline and report malformed rows with their file and line."""
-    with path.open("rb") as stream:
-        previous = -1
-        for number, line in enumerate(stream, start=1):
-            try:
-                event = Event.model_validate_json(line)
-            except ValidationError as error:
-                issue = error.errors(include_input=False, include_url=False)[0]
-                field = ".".join(map(str, issue["loc"]))
-                detail = f"{field}: {issue['msg']}" if field else issue["msg"]
-                raise ValueError(f"{path}:{number}: {detail}") from error
-            if event.t_ns < previous:
-                raise ValueError(
-                    f"{path}:{number}: t_ns is earlier than the preceding event."
-                )
-            previous = event.t_ns
-            yield event
 
 
 def _signature(event: Event) -> tuple[str, str, str]:
@@ -85,18 +65,21 @@ def analyze(
 ) -> None:
     """Report selected findings from additional observed events."""
     try:
-        findings = [
-            finding
-            for index, event in indexed_additions(
-                read_events(baseline), read_events(observed)
-            )
-            if (finding := classify(index, event)) is not None
-        ]
+        findings: list[Finding] = []
+        evidence: dict[str, Event] = {}
+        for index, event in indexed_additions(
+            read_events(baseline), read_events(observed)
+        ):
+            finding = classify(index, event)
+            if finding is not None:
+                findings.append(finding)
+                if output_format == "html":
+                    evidence[f"timeline#{index}"] = event
     except (OSError, ValueError) as error:
         typer.echo(f"Timeline analysis failed: {error}", err=True)
         raise typer.Exit(1) from error
     if output_format == "html":
-        typer.echo(render_html(findings))
+        typer.echo(render_html(findings, evidence=evidence))
     else:
         typer.echo(
             json.dumps([item.model_dump(mode="json") for item in findings], indent=2)

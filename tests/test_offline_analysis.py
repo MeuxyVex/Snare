@@ -27,7 +27,11 @@ def test_analyze_matches_expected_findings_and_renders_html() -> None:
     assert report.exit_code == 0, report.output
     assert "3 findings" in report.stdout
     for finding in expected:
-        assert f"<code>{finding['evidence'][0]}</code>" in report.stdout
+        ref = finding["evidence"][0]
+        anchor = ref.replace("#", "-")
+        assert f'<a href="#{anchor}"><code>{ref}</code></a>' in report.stdout
+        assert f'<article id="{anchor}">' in report.stdout
+    assert "process.handle_open" in report.stdout
 
 
 def test_analyze_ignores_matches_already_in_baseline() -> None:

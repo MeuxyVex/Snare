@@ -305,6 +305,12 @@ runs/<run_id>/
 - **Acceptance:** The synthetic timelines produce the three expected findings with references into the original observed timeline. The same command can render them as HTML.
 - **Done:** 2026-11-30, commit 9cce04b. Verified JSON and HTML on Python 3.11 and 3.13.
 
+### [~] P2.13 Timeline evidence in offline reports
+- **Depends on:** P2.11, P2.12
+- **Goal:** Let readers inspect the recorded events behind findings within the HTML report.
+- **Deliverables:** Inline event context, an optional `--timeline` input for `snare report render`, and tests for resolved and unresolved references.
+- **Acceptance:** Valid references link to events in the same HTML file, unresolved references are visible, and event text is escaped.
+
 ---
 
 ## Phase 3 — Game-aware analysis

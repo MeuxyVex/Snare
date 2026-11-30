@@ -33,7 +33,9 @@ uv run snare report render tests/fixtures/detectors/v1/expected-findings.json > 
 ```
 
 Open `report.html` locally. Use `--metadata PATH` to include a compatible
-`metadata.json` from a run. Evidence references appear as text.
+`metadata.json` from a run. Add `--timeline tests/fixtures/detectors/v1/observed.jsonl`
+to link timeline references to the recorded events within the same page.
+File evidence stays as text.
 
 To produce findings from the timelines and render them directly:
 
@@ -47,3 +49,6 @@ flows above 1 MiB. These observations can occur during normal activity.
 Confidence describes the match to the rule. The rules require usable fields
 in the normalized event and skip other events. Evidence uses positions in the
 complete observed file.
+
+The HTML view embeds the referenced events automatically. Click a
+`timeline#N` link to see its timestamp, source and payload.

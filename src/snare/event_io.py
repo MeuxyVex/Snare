@@ -1,0 +1,43 @@
+"""Read normalized event timelines from disk."""
+
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from snare.models import Event
+
+
+def read_events(path: Path) -> Iterator[Event]:
+    """Read a timeline and report malformed rows with their file and line."""
+    with path.open("rb") as stream:
+        previous = -1
+        for number, line in enumerate(stream, start=1):
+            try:
+                event = Event.model_validate_json(line)
+            except ValidationError as error:
+                issue = error.errors(include_input=False, include_url=False)[0]
+                field = ".".join(map(str, issue["loc"]))
+                detail = f"{field}: {issue['msg']}" if field else issue["msg"]
+                raise ValueError(f"{path}:{number}: {detail}") from error
+            if event.t_ns < previous:
+                raise ValueError(
+                    f"{path}:{number}: t_ns is earlier than the preceding event."
+                )
+            previous = event.t_ns
+            yield event
+
+
+def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]:
+    """Load only referenced rows, while validating the timeline in its entirety."""
+    by_index: dict[str, list[str]] = {}
+    for ref in sorted(set(references)):
+        prefix, _, index = ref.partition("#")
+        if prefix == "timeline" and index.isascii() and index.isdecimal():
+            by_index.setdefault(index.lstrip("0") or "0", []).append(ref)
+
+    return {
+        ref: event
+        for index, event in enumerate(read_events(path))
+        for ref in by_index.get(str(index), ())
+    }

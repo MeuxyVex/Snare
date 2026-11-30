@@ -21,7 +21,12 @@
     code { white-space: normal; overflow-wrap: anywhere }
     ul { margin: 0; padding-left: 1.25rem }
     .muted { color: #b7c2d0 }
-    @media print { :root, table { color-scheme: light; background: white; color: black } h2, h2.high, h2.critical, .muted { color: black } }
+    a { color: #73f7d7 }
+    article { background: #1a202c; border: 1px solid #41495a; border-radius: .35rem; margin-bottom: 1rem; padding: .75rem 1rem }
+    article:target { outline: 2px solid #00e5b0 }
+    article h3 { margin-top: 0 }
+    pre code { white-space: pre-wrap }
+    @media print { :root, table, article { color-scheme: light; background: white; color: black } h2, h2.high, h2.critical, .muted, a { color: black } }
   </style>
 </head>
 <body>
@@ -61,7 +66,24 @@
               </th>
               <td><code>{{ finding.target | tojson }}</code></td>
               <td>{% if finding.destination is not none %}<code>{{ finding.destination | tojson }}</code>{% else %}—{% endif %}</td>
-              <td>{% if finding.evidence %}<ul>{% for ref in finding.evidence %}<li><code>{{ ref }}</code></li>{% endfor %}</ul>{% else %}—{% endif %}</td>
+              <td>
+                {% if finding.evidence %}
+                  <ul>
+                  {% for ref in finding.evidence %}
+                    <li>
+                    {% if evidence and ref in evidence %}
+                      <a href="#{{ ref | replace('#', '-') }}"><code>{{ ref }}</code></a>
+                    {% else %}
+                      <code>{{ ref }}</code>
+                      {% if evidence is not none and ref.startswith('timeline#') %}
+                        <small class="muted">Event unavailable</small>
+                      {% endif %}
+                    {% endif %}
+                    </li>
+                  {% endfor %}
+                  </ul>
+                {% else %}—{% endif %}
+              </td>
             </tr>
           {% endfor %}
           </tbody>
@@ -72,6 +94,18 @@
 {% else %}
   <p>No findings in this report.</p>
 {% endfor %}
+{% if evidence %}
+  <section aria-labelledby="timeline-evidence">
+    <h2 id="timeline-evidence">Timeline evidence</h2>
+    {% for ref, event in evidence.items() %}
+      <article id="{{ ref | replace('#', '-') }}">
+        <h3>{{ ref }} · {{ event.kind }}</h3>
+        <p class="muted">{{ event.source }} · {{ event.wall_time.isoformat() }} · {{ event.t_ns }} ns</p>
+        <pre><code>{{ event.data | tojson(indent=2) }}</code></pre>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
 </main>
 </body>
 </html>
