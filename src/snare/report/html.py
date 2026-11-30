@@ -9,6 +9,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from snare.event_io import referenced_events
 from snare.models import Event, Finding, Run, Severity
+from snare.runs import load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
 SEVERITIES: tuple[Severity, ...] = ("critical", "high", "medium", "low", "info")
@@ -57,13 +58,36 @@ def render(
     ] = None,
 ) -> None:
     """Print an HTML report from a findings JSON file."""
+    _render_files(findings, metadata, timeline)
+
+
+@app.command("run")
+def render_run(
+    directory: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+) -> None:
+    """Print an HTML report for a saved run directory."""
+    _render_files(
+        directory / "findings.json",
+        directory / "metadata.json",
+        directory / "timeline.jsonl",
+        expected_run_id=directory.resolve().name,
+    )
+
+
+def _render_files(
+    findings: Path,
+    metadata: Path | None,
+    timeline: Path | None,
+    *,
+    expected_run_id: str | None = None,
+) -> None:
     current = findings
     try:
         entries = FINDINGS.validate_json(findings.read_bytes())
         run = None
         if metadata is not None:
             current = metadata
-            run = Run.model_validate_json(metadata.read_bytes())
+            run = load_run(metadata, expected_id=expected_run_id)
         evidence = None
         if timeline is not None:
             evidence = referenced_events(

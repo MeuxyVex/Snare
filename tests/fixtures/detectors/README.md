@@ -52,3 +52,14 @@ complete observed file.
 
 The HTML view embeds the referenced events automatically. Click a
 `timeline#N` link to see its timestamp, source and payload.
+
+When analyses are saved in the [run directory layout](../../../ROADMAP.md#run-directory-layout-contract-between-all-components),
+list them by start time or render a report directly from a run folder:
+
+```sh
+uv run snare runs list --runs-dir runs
+uv run snare report run runs/20261130-120000-cheat-a1b2c3d4 > report.html
+```
+
+The report reads `metadata.json`, `findings.json`, and `timeline.jsonl` from that
+folder. Both commands read existing files and work without a running VM.
