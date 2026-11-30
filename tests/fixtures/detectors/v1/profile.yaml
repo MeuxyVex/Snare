@@ -1,0 +1,7 @@
+game: synthetic-demo
+version: "1.0"
+rules:
+  - when:
+      type: memory.image_changed
+      module: DemoGame.exe
+    means: memory_patch

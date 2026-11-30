@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "means": {
+          "enum": [
+            "esp",
+            "wallhack",
+            "aimbot",
+            "silent_aim",
+            "trigger_bot",
+            "speed_hack",
+            "fly_hack",
+            "no_recoil",
+            "radar",
+            "overlay",
+            "memory_patch",
+            "injection",
+            "driver_abuse",
+            "stealer",
+            "rat",
+            "miner"
+          ],
+          "title": "Means",
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/RuleMatch"
+        }
+      },
+      "required": [
+        "when",
+        "means"
+      ],
+      "title": "Rule",
+      "type": "object"
+    },
+    "RuleMatch": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Module"
+        },
+        "type": {
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RuleMatch",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "game": {
+      "pattern": "\\S",
+      "title": "Game",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "version": {
+      "pattern": "\\S",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "game",
+    "version",
+    "rules"
+  ],
+  "title": "Profile",
+  "type": "object"
+}
