@@ -11,9 +11,10 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from snare.compare import compare_findings
 from snare.models import RUN_ID_PATTERN
 from snare.report.html import render_saved_run
-from snare.runs import list_runs
+from snare.runs import list_runs, load_findings, load_run
 
 TEMPLATES = Environment(
     loader=PackageLoader("snare.web"),
@@ -23,7 +24,7 @@ HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'unsafe-inline'; "
-        "base-uri 'none'; frame-ancestors 'none'"
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     ),
 }
 
@@ -36,6 +37,18 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
     def message(text: str, status: int) -> HTMLResponse:
         page = TEMPLATES.get_template("runs.html").render(message=text)
         return HTMLResponse(page, status_code=status, headers=HEADERS)
+
+    def run_dir(run_id: str, required: tuple[str, ...]) -> Path:
+        if not re.fullmatch(RUN_ID_PATTERN, run_id):
+            raise FileNotFoundError(run_id)
+        directory = root / run_id
+        if directory.resolve() != directory or not directory.is_dir():
+            raise FileNotFoundError(run_id)
+        for name in required:
+            artifact = directory / name
+            if artifact.resolve() != artifact:
+                raise ValueError("Linked artifact")
+        return directory
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -50,26 +63,53 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
 
     @app.get("/runs/{run_id}", response_class=HTMLResponse)
     def report(run_id: str) -> HTMLResponse:
-        if not re.fullmatch(RUN_ID_PATTERN, run_id):
-            return message("Run not found.", 404)
-        directory = root / run_id
         try:
-            if directory.resolve() != directory or not directory.is_dir():
-                return message("Run not found.", 404)
-            for name in (
-                "metadata.json",
-                "findings.json",
-                "timeline.jsonl",
-                "markers.jsonl",
-            ):
-                artifact = directory / name
-                if artifact.resolve() != artifact:
-                    return message("The saved run contains a linked artifact.", 422)
+            directory = run_dir(
+                run_id,
+                ("metadata.json", "findings.json", "timeline.jsonl", "markers.jsonl"),
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("The saved run contains an unavailable artifact.", 422)
+        try:
             page = render_saved_run(directory, show_dashboard_link=True)
         except (OSError, RuntimeError, ValueError):
             return message(
                 "Could not open this run. Check its saved analysis files.", 422
             )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/compare", response_class=HTMLResponse)
+    def compare(left: str, right: str) -> HTMLResponse:
+        try:
+            files = ("metadata.json", "findings.json")
+            left_dir = run_dir(left, files)
+            right_dir = run_dir(right, files)
+        except FileNotFoundError:
+            return message("One or both runs were not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message(
+                "One of the saved runs contains an unavailable artifact.", 422
+            )
+        try:
+            left_run = load_run(left_dir / "metadata.json", expected_id=left)
+            right_run = load_run(right_dir / "metadata.json", expected_id=right)
+            changes = compare_findings(
+                load_findings(left_dir / "findings.json"),
+                load_findings(right_dir / "findings.json"),
+            )
+        except (OSError, ValueError):
+            return message("Could not compare the saved findings.", 422)
+        page = TEMPLATES.get_template("compare.html").render(
+            left=left_run,
+            right=right_run,
+            groups=[
+                ("Added", changes.added),
+                ("Removed", changes.removed),
+                ("Unchanged", changes.unchanged),
+            ],
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     return app

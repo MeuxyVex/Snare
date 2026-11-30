@@ -5,16 +5,15 @@ from typing import Annotated, NoReturn
 
 import typer
 from jinja2 import Environment, PackageLoader, select_autoescape
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from snare.event_io import referenced_events
 from snare.markers import read_markers
 from snare.models import Event, Finding, Marker, Run, Severity
-from snare.runs import load_run
+from snare.runs import load_findings, load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
 SEVERITIES: tuple[Severity, ...] = ("critical", "high", "medium", "low", "info")
-FINDINGS = TypeAdapter(list[Finding])
 TEMPLATES = Environment(
     loader=PackageLoader("snare.report"),
     autoescape=select_autoescape(("html",)),
@@ -114,7 +113,7 @@ def render_report_files(
 ) -> str:
     current = findings
     try:
-        entries = FINDINGS.validate_json(findings.read_bytes())
+        entries = load_findings(findings)
         run = None
         if metadata is not None:
             current = metadata

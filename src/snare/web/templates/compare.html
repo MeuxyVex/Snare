@@ -1,0 +1,35 @@
+{% extends "runs.html" %}
+{% block title %}Compare runs{% endblock %}
+{% block heading %}Compare runs{% endblock %}
+{% block intro %}<p><a href="/">← Saved runs</a></p>{% endblock %}
+{% block content %}
+  <section class="panel empty comparison-meta" aria-label="Compared reports">
+  {% for label, run in [("Reference run", left), ("Compared run", right)] %}
+    <div>
+      <strong>{{ label }}</strong>
+      <p><a class="run-id" href="/runs/{{ run.run_id }}">{{ run.run_id }}</a></p>
+      <p class="muted">{{ run.profile }} · {{ run.started_at.isoformat() }}</p>
+    </div>
+  {% endfor %}
+  </section>
+  <p class="muted">Added findings are from the compared run. Removed findings were present in the reference run.</p>
+  {% for label, entries in groups %}
+    <section>
+      <h2>{{ label }} <span class="muted">({{ entries | length }})</span></h2>
+      {% if entries %}
+        <ul class="panel">
+        {% for finding in entries %}
+          <li class="comparison-item">
+            <strong><code>{{ finding.type }}</code></strong> · {{ finding.severity | title }}
+            {% if finding.behaviour %} · {{ finding.behaviour }}{% endif %}
+            <p>Target <code>{{ finding.target | tojson }}</code></p>
+            {% if finding.destination is not none %}<p>Destination <code>{{ finding.destination | tojson }}</code></p>{% endif %}
+          </li>
+        {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">No {{ label | lower }} findings.</p>
+      {% endif %}
+    </section>
+  {% endfor %}
+{% endblock %}

@@ -5,6 +5,7 @@ from typing import Annotated
 import typer
 
 from snare import __version__
+from snare.compare import compare_runs
 from snare.config import app as config_app
 from snare.markers import app as marker_app
 from snare.profiles import app as profile_app
@@ -47,6 +48,7 @@ app.add_typer(schema_app, name="schema")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
 app.command("dashboard")(serve_dashboard)
+app.command("compare")(compare_runs)
 
 
 def main() -> None:
