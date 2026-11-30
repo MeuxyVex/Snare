@@ -12,9 +12,11 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
+from snare.event_io import read_events
 from snare.models import RUN_ID_PATTERN
 from snare.report.html import render_saved_run
 from snare.runs import list_runs, load_findings, load_run
+from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
 TEMPLATES = Environment(
     loader=PackageLoader("snare.web"),
@@ -27,6 +29,16 @@ HEADERS = {
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     ),
 }
+
+
+def _timeline(directory: Path) -> TimelineSummary | None:
+    path = directory / "timeline.jsonl"
+    try:
+        if path.resolve() == path:
+            return summarize_timeline(read_events(path))
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
 
 
 def create_dashboard(runs_dir: Path) -> FastAPI:
@@ -101,9 +113,24 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             )
         except (OSError, ValueError):
             return message("Could not compare the saved findings.", 422)
+        left_timeline = _timeline(left_dir)
+        right_timeline = _timeline(right_dir)
+        destination_groups = None
+        if left_timeline is not None and right_timeline is not None:
+            before, after = left_timeline.destinations, right_timeline.destinations
+            destination_groups = [
+                ("Only in reference", sorted(before - after)),
+                ("Shared", sorted(before & after)),
+                ("Only in compared run", sorted(after - before)),
+            ]
         page = TEMPLATES.get_template("compare.html").render(
             left=left_run,
             right=right_run,
+            timelines=[
+                ("Reference run", left_timeline),
+                ("Compared run", right_timeline),
+            ],
+            destination_groups=destination_groups,
             groups=[
                 ("Added", changes.added),
                 ("Removed", changes.removed),
