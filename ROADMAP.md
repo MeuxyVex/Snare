@@ -312,11 +312,12 @@ runs/<run_id>/
 - **Acceptance:** Valid references link to events in the same HTML file, unresolved references are visible, and event text is escaped.
 - **Done:** 2026-11-30, commit d10f98a. Verified both report commands, missing references, and escaped event data.
 
-### [~] P2.14 Inspect saved offline runs
+### [x] P2.14 Inspect saved offline runs
 - **Depends on:** P0.3, P2.13
 - **Goal:** Browse and report on saved run directories using the existing artifact layout.
 - **Deliverables:** A local `snare runs list` and a `snare report run` command with tests and usage notes.
 - **Acceptance:** The list validates run metadata and sorts runs by start time. A report renders the selected run metadata, findings and linked timeline events. Both commands work without a VM.
+- **Done:** 2026-11-30, commit 24ab350. Verified with saved synthetic runs.
 
 ---
 
