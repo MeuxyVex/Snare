@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from snare.models import Event, Finding, Run
 
 app = typer.Typer(help="Browse locally saved analysis runs.")
+FINDINGS = TypeAdapter(list[Finding])
 
 
 def load_run(path: Path, *, expected_id: str | None = None) -> Run:
@@ -22,6 +23,10 @@ def load_run(path: Path, *, expected_id: str | None = None) -> Run:
             f"{path}: run_id does not match directory name {expected_id!r}"
         )
     return run
+
+
+def load_findings(path: Path) -> list[Finding]:
+    return FINDINGS.validate_json(path.read_bytes())
 
 
 def list_runs(root: Path) -> list[Run]:
