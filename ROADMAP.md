@@ -305,6 +305,27 @@ runs/<run_id>/
 - **Acceptance:** The synthetic timelines produce the three expected findings with references into the original observed timeline. The same command can render them as HTML.
 - **Done:** 2026-11-30, commit 9cce04b. Verified JSON and HTML on Python 3.11 and 3.13.
 
+### [x] P2.13 Timeline evidence in offline reports
+- **Depends on:** P2.11, P2.12
+- **Goal:** Let readers inspect the recorded events behind findings within the HTML report.
+- **Deliverables:** Inline event context, an optional `--timeline` input for `snare report render`, and tests for resolved and unresolved references.
+- **Acceptance:** Valid references link to events in the same HTML file, unresolved references are visible, and event text is escaped.
+- **Done:** 2026-11-30, commit d10f98a. Verified both report commands, missing references, and escaped event data.
+
+### [x] P2.14 Inspect saved offline runs
+- **Depends on:** P0.3, P2.13
+- **Goal:** Browse and report on saved run directories using the existing artifact layout.
+- **Deliverables:** A local `snare runs list` and a `snare report run` command with tests and usage notes.
+- **Acceptance:** The list validates run metadata and sorts runs by start time. A report renders the selected run metadata, findings and linked timeline events. Both commands work without a VM.
+- **Done:** 2026-11-30, commit 24ab350. Verified with saved synthetic runs.
+
+### [x] P2.15 Save offline comparisons as runs
+- **Depends on:** P2.12, P2.14
+- **Goal:** Save a comparison of existing timelines in the standard run layout.
+- **Deliverables:** `snare timeline save-run`, synthetic metadata, tests, and a worked example.
+- **Acceptance:** An offline comparison saves metadata, timeline and findings together. The saved run appears in `runs list`, renders with `report run`, and cannot overwrite an existing run.
+- **Done:** 2026-11-30, commit 023417d. Verified the complete offline workflow on Python 3.11 and 3.13.
+
 ---
 
 ## Phase 3 — Game-aware analysis

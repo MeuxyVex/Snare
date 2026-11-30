@@ -7,7 +7,9 @@ import typer
 from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import TypeAdapter, ValidationError
 
-from snare.models import Finding, Run, Severity
+from snare.event_io import referenced_events
+from snare.models import Event, Finding, Run, Severity
+from snare.runs import load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
 SEVERITIES: tuple[Severity, ...] = ("critical", "high", "medium", "low", "info")
@@ -18,7 +20,12 @@ TEMPLATES = Environment(
 )
 
 
-def render_html(findings: list[Finding], run: Run | None = None) -> str:
+def render_html(
+    findings: list[Finding],
+    run: Run | None = None,
+    *,
+    evidence: dict[str, Event] | None = None,
+) -> str:
     groups: dict[Severity, dict[str, list[Finding]]] = {}
     for finding in sorted(findings, key=lambda item: (item.type, item.id)):
         groups.setdefault(finding.severity, {}).setdefault(finding.type, []).append(
@@ -32,6 +39,7 @@ def render_html(findings: list[Finding], run: Run | None = None) -> str:
             if severity in groups
         ],
         run=run,
+        evidence=evidence,
     )
 
 
@@ -42,15 +50,49 @@ def render(
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="Optional run metadata JSON."),
     ] = None,
+    timeline: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True, dir_okay=False, help="Observed JSONL timeline for evidence."
+        ),
+    ] = None,
 ) -> None:
     """Print an HTML report from a findings JSON file."""
+    _render_files(findings, metadata, timeline)
+
+
+@app.command("run")
+def render_run(
+    directory: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
+) -> None:
+    """Print an HTML report for a saved run directory."""
+    _render_files(
+        directory / "findings.json",
+        directory / "metadata.json",
+        directory / "timeline.jsonl",
+        expected_run_id=directory.resolve().name,
+    )
+
+
+def _render_files(
+    findings: Path,
+    metadata: Path | None,
+    timeline: Path | None,
+    *,
+    expected_run_id: str | None = None,
+) -> None:
     current = findings
     try:
         entries = FINDINGS.validate_json(findings.read_bytes())
         run = None
         if metadata is not None:
             current = metadata
-            run = Run.model_validate_json(metadata.read_bytes())
+            run = load_run(metadata, expected_id=expected_run_id)
+        evidence = None
+        if timeline is not None:
+            evidence = referenced_events(
+                timeline, (ref for entry in entries for ref in entry.evidence)
+            )
     except ValidationError as error:
         typer.echo(f"Invalid report input: {current}", err=True)
         for issue in error.errors(include_input=False, include_url=False):
@@ -60,4 +102,7 @@ def render(
     except OSError as error:
         typer.echo(f"Unable to read report input: {error}", err=True)
         raise typer.Exit(1) from error
-    typer.echo(render_html(entries, run))
+    except ValueError as error:
+        typer.echo(f"Invalid report input: {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(render_html(entries, run, evidence=evidence))
