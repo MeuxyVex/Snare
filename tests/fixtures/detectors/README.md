@@ -10,10 +10,9 @@ network destination is from the documentation address range.
 `observed.jsonl`. A changed image is represented as a generic integrity finding
 because these events provide no evidence about how the change happened.
 
-The current tests verify fixture contracts and evidence references. As detectors
-are implemented, their tests can consume the fixture and compare actual results
-against the expected findings. Use a new version directory for incompatible
-changes to the fixture format.
+The tests verify the fixture contracts, evidence references and the findings
+produced by the offline observation rules. Use a new version directory for
+incompatible changes to the fixture format.
 
 From the checkout, compare the synthetic timelines without starting a VM:
 
@@ -26,3 +25,25 @@ events on source, kind, and their exact data. Timestamps do not affect
 matching, and repeated events are counted. Run-specific data such as PIDs can
 differ between real runs. This command reports event differences without
 classifying them as findings.
+
+To view the fixture findings in a browser, generate an HTML report:
+
+```sh
+uv run snare report render tests/fixtures/detectors/v1/expected-findings.json > report.html
+```
+
+Open `report.html` locally. Use `--metadata PATH` to include a compatible
+`metadata.json` from a run. Evidence references appear as text.
+
+To produce findings from the timelines and render them directly:
+
+```sh
+uv run snare timeline analyze tests/fixtures/detectors/v1/baseline.jsonl tests/fixtures/detectors/v1/observed.jsonl --format html > report.html
+```
+
+Omit `--format html` to emit JSON. The rules look for cross-process handles
+with read or write permissions, recorded image integrity changes, and outbound
+flows above 1 MiB. These observations can occur during normal activity.
+Confidence describes the match to the rule. The rules require usable fields
+in the normalized event and skip other events. Evidence uses positions in the
+complete observed file.

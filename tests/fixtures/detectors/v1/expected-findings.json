@@ -1,6 +1,6 @@
 [
   {
-    "id": "fixture-001",
+    "id": "offline-000002",
     "type": "access.cross_process",
     "severity": "medium",
     "target": {
@@ -18,7 +18,7 @@
     "confidence": 1
   },
   {
-    "id": "fixture-002",
+    "id": "offline-000003",
     "type": "memory.image_changed",
     "severity": "medium",
     "target": {
@@ -35,7 +35,7 @@
     "confidence": 1
   },
   {
-    "id": "fixture-003",
+    "id": "offline-000004",
     "type": "network.suspicious_upload",
     "severity": "medium",
     "target": {

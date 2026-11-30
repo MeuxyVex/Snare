@@ -276,6 +276,9 @@ the configuration and list unavailable external tools. Use `--config PATH`
 to check a different file. The command exits with status 1 if the file is
 invalid or a configured executable is unavailable.
 
+Try the [offline demo](./tests/fixtures/detectors/README.md) to compare synthetic
+events, generate findings, and open an HTML report from a Windows or Linux checkout.
+
 ## Requirements (target)
 
 The full analysis lab targets Linux. See the [lab setup guide](./docs/lab-setup.md)

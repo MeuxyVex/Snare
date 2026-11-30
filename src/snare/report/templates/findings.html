@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Snare analysis report</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #11151d; color: #e9edf2 }
+    body { max-width: 72rem; margin: auto; padding: 2rem 1rem }
+    header { border-top: .25rem solid #00e5b0; padding-top: 1rem }
+    h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem) }
+    h2 { color: #00e5b0 }
+    h2.critical, h2.high { color: #ff8a83 }
+    h3 { font: 600 1rem ui-monospace, monospace }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem }
+    dd { margin: 0; overflow-wrap: anywhere }
+    .table { overflow-x: auto; border: 1px solid #41495a; border-radius: .35rem }
+    table { width: 100%; border-collapse: collapse; text-align: left; background: #1a202c }
+    td, th { padding: .7rem; vertical-align: top; border-bottom: 1px solid #41495a }
+    tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0 }
+    code { white-space: normal; overflow-wrap: anywhere }
+    ul { margin: 0; padding-left: 1.25rem }
+    .muted { color: #b7c2d0 }
+    @media print { :root, table { color-scheme: light; background: white; color: black } h2, h2.high, h2.critical, .muted { color: black } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Snare analysis report</h1>
+  <p class="muted">{{ count }} {{ "finding" if count == 1 else "findings" }}</p>
+</header>
+<main>
+{% if run %}
+  <section aria-labelledby="run">
+    <h2 id="run">Run</h2>
+    <dl>
+      <dt>ID</dt><dd>{{ run.run_id }}</dd>
+      <dt>Profile</dt><dd>{{ run.profile }}</dd>
+      <dt>Mode</dt><dd>{{ run.mode }}</dd>
+      <dt>Network</dt><dd>{{ run.network }}</dd>
+      <dt>Started</dt><dd>{{ run.started_at.isoformat() }}</dd>
+      {% if run.ended_at %}<dt>Ended</dt><dd>{{ run.ended_at.isoformat() }}</dd>{% endif %}
+    </dl>
+  </section>
+{% endif %}
+{% for severity, types in groups %}
+  <section>
+    <h2 class="{{ severity }}">{{ severity | title }}</h2>
+    {% for type, findings in types.items() %}
+      <h3>{{ type }}</h3>
+      <div class="table">
+        <table aria-label="{{ type }}">
+          <thead><tr><th scope="col">Finding</th><th scope="col">Target</th><th scope="col">Destination</th><th scope="col">Evidence</th></tr></thead>
+          <tbody>
+          {% for finding in findings %}
+            <tr>
+              <th scope="row"><code>{{ finding.id }}</code>
+                {% if finding.behaviour %}<br>{{ finding.behaviour }}{% endif %}
+                <br><small class="muted">{{ finding.source }} · {{ '%.0f' | format(finding.confidence * 100) }}% confidence</small>
+                <br><small class="muted">{{ finding.first_seen.isoformat() }}</small>
+              </th>
+              <td><code>{{ finding.target | tojson }}</code></td>
+              <td>{% if finding.destination is not none %}<code>{{ finding.destination | tojson }}</code>{% else %}—{% endif %}</td>
+              <td>{% if finding.evidence %}<ul>{% for ref in finding.evidence %}<li><code>{{ ref }}</code></li>{% endfor %}</ul>{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+  </section>
+{% else %}
+  <p>No findings in this report.</p>
+{% endfor %}
+</main>
+</body>
+</html>
