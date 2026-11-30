@@ -1,0 +1,136 @@
+import subprocess
+from pathlib import Path
+from shutil import copyfile
+
+import pytest
+from typer.testing import CliRunner
+
+from snare.cli import app
+from snare.models import Event
+
+RUNNER = CliRunner()
+FIXTURE = Path(__file__).parent / "fixtures"
+
+
+def test_packet_capture_has_fixed_offline_command_and_temp_logs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    capture = tmp_path / "trace with spaces.pcapng"
+    capture.write_bytes(bytes.fromhex("0a0d0d0a"))
+    directories: list[Path] = []
+
+    def run(args: list[str], *, label: str, timeout: int, directory: Path) -> str:
+        assert args == ["zeek", "-r", str(capture.resolve()), "LogAscii::use_json=T"]
+        assert label == "Zeek" and timeout == 120
+        assert directory != capture.parent and directory.is_dir()
+        directories.append(directory)
+        copyfile(FIXTURE / "network" / "zeek" / "conn.log", directory / "conn.log")
+        copyfile(FIXTURE / "network" / "zeek" / "dns.log", directory / "dns.log")
+        return ""
+
+    monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
+    monkeypatch.setattr("snare.network.zeek.run_tool", run)
+    result = RUNNER.invoke(
+        app, ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
+    )
+    assert result.exit_code == 0, result.output
+    assert len(result.stdout.splitlines()) == 3
+    assert directories and not directories[0].exists()
+
+
+def test_pcap_tool_timeout_does_not_emit_events(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    capture = tmp_path / "trace.pcap"
+    capture.write_bytes(bytes.fromhex("a1b2c3d4"))
+
+    def timed_out(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(args, 1, output="partial")
+
+    monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
+    monkeypatch.setattr("snare.external.subprocess.run", timed_out)
+    result = RUNNER.invoke(
+        app, ["network", "import-pcap", str(capture), "--timeout", "1"]
+    )
+    assert result.exit_code == 1
+    assert not result.stdout
+    assert "Zeek timed out" in result.stderr
+
+
+def test_memory_capture_uses_a_fixed_offline_inventory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dump = tmp_path / "capture with spaces.elf"
+    dump.touch()
+    directories: list[Path] = []
+
+    def run(args: list[str], *, label: str, timeout: int, directory: Path) -> str:
+        assert args == [
+            "vol",
+            "--offline",
+            "-q",
+            "-r",
+            "json",
+            "-f",
+            str(dump.resolve()),
+            "-o",
+            str(directory),
+            "windows.dlllist",
+        ]
+        assert label == "Volatility" and timeout == 300
+        directories.append(directory)
+        return (FIXTURE / "memory" / "dlllist-baseline.json").read_text(
+            encoding="utf-8"
+        )
+
+    monkeypatch.setattr(
+        "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
+    )
+    monkeypatch.setattr("snare.acquisition.volatility.run_tool", run)
+    result = RUNNER.invoke(
+        app,
+        [
+            "memory",
+            "inspect-dump",
+            str(dump),
+            "--observed-at",
+            "2026-11-30T12:00:00Z",
+            "--plugin",
+            "dlllist",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    event = Event.model_validate_json(result.stdout)
+    assert event.kind == "memory.module_snapshot"
+    assert event.data["module"] == "Display.dll"
+    assert directories and not directories[0].exists()
+
+
+def test_unrecognized_inventory_plugin_does_not_resolve_an_executable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dump = tmp_path / "capture.elf"
+    dump.touch()
+
+    def unexpected(*_: object) -> None:
+        pytest.fail("Disallowed plugin reached tool selection")
+
+    monkeypatch.setattr("snare.acquisition.volatility.find_analysis_tool", unexpected)
+    result = RUNNER.invoke(
+        app,
+        [
+            "memory",
+            "inspect-dump",
+            str(dump),
+            "--observed-at",
+            "2026-11-30T12:00:00Z",
+            "--plugin",
+            "other",
+        ],
+    )
+    assert result.exit_code == 2
+    assert not result.stdout

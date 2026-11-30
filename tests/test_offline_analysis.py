@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 from snare.cli import app
 from snare.detectors.offline import UPLOAD_THRESHOLD_BYTES, classify
 from snare.models import Event
+from snare.timeline import findings_with_events
 
 FIXTURE = Path(__file__).parent / "fixtures" / "detectors" / "v1"
 RUNNER = CliRunner()
@@ -56,3 +57,46 @@ def test_outbound_flow_at_threshold_does_not_trigger() -> None:
         }
     )
     assert classify(0, flow) is None
+
+
+def test_large_flow_comparison_ignores_per_connection_identifiers() -> None:
+    reference = Event.model_validate(
+        {
+            "t_ns": 0,
+            "wall_time": "2026-11-30T12:00:00Z",
+            "source": "network",
+            "kind": "network.flow",
+            "data": {
+                "direction": "outbound",
+                "destination_ip": "192.0.2.20",
+                "destination_port": 443,
+                "protocol": "tcp",
+                "bytes_sent": UPLOAD_THRESHOLD_BYTES + 1,
+                "source_port": 49152,
+                "uid": "reference",
+            },
+        }
+    )
+    observed = reference.model_copy(
+        update={
+            "data": {
+                **reference.data,
+                "source_port": 49153,
+                "uid": "observed",
+                "bytes_sent": UPLOAD_THRESHOLD_BYTES + 2,
+            }
+        }
+    )
+    assert list(findings_with_events([reference], [observed])) == []
+
+    small = reference.model_copy(
+        update={"data": {**reference.data, "bytes_sent": UPLOAD_THRESHOLD_BYTES}}
+    )
+    [(index, finding, _)] = findings_with_events([small], [observed])
+    assert index == 0
+    assert finding.type == "network.suspicious_upload"
+    assert finding.target == {
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+    }

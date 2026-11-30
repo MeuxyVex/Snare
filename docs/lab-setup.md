@@ -197,6 +197,19 @@ Expected: `clean` is current and the guest boots. Inside the guest, run `Test-Pa
 
 Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in [snare.example.toml](../snare.example.toml). Set the actual network bridge when host-side network controls are available.
 
+On the Linux lab host, check the registered VM and baseline snapshot:
+
+```sh
+uv run snare vm preflight --config snare.toml
+```
+
+Expected: JSON with `"passed": true` and empty issue lists for the saved guest
+and the baseline. If the guest is active, its effective definition is checked
+separately. The command uses local, read-only [virsh queries](https://www.libvirt.org/manpages/virsh.html)
+and requires the snapshot to include the powered-off guest definition. It
+checks the configuration without booting or reverting the guest. Verify
+restoration with the disposable file procedure above.
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),
@@ -214,7 +227,31 @@ connection originator and responder. Missing byte counts stay absent.
 This import is a standalone timeline with time zero at the earliest supplied
 record. Its `t_ns` values need alignment before they can be merged with host
 monotonic timestamps. Zeek UIDs and ports remain available as evidence and can
-differ between otherwise similar connections across runs.
+differ between otherwise similar connections across runs. `timeline analyze`
+matches large flows by destination and protocol. `timeline diff` still exposes
+exact payload differences.
+
+If Zeek is installed on the lab host, Snare can read a saved lab PCAP directly:
+
+```sh
+uv run snare network import-pcap /path/to/lab-capture.pcapng --guest-ip 192.0.2.10 > network-timeline.jsonl
+```
+
+Zeek reads the capture in file mode. Snare converts its temporary connection
+and DNS logs and removes them when the command finishes. Pass
+`--config snare.toml` to use the configured Zeek executable.
+
+To summarize the observed traffic, run:
+
+```sh
+uv run snare network summarize network-timeline.jsonl
+```
+
+The summary groups outbound flows by destination IP and counts DNS questions
+by normalized name. It includes recorded addresses in A and AAAA answers.
+Byte totals include only flows with an originator byte count, and a missing
+total appears as `null`. The summary uses recorded data and makes no DNS or
+reputation lookups.
 
 ## Import existing process inventories
 
@@ -231,3 +268,50 @@ All entries describe the same snapshot at `t_ns=0`. Where present, process
 creation and exit times stay in the event data. A snapshot observation alone
 does not establish the sequence of process activity. Snare only reads the
 exported JSON in this workflow.
+
+Use `memory import-dlllist` for a saved
+[Volatility `windows.dlllist`](https://volatility3.readthedocs.io/en/v2.28.0/_modules/volatility3/plugins/windows/dlllist.html)
+inventory. Supply the capture time from the same snapshot:
+
+```sh
+uv run snare memory import-dlllist tests/fixtures/memory/dlllist-observed.json --observed-at 2026-11-30T12:00:00Z > modules.jsonl
+```
+
+Compare equivalent snapshots with `timeline analyze` to detect additional
+processes and modules. See [the finding definitions](findings.md) for matching
+rules and evidence references.
+
+Use `memory import-verinfo` on an existing
+[Volatility `windows.verinfo` JSON export](https://volatility3.readthedocs.io/en/latest/_modules/volatility3/plugins/windows/verinfo.html)
+to record PE product versions. It uses the same `--observed-at` option. A version
+comparison needs complete version data for the same named module in the
+reference. Version resources are descriptive metadata and cannot verify a file
+hash or a signature.
+
+With Volatility and matching local symbols on the lab analysis host, Snare can
+run one of those inventories directly on a saved memory capture:
+
+```sh
+uv run snare memory inspect-dump /path/to/lab-capture.elf --plugin pslist --observed-at 2026-11-30T12:00:00Z > processes.jsonl
+```
+
+Supported inventories are `pslist`, `dlllist`, and `verinfo`. The command uses
+[Volatility's offline mode](https://github.com/volatilityfoundation/volatility3/blob/develop/doc/source/vol-cli.rst)
+and expects the symbols to be available locally. Use `--config snare.toml` to
+select the configured executable. Replace the example capture time with the
+actual time recorded by the lab.
+
+## Join recorded timelines
+
+Use `timeline merge-recorded` with exports from the same lab session and a
+shared wall clock. For example, after importing network and process data:
+
+```sh
+uv run snare timeline merge-recorded network-timeline.jsonl processes.jsonl > observed.jsonl
+```
+
+The output starts at the earliest UTC wall time and uses elapsed nanoseconds
+at microsecond resolution. Events with equal timestamps retain their input
+file and row order. The merge does not correct clock drift or retain original
+host monotonic counters. Use it before creating findings so that their
+evidence references point into the final event order.

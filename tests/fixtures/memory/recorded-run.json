@@ -1,0 +1,9 @@
+{
+  "run_id": "20261130-120000-cheat-b1a5e001",
+  "profile": "synthetic-recorded-lab",
+  "mode": "cheat",
+  "network": "sim",
+  "started_at": "2026-11-30T12:00:00Z",
+  "ended_at": "2026-11-30T12:00:01Z",
+  "snare_version": "0.1.0"
+}

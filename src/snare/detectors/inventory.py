@@ -1,0 +1,45 @@
+"""Identify comparable rows in recorded Windows snapshot inventories."""
+
+import re
+from ntpath import normcase
+
+from snare.models import Event
+
+ModuleIdentity = tuple[str, str, str]
+
+
+def inventory_key(event: Event) -> tuple[str, ...] | None:
+    image = event.data.get("image")
+    if not isinstance(image, str) or not image.strip():
+        return None
+    if (event.source, event.kind) == ("process", "process.snapshot"):
+        return (image.casefold(),)
+    if (event.source, event.kind) == ("memory", "memory.module_snapshot"):
+        module = event.data.get("module")
+        if not isinstance(module, str) or not module.strip():
+            return None
+        path = event.data.get("path")
+        return (
+            image.casefold(),
+            module.casefold(),
+            normcase(path) if isinstance(path, str) else "",
+        )
+    return None
+
+
+def version_key(event: Event) -> tuple[ModuleIdentity, str] | None:
+    if (event.source, event.kind) != ("memory", "memory.module_version"):
+        return None
+    module, scope = event.data.get("module"), event.data.get("scope")
+    version, image = event.data.get("version"), event.data.get("image")
+    if not isinstance(module, str) or not module.strip():
+        return None
+    if not isinstance(version, str) or not re.fullmatch(
+        r"[0-9]{1,5}(\.[0-9]{1,5}){3}", version
+    ):
+        return None
+    if scope == "kernel":
+        return ("kernel", "", module.casefold()), version
+    if scope == "process" and isinstance(image, str) and image.strip():
+        return ("process", image.casefold(), module.casefold()), version
+    return None

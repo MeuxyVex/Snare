@@ -1,14 +1,16 @@
 """Compare existing JSONL event timelines without connecting to a lab host."""
 
 import json
-from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
 
-from snare.detectors.offline import classify
+from snare.detectors.inventory import ModuleIdentity, inventory_key, version_key
+from snare.detectors.offline import classify, upload_key
+from snare.event_io import merge_recorded_events
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding
 from snare.profiles import Profile, label_finding, load_profile
@@ -27,12 +29,15 @@ def _signature(event: Event) -> tuple[str, str, str]:
 
 
 def indexed_additions(
-    baseline: Iterable[Event], observed: Iterable[Event]
+    baseline: Iterable[Event],
+    observed: Iterable[Event],
+    *,
+    signature_for: Callable[[Event], tuple[str, str, str]] = _signature,
 ) -> Iterator[tuple[int, Event]]:
     """Yield extra observed occurrences with their original zero-based positions."""
-    remaining = Counter(_signature(event) for event in baseline)
+    remaining = Counter(signature_for(event) for event in baseline)
     for index, event in enumerate(observed):
-        signature = _signature(event)
+        signature = signature_for(event)
         if remaining[signature]:
             remaining[signature] -= 1
         else:
@@ -48,7 +53,39 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
 def findings_with_events(
     baseline: Iterable[Event], observed: Iterable[Event], profile: Profile | None = None
 ) -> Iterator[tuple[int, Finding, Event]]:
-    for index, event in indexed_additions(baseline, observed):
+    covered: set[str] = set()
+    reference_versions: dict[ModuleIdentity, set[str]] = defaultdict(set)
+    emitted_versions: set[tuple[ModuleIdentity, str]] = set()
+
+    def reference_events() -> Iterator[Event]:
+        for event in baseline:
+            if inventory_key(event) is not None:
+                covered.add(event.kind)
+            if (key := version_key(event)) is not None:
+                identity, version = key
+                reference_versions[identity].add(version)
+            yield event
+
+    def analysis_signature(event: Event) -> tuple[str, str, str]:
+        key = inventory_key(event)
+        if key is not None:
+            return event.source, event.kind, json.dumps(key)
+        flow = upload_key(event)
+        if flow is not None:
+            return event.source, event.kind, json.dumps(flow)
+        return _signature(event)
+
+    for index, event in indexed_additions(
+        reference_events(), observed, signature_for=analysis_signature
+    ):
+        if inventory_key(event) is not None and event.kind not in covered:
+            continue
+        if (version_record := version_key(event)) is not None:
+            identity, version = version_record
+            known = reference_versions.get(identity)
+            if not known or version in known or version_record in emitted_versions:
+                continue
+            emitted_versions.add(version_record)
         finding = classify(index, event)
         if finding is not None:
             if profile is not None:
@@ -69,6 +106,23 @@ def diff(
         typer.echo(f"Timeline comparison failed: {error}", err=True)
         raise typer.Exit(1) from error
     for event in result:
+        typer.echo(event.model_dump_json())
+
+
+@app.command("merge-recorded")
+def merge_recorded(
+    timelines: Annotated[
+        list[Path],
+        typer.Argument(exists=True, dir_okay=False, help="Recorded JSONL timelines."),
+    ],
+) -> None:
+    """Merge recorded timelines by wall time and print a new JSONL timeline."""
+    try:
+        events = list(merge_recorded_events(timelines))
+    except (OSError, OverflowError, ValueError) as error:
+        typer.echo(f"Unable to merge timelines: {error}", err=True)
+        raise typer.Exit(1) from error
+    for event in events:
         typer.echo(event.model_dump_json())
 
 

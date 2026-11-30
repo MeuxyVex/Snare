@@ -221,6 +221,12 @@ runs/<run_id>/
 - **Acceptance:** The generated offline definition passes. Definitions with guest networking, host shares, passthrough devices, or a listening console fail with a diagnostic.
 - **Done:** 2026-11-30, commit dca8124. Verified generated and modified XML on Python 3.11 and 3.13.
 
+### [~] P1.9 Read-only libvirt preflight
+- **Depends on:** P0.4, P1.8
+- **Goal:** Verify the configured local guest and its powered-off baseline before a lab session.
+- **Deliverables:** `snare vm preflight`, mocked libvirt command tests, and a lab procedure.
+- **Acceptance:** Query only local libvirt in read-only mode. Check saved and active device policy, require an offline baseline snapshot, and report failures without changing the VM.
+
 ---
 
 ## Phase 2 — MVP analysis
@@ -340,6 +346,24 @@ runs/<run_id>/
 - **Acceptance:** Valid rows become snapshot observations with an explicit capture time. Invalid input fails without partial output.
 - **Done:** 2026-11-30, commit dca8124. Verified synthetic Volatility JSON on Python 3.11 and 3.13.
 
+### [~] P2.17 Compare recorded process and module inventories
+- **Depends on:** P2.16, P2.12
+- **Goal:** Identify additional Windows processes and loaded modules in comparable snapshots.
+- **Deliverables:** `snare memory import-dlllist`, snapshot comparison rules, synthetic fixtures, and finding documentation.
+- **Acceptance:** ASLR and process ID changes alone yield no inventory finding. Additional named processes and modules produce findings with observed evidence references. Missing baseline inventory is not treated as proof of a change.
+
+### [~] P2.18 Read recorded memory captures with Volatility
+- **Depends on:** P2.16, P2.17, P6.6
+- **Goal:** Run a fixed inventory plugin against an existing lab memory capture and normalize its output.
+- **Deliverables:** `snare memory inspect-dump` with offline Volatility invocation and tests.
+- **Acceptance:** Only the supported inventory plugins are accepted. Volatility runs offline, and the command validates its output before emitting events.
+
+### [~] P2.19 Recorded lab workflow smoke test
+- **Depends on:** P2.17, P3.10, P4.7, P4.9, P6.6
+- **Goal:** Exercise the complete offline evidence path for a recorded session.
+- **Deliverables:** Synthetic baseline and observed exports, a walkthrough, and an integration test.
+- **Acceptance:** The imports merge into comparable timelines and produce a saved analysis with linked process, module, version, and network evidence.
+
 ---
 
 ## Phase 3 — Game-aware analysis
@@ -400,6 +424,12 @@ runs/<run_id>/
 - **Acceptance:** The demo profile validates and labels a matching finding in JSON and HTML. Invalid profiles fail with a field or location, and findings retain their evidence.
 - **Done:** 2026-11-30, commit a9d8dba. Verified the exported schema, saved findings and report on Python 3.11 and 3.13.
 
+### [~] P3.10 Merge recorded timelines
+- **Depends on:** P2.16, P4.6
+- **Goal:** Join exported process and network observations on a common offline timeline.
+- **Deliverables:** `snare timeline merge-recorded` and a worked example using the existing importers.
+- **Acceptance:** Merge by UTC wall time with deterministic ordering for ties, rebase elapsed time, and reject invalid input without emitting partial output.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network
@@ -440,6 +470,24 @@ runs/<run_id>/
 - **Deliverables:** `snare network import-zeek` for connection and DNS logs, a synthetic log fixture, and tests.
 - **Acceptance:** The import preserves event ordering and time deltas, distinguishes direction only when guest addresses are supplied, and reports malformed rows without partial output.
 - **Done:** 2026-11-30, commit dca8124. Verified synthetic Zeek JSON logs on Python 3.11 and 3.13.
+
+### [~] P4.7 Summarize recorded network observations
+- **Depends on:** P4.6
+- **Goal:** Export the recorded outbound destinations and DNS questions from a normalized timeline.
+- **Deliverables:** `snare network summarize`, with documented counts and tests.
+- **Acceptance:** The summary deduplicates IP addresses and DNS names, counts observations, and distinguishes missing byte counts from measured zeros. Only recorded evidence is used.
+
+### [~] P4.8 Read recorded PCAPs with Zeek
+- **Depends on:** P4.6
+- **Goal:** Convert a saved packet capture into normalized connection and DNS events in one command.
+- **Deliverables:** `snare network import-pcap`, isolated temporary log output, and tests.
+- **Acceptance:** Zeek is invoked only in capture-file mode. Logs are temporary, and tool or parser errors produce no partial timeline.
+
+### [~] P4.9 Compare recorded large outbound flows
+- **Depends on:** P4.6, P2.12
+- **Goal:** Suppress equivalent baseline large flows despite per-connection metadata changes.
+- **Deliverables:** A comparison key for large outbound flows, regression tests, and finding guidance.
+- **Acceptance:** A stable remote endpoint and protocol match despite different UIDs, originator ports, or byte totals above the threshold. Small flows do not suppress large ones.
 
 ---
 
@@ -514,6 +562,12 @@ runs/<run_id>/
 - **Goal:** Turn a finding into a paragraph a developer can act on.
 - **Deliverables:** `src/snare/report/explain.py`: for a given finding, assemble a prompt pack (finding JSON, nearby timeline window, disassembly window, decompiled C if available, matched profile rule) and render it via a local model backend (`llama-cpp-python`) or the MCP client; output a Markdown block stored at `report/explain/<finding_id>.md`. No telemetry; model path configurable; works fully offline.
 - **Acceptance:** On the demo, each expected finding produces an explanation that mentions the function/data name, the hook/access kind and the mapped behaviour.
+
+### [~] P6.6 Compare recorded PE version metadata
+- **Depends on:** P2.17
+- **Goal:** Inspect PE version resources reported by the capture tooling.
+- **Deliverables:** `snare memory import-verinfo`, and evidence-backed differences for version observations.
+- **Acceptance:** Version metadata is imported without opening a binary. A new complete version for a module already covered by the reference produces one informational finding; missing or repeated versions do not.
 
 ---
 

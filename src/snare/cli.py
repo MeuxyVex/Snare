@@ -9,7 +9,7 @@ from snare.acquisition.volatility import app as memory_app
 from snare.compare import compare_runs
 from snare.config import app as config_app
 from snare.markers import app as marker_app
-from snare.network.zeek import app as network_app
+from snare.network import app as network_app
 from snare.profiles import app as profile_app
 from snare.report.html import app as report_app
 from snare.runs import app as runs_app

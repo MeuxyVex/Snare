@@ -7,10 +7,12 @@ from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
 import typer
 
-from snare.vm_isolation import check_xml
+from snare.lab_preflight import preflight
+from snare.vm_isolation import GUEST_NAME_PATTERN, check_xml
 
 app = typer.Typer(help="Prepare an offline virtual machine definition.")
 app.command("check-xml")(check_xml)
+app.command("preflight")(preflight)
 
 
 def host_path(value: str) -> str:
@@ -29,7 +31,7 @@ def host_path(value: str) -> str:
 
 
 def guest_name(value: str) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
+    if not re.fullmatch(GUEST_NAME_PATTERN, value):
         raise typer.BadParameter("Use letters, digits, dots, underscores, or hyphens.")
     return value
 
