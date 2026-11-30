@@ -298,6 +298,12 @@ runs/<run_id>/
 - **Acceptance:** The report includes every fixture finding grouped by severity and type, works without external assets, and rejects invalid input.
 - **Done:** 2026-11-30, commit 04cc3ec. Verified on Python 3.11, 3.12, and 3.13; the HTML template ships in the wheel.
 
+### [~] P2.12 Findings from offline telemetry
+- **Depends on:** P2.10, P2.11
+- **Goal:** Exercise the path from normalized timelines through findings to the HTML report.
+- **Deliverables:** `snare timeline analyze`, three observation rules, and an end-to-end fixture test.
+- **Acceptance:** The synthetic timelines produce the three expected findings with references into the original observed timeline. The same command can render them as HTML.
+
 ---
 
 ## Phase 3 — Game-aware analysis
