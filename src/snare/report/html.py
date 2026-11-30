@@ -8,7 +8,8 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import TypeAdapter, ValidationError
 
 from snare.event_io import referenced_events
-from snare.models import Event, Finding, Run, Severity
+from snare.markers import read_markers
+from snare.models import Event, Finding, Marker, Run, Severity
 from snare.runs import load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
@@ -25,6 +26,7 @@ def render_html(
     run: Run | None = None,
     *,
     evidence: dict[str, Event] | None = None,
+    markers: tuple[Marker, ...] = (),
 ) -> str:
     groups: dict[Severity, dict[str, list[Finding]]] = {}
     for finding in sorted(findings, key=lambda item: (item.type, item.id)):
@@ -40,6 +42,7 @@ def render_html(
         ],
         run=run,
         evidence=evidence,
+        markers=markers,
     )
 
 
@@ -71,6 +74,7 @@ def render_run(
         directory / "metadata.json",
         directory / "timeline.jsonl",
         expected_run_id=directory.resolve().name,
+        marker_file=directory / "markers.jsonl",
     )
 
 
@@ -80,6 +84,7 @@ def _render_files(
     timeline: Path | None,
     *,
     expected_run_id: str | None = None,
+    marker_file: Path | None = None,
 ) -> None:
     current = findings
     try:
@@ -93,6 +98,7 @@ def _render_files(
             evidence = referenced_events(
                 timeline, (ref for entry in entries for ref in entry.evidence)
             )
+        markers = tuple(read_markers(marker_file)) if marker_file is not None else ()
     except ValidationError as error:
         typer.echo(f"Invalid report input: {current}", err=True)
         for issue in error.errors(include_input=False, include_url=False):
@@ -105,4 +111,4 @@ def _render_files(
     except ValueError as error:
         typer.echo(f"Invalid report input: {error}", err=True)
         raise typer.Exit(1) from error
-    typer.echo(render_html(entries, run, evidence=evidence))
+    typer.echo(render_html(entries, run, evidence=evidence, markers=markers))

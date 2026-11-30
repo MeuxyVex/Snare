@@ -6,6 +6,7 @@ import typer
 
 from snare import __version__
 from snare.config import app as config_app
+from snare.markers import app as marker_app
 from snare.report.html import app as report_app
 from snare.runs import app as runs_app
 from snare.schema import app as schema_app
@@ -36,6 +37,7 @@ def root(
 app = typer.Typer(add_completion=False)
 app.callback(invoke_without_command=True)(root)
 app.add_typer(config_app, name="config")
+app.add_typer(marker_app, name="marker")
 app.add_typer(report_app, name="report")
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
