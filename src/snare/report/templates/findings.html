@@ -106,6 +106,16 @@
     {% endfor %}
   </section>
 {% endif %}
+{% if markers %}
+  <section aria-labelledby="analyst-markers">
+    <h2 id="analyst-markers">Analyst markers</h2>
+    <ul>
+    {% for marker in markers %}
+      <li><span class="muted">{{ marker.wall_time.isoformat() }} · {{ marker.t_ns }} ns</span><br>{{ marker.text }}</li>
+    {% endfor %}
+    </ul>
+  </section>
+{% endif %}
 </main>
 </body>
 </html>

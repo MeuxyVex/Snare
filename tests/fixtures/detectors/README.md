@@ -66,3 +66,16 @@ The save command uses the observed run ID and refuses to overwrite an existing
 folder. Use `--runs-dir` to choose a separate directory for additional runs. The
 report reads `metadata.json`, `findings.json`, and `timeline.jsonl`. All three
 commands work without a running VM.
+
+Add a note to the third event in the saved timeline and regenerate its report:
+
+```sh
+uv run snare marker add runs/20261120-120000-cheat-a1b2c3d4 "Review this observation" --event 2
+uv run snare marker timeline runs/20261120-120000-cheat-a1b2c3d4
+uv run snare report run runs/20261120-120000-cheat-a1b2c3d4 > report.html
+```
+
+Notes are saved separately in `markers.jsonl`, using the selected event's
+timestamp. Existing evidence references keep their original positions.
+The annotated view prints events and notes in timestamp order. At equal
+timestamps, it shows the recorded events before the notes.
