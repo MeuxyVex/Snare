@@ -214,6 +214,13 @@ runs/<run_id>/
 - **Acceptance:** The command renders libvirt domain XML for a local qcow2 disk and an optional read-only installer ISO. Automated checks cover local display, boot order, and absence of guest networking and host shares.
 - **Done:** 2026-11-20, commit f843dd0. Both XML variants passed the libvirt 10.0 schema. Boot verification requires the lab host.
 
+### [x] P1.8 Offline guest isolation checks
+- **Depends on:** P1.7
+- **Goal:** Catch configuration drift before starting the offline guest.
+- **Deliverables:** `snare vm check-xml`, tests, and guidance for validating a saved domain definition.
+- **Acceptance:** The generated offline definition passes. Definitions with guest networking, host shares, passthrough devices, or a listening console fail with a diagnostic.
+- **Done:** 2026-11-30, commit dca8124. Verified generated and modified XML on Python 3.11 and 3.13.
+
 ---
 
 ## Phase 2 — MVP analysis
@@ -326,6 +333,13 @@ runs/<run_id>/
 - **Acceptance:** An offline comparison saves metadata, timeline and findings together. The saved run appears in `runs list`, renders with `report run`, and cannot overwrite an existing run.
 - **Done:** 2026-11-30, commit 023417d. Verified the complete offline workflow on Python 3.11 and 3.13.
 
+### [x] P2.16 Import recorded process inventories
+- **Depends on:** P0.3, P2.10
+- **Goal:** Inspect already generated Windows process metadata in the offline workflow.
+- **Deliverables:** `snare memory import-pslist`, synthetic Volatility JSON, and tests.
+- **Acceptance:** Valid rows become snapshot observations with an explicit capture time. Invalid input fails without partial output.
+- **Done:** 2026-11-30, commit dca8124. Verified synthetic Volatility JSON on Python 3.11 and 3.13.
+
 ---
 
 ## Phase 3 — Game-aware analysis
@@ -419,6 +433,13 @@ runs/<run_id>/
 - **Goal:** Network findings land in the HTML report next to memory findings.
 - **Deliverables:** Report section "Network": flow table, DNS queries, HTTP(S) targets with JA3/JA4, Suricata alerts, suspicious uploads; each row links to the right offset in the PCAP via `rawshark` filter.
 - **Acceptance:** The demo report's network section is non-empty for a cheat run, empty for a cut-mode baseline.
+
+### [x] P4.6 Import recorded Zeek telemetry
+- **Depends on:** P0.3, P2.10
+- **Goal:** Convert previously recorded Zeek JSON logs into a standalone normalized timeline.
+- **Deliverables:** `snare network import-zeek` for connection and DNS logs, a synthetic log fixture, and tests.
+- **Acceptance:** The import preserves event ordering and time deltas, distinguishes direction only when guest addresses are supplied, and reports malformed rows without partial output.
+- **Done:** 2026-11-30, commit dca8124. Verified synthetic Zeek JSON logs on Python 3.11 and 3.13.
 
 ---
 

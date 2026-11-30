@@ -7,7 +7,10 @@ from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
 import typer
 
+from snare.vm_isolation import check_xml
+
 app = typer.Typer(help="Prepare an offline virtual machine definition.")
+app.command("check-xml")(check_xml)
 
 
 def host_path(value: str) -> str:

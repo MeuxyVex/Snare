@@ -108,10 +108,19 @@ uv run --locked snare vm render-xml \
     --disk /var/lib/libvirt/images/snare-windows.qcow2 \
     --iso /var/lib/libvirt/images/windows.iso > snare-windows.xml
 virt-xml-validate snare-windows.xml domain
+uv run --locked snare vm check-xml snare-windows.xml
 ```
 
 Expected: libvirt reports that the XML validates. For a fresh VM name, import
-the definition with `virsh -c qemu:///system define --validate snare-windows.xml`.
+the definition after Snare also reports `Offline device checks passed.` Snare
+checks the offline device policy in the file. The check does not inspect disk
+backing files, effective QEMU state, or host firewall rules. To repeat it after
+configuration changes, export the saved definition with
+`virsh -c qemu:///system dumpxml snare-windows --inactive` and check that file.
+The offline policy intentionally excludes PCI passthrough.
+
+For import, use
+`virsh -c qemu:///system define --validate snare-windows.xml`.
 Start it from Virtual Machine Manager and open its local console. The ISO is
 read-only and boots first. Omit `--iso` when rendering a definition for an
 already installed system disk. After setup, eject the ISO and run the same
@@ -187,3 +196,38 @@ virsh -c qemu:///system start snare-windows
 Expected: `clean` is current and the guest boots. Inside the guest, run `Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"`. Expected: `False`. Shut the guest down again. Record the host OS, `virsh --version`, guest edition, and the results of the checks in your local lab notes.
 
 Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in [snare.example.toml](../snare.example.toml). Set the actual network bridge when host-side network controls are available.
+
+## Import existing network logs
+
+Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),
+import either `conn.log`, `dns.log`, or both. The example uses synthetic logs:
+
+```sh
+uv run snare network import-zeek --conn tests/fixtures/network/zeek/conn.log --dns tests/fixtures/network/zeek/dns.log --guest-ip 192.0.2.10 > network-timeline.jsonl
+```
+
+The example emits three events, ordered by timestamp. Pass each known guest
+address using a separate `--guest-ip` option. Without that information, direction
+is reported as unknown. For connection records, byte counts refer to the
+connection originator and responder. Missing byte counts stay absent.
+
+This import is a standalone timeline with time zero at the earliest supplied
+record. Its `t_ns` values need alignment before they can be merged with host
+monotonic timestamps. Zeek UIDs and ports remain available as evidence and can
+differ between otherwise similar connections across runs.
+
+## Import existing process inventories
+
+Import a saved [Volatility `windows.pslist`](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/pslist.html)
+result in its [JSON array format](https://volatility3.readthedocs.io/en/latest/_modules/volatility3/cli/text_renderer.html).
+Use the actual capture time as `--observed-at`. This example uses a synthetic
+inventory:
+
+```sh
+uv run snare memory import-pslist tests/fixtures/memory/pslist.json --observed-at 2026-11-30T12:00:00Z > processes.jsonl
+```
+
+All entries describe the same snapshot at `t_ns=0`. Where present, process
+creation and exit times stay in the event data. A snapshot observation alone
+does not establish the sequence of process activity. Snare only reads the
+exported JSON in this workflow.
