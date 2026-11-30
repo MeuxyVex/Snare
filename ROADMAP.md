@@ -291,11 +291,12 @@ runs/<run_id>/
 - **Acceptance:** Comparing the synthetic timelines emits the additional observed events in order. Identical timelines produce no output and invalid inputs yield an actionable error.
 - **Done:** 2026-11-20, commit 68641db. Verified with the synthetic fixtures and local test suite.
 
-### [~] P2.11 Offline findings report
+### [x] P2.11 Offline findings report
 - **Depends on:** P0.3, P2.9
 - **Goal:** Turn existing findings into a portable HTML report before live detectors are available.
 - **Deliverables:** `snare report render`, a packaged HTML template, tests, and an example using synthetic findings.
 - **Acceptance:** The report includes every fixture finding grouped by severity and type, works without external assets, and rejects invalid input.
+- **Done:** 2026-11-30, commit 04cc3ec. Verified on Python 3.11, 3.12, and 3.13; the HTML template ships in the wheel.
 
 ---
 
