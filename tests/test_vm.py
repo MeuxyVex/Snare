@@ -1,3 +1,4 @@
+import re
 from xml.etree.ElementTree import fromstring
 
 import pytest
@@ -56,5 +57,7 @@ def test_installer_iso_is_read_only_and_boots_first() -> None:
 def test_invalid_guest_arguments_are_reported(args: list[str], option: str) -> None:
     result = RUNNER.invoke(app, COMMAND + args)
     assert result.exit_code == 2
-    assert option in result.output
+    # Typer can insert terminal style codes inside an option name in CI.
+    error_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stderr)
+    assert option in error_text
     assert not result.stdout
