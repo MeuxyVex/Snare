@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saved runs · Snare</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #11151d; color: #e9edf2 }
+    * { box-sizing: border-box }
+    body { max-width: 70rem; margin: auto; padding: clamp(1rem, 5vw, 4rem) 1rem }
+    header { border-top: .25rem solid #00e5b0; padding-top: 1rem; margin-bottom: 1.5rem }
+    h1 { margin: .25rem 0; font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.12 }
+    p { margin: .5rem 0 }
+    a { color: #73f7d7; text-underline-offset: .25rem }
+    a:focus-visible { outline: 2px solid #00e5b0; outline-offset: .25rem }
+    .brand { color: #00e5b0; font-weight: 750; letter-spacing: .14em }
+    .muted { color: #b7c2d0 }
+    .panel { border: 1px solid #41495a; background: #1a202c; border-radius: .5rem }
+    .empty { padding: 1.25rem }
+    ul { list-style: none; margin: 0; padding: 0 }
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: 1rem 1.25rem }
+    li + li { border-top: 1px solid #41495a }
+    .run-id { font: 600 .94rem ui-monospace, monospace; overflow-wrap: anywhere }
+    .mode { border: 1px solid #495465; border-radius: 1rem; padding: .12rem .65rem; white-space: nowrap }
+    .cheat { color: #ffaaa5; border-color: #a76468 }
+    @media (max-width: 36rem) { li { grid-template-columns: minmax(0, 1fr); gap: .25rem } .mode { justify-self: start } }
+  </style>
+</head>
+<body>
+<header>
+  <p class="brand">SNARE</p>
+  <h1>Saved runs</h1>
+  {% if runs %}<p class="muted">{{ runs | length }} saved {{ "analysis" if runs | length == 1 else "analyses" }}</p>{% endif %}
+</header>
+<main>
+{% if message %}
+  <div class="panel empty"><p>{{ message }}</p><p><a href="/">Back to saved runs</a></p></div>
+{% elif runs %}
+  <ul class="panel" aria-label="Saved analyses">
+  {% for run in runs %}
+    <li>
+      <div>
+        <a class="run-id" href="/runs/{{ run.run_id }}">{{ run.run_id }}</a>
+        <p class="muted">{{ run.profile }} · {{ run.started_at.isoformat() }} · Network: {{ run.network }}</p>
+      </div>
+      <span class="mode {{ run.mode }}">{{ run.mode | title }}</span>
+    </li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <div class="panel empty">
+    <p>No saved runs yet.</p>
+    <p class="muted">Use <code>snare timeline save-run</code> to save an offline comparison, then refresh this page.</p>
+  </div>
+{% endif %}
+</main>
+</body>
+</html>

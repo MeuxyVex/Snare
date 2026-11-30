@@ -1,7 +1,7 @@
 """Render validated findings as a self-contained HTML report."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 from jinja2 import Environment, PackageLoader, select_autoescape
@@ -27,6 +27,7 @@ def render_html(
     *,
     evidence: dict[str, Event] | None = None,
     markers: tuple[Marker, ...] = (),
+    show_dashboard_link: bool = False,
 ) -> str:
     groups: dict[Severity, dict[str, list[Finding]]] = {}
     for finding in sorted(findings, key=lambda item: (item.type, item.id)):
@@ -43,6 +44,7 @@ def render_html(
         run=run,
         evidence=evidence,
         markers=markers,
+        show_dashboard_link=show_dashboard_link,
     )
 
 
@@ -61,7 +63,11 @@ def render(
     ] = None,
 ) -> None:
     """Print an HTML report from a findings JSON file."""
-    _render_files(findings, metadata, timeline)
+    try:
+        page = render_report_files(findings, metadata, timeline)
+    except (OSError, ValueError) as error:
+        _report_failure(error)
+    typer.echo(page)
 
 
 @app.command("run")
@@ -69,23 +75,43 @@ def render_run(
     directory: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
 ) -> None:
     """Print an HTML report for a saved run directory."""
-    _render_files(
+    try:
+        page = render_saved_run(directory)
+    except (OSError, ValueError) as error:
+        _report_failure(error)
+    typer.echo(page)
+
+
+def _report_failure(error: Exception) -> NoReturn:
+    prefix = (
+        "Unable to read report input"
+        if isinstance(error, OSError)
+        else "Invalid report input"
+    )
+    typer.echo(f"{prefix}: {error}", err=True)
+    raise typer.Exit(1) from error
+
+
+def render_saved_run(directory: Path, *, show_dashboard_link: bool = False) -> str:
+    return render_report_files(
         directory / "findings.json",
         directory / "metadata.json",
         directory / "timeline.jsonl",
         expected_run_id=directory.resolve().name,
         marker_file=directory / "markers.jsonl",
+        show_dashboard_link=show_dashboard_link,
     )
 
 
-def _render_files(
+def render_report_files(
     findings: Path,
     metadata: Path | None,
     timeline: Path | None,
     *,
     expected_run_id: str | None = None,
     marker_file: Path | None = None,
-) -> None:
+    show_dashboard_link: bool = False,
+) -> str:
     current = findings
     try:
         entries = FINDINGS.validate_json(findings.read_bytes())
@@ -100,15 +126,15 @@ def _render_files(
             )
         markers = tuple(read_markers(marker_file)) if marker_file is not None else ()
     except ValidationError as error:
-        typer.echo(f"Invalid report input: {current}", err=True)
+        diagnostics = []
         for issue in error.errors(include_input=False, include_url=False):
             field = ".".join(map(str, issue["loc"])) or "document"
-            typer.echo(f"  {field}: {issue['msg']}", err=True)
-        raise typer.Exit(1) from error
-    except OSError as error:
-        typer.echo(f"Unable to read report input: {error}", err=True)
-        raise typer.Exit(1) from error
-    except ValueError as error:
-        typer.echo(f"Invalid report input: {error}", err=True)
-        raise typer.Exit(1) from error
-    typer.echo(render_html(entries, run, evidence=evidence, markers=markers))
+            diagnostics.append(f"  {field}: {issue['msg']}")
+        raise ValueError(f"{current}\n" + "\n".join(diagnostics)) from error
+    return render_html(
+        entries,
+        run,
+        evidence=evidence,
+        markers=markers,
+        show_dashboard_link=show_dashboard_link,
+    )

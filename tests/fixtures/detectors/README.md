@@ -80,6 +80,11 @@ timestamp. Existing evidence references keep their original positions.
 The annotated view prints events and notes in timestamp order. At equal
 timestamps, it shows the recorded events before the notes.
 
+To view the saved run in the local dashboard, run `uv run snare dashboard` and
+open **http://127.0.0.1:8765**. Click the run ID to open the report with its
+evidence and notes. The dashboard reads the same folder as `runs list` and can
+display results on Windows without starting the lab.
+
 The YAML [demo profile](v1/profile.yaml) labels the synthetic integrity finding.
 Validate it or apply it during offline analysis:
 
