@@ -26,3 +26,12 @@ events on source, kind, and their exact data. Timestamps do not affect
 matching, and repeated events are counted. Run-specific data such as PIDs can
 differ between real runs. This command reports event differences without
 classifying them as findings.
+
+To view the fixture findings in a browser, generate an HTML report:
+
+```sh
+uv run snare report render tests/fixtures/detectors/v1/expected-findings.json > report.html
+```
+
+Open `report.html` locally. Use `--metadata PATH` to include a compatible
+`metadata.json` from a run. Evidence references appear as text.
