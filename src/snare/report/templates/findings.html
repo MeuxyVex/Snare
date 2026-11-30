@@ -31,6 +31,7 @@
 </head>
 <body>
 <header>
+  {% if show_dashboard_link %}<nav aria-label="Dashboard"><a href="/">← Saved runs</a></nav>{% endif %}
   <h1>Snare analysis report</h1>
   <p class="muted">{{ count }} {{ "finding" if count == 1 else "findings" }}</p>
 </header>

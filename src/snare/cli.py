@@ -13,6 +13,7 @@ from snare.runs import app as runs_app
 from snare.schema import app as schema_app
 from snare.timeline import app as timeline_app
 from snare.vm import app as vm_app
+from snare.web.dashboard import serve_dashboard
 
 
 def _show_version(value: bool) -> None:
@@ -45,6 +46,7 @@ app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
+app.command("dashboard")(serve_dashboard)
 
 
 def main() -> None:

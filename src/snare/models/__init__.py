@@ -20,6 +20,7 @@ Severity = Literal["info", "low", "medium", "high", "critical"]
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 MonotonicTime = Annotated[int, Field(ge=0)]
 DottedType = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")]
+RUN_ID_PATTERN = r"^[0-9]{8}-[0-9]{6}-(baseline|cheat)-[0-9a-f]{8}$"
 # Forward-slash paths with no absolute, drive, or parent directory segments.
 EvidenceRef = Annotated[
     str,
@@ -32,9 +33,7 @@ class Artifact(BaseModel):
 
 
 class Run(Artifact):
-    run_id: Annotated[
-        str, Field(pattern=r"^[0-9]{8}-[0-9]{6}-(baseline|cheat)-[0-9a-f]{8}$")
-    ]
+    run_id: Annotated[str, Field(pattern=RUN_ID_PATTERN)]
     profile: NonEmptyStr
     mode: RunMode
     network: NetworkMode

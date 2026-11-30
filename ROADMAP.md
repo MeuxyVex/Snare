@@ -528,6 +528,13 @@ runs/<run_id>/
 - **Deliverables:** `docs/` (mkdocs-material): quickstart, lab setup, writing a profile, understanding a report, API/MCP tutorial, FAQ, safety checklist; a 5-minute screencast of the demo flow linked from the README.
 - **Acceptance:** A dry run of the quickstart on a fresh machine, timed under 60 min from zero to first report.
 
+### [x] P7.6 Local dashboard for saved runs
+- **Depends on:** P2.14, P2.15
+- **Goal:** Browse saved runs and open their reports on the local machine.
+- **Deliverables:** `snare dashboard`, a read-only run list and report pages, and usage instructions.
+- **Acceptance:** An empty or populated runs folder opens in the browser. A selected run displays its existing report with evidence. The dashboard binds to loopback and exposes only the supported pages.
+- **Done:** 2026-11-30, commit 1e02f13. Verified local HTTP and the test suite on Python 3.11 and 3.13.
+
 ---
 
 ## Phase 8 — Ongoing stealth, scale and hardening
