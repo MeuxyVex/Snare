@@ -11,6 +11,7 @@ from snare.config import app as config_app
 from snare.markers import app as marker_app
 from snare.network import app as network_app
 from snare.profiles import app as profile_app
+from snare.recording import import_recording
 from snare.report.html import app as report_app
 from snare.runs import app as runs_app
 from snare.schema import app as schema_app
@@ -47,6 +48,7 @@ app.add_typer(memory_app, name="memory")
 app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")
 app.add_typer(report_app, name="report")
+runs_app.command("import-recording")(import_recording)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
 app.add_typer(timeline_app, name="timeline")

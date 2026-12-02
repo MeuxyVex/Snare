@@ -120,7 +120,7 @@ def _event(stamp: int, origin: int, row: ZeekRecord, guest_ips: set[Address]) ->
     )
 
 
-def _normalized(
+def zeek_events(
     conn: Path | None, dns: Path | None, guest_ips: set[Address]
 ) -> Iterator[Event]:
     rows = _read_log(conn, "conn") if conn is not None else []
@@ -143,7 +143,7 @@ def import_zeek(
         raise typer.BadParameter("Pass --conn, --dns, or both.")
     try:
         guest_ips = {ip_address(address) for address in guest_ip or []}
-        events = list(_normalized(conn, dns, guest_ips))
+        events = list(zeek_events(conn, dns, guest_ips))
     except (OSError, ValueError) as error:
         typer.echo(f"Unable to import Zeek logs: {error}", err=True)
         raise typer.Exit(1) from error
@@ -177,7 +177,7 @@ def import_pcap(
             )
             conn, dns = directory / "conn.log", directory / "dns.log"
             events = list(
-                _normalized(
+                zeek_events(
                     conn if conn.is_file() else None,
                     dns if dns.is_file() else None,
                     guest_ips,

@@ -260,6 +260,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Linux setup guide, offline Windows guest XML, device isolation checks, and a read-only libvirt preflight. The preflight was tested with simulated libvirt responses.
   - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
 - [ ] **Phase 1 · MVP analysis**
+  - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
@@ -303,8 +304,12 @@ invalid or a configured executable is unavailable.
 
 Try the [offline demo](./tests/fixtures/detectors/README.md) to compare synthetic
 events, generate findings, and open an HTML report from a Windows or Linux checkout.
-The [recorded evidence walkthrough](./docs/recorded-workflow.md) covers process,
-module, PE version, and network imports using synthetic exports.
+Try the one-command import of synthetic process, module, PE version, and
+network exports from the [recorded evidence walkthrough](./docs/recorded-workflow.md):
+
+```powershell
+uv run --locked snare runs import-recording tests/fixtures/recorded-session.toml
+```
 
 To browse saved analyses in a local dashboard, run `uv run snare dashboard`
 and open **http://127.0.0.1:8765** in your browser. The dashboard reads the

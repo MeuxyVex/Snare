@@ -1,6 +1,7 @@
 """Read pre-generated Windows snapshot inventories from Volatility JSON."""
 
 from codecs import BOM_UTF8
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,6 +28,7 @@ CaptureOption = Annotated[
 ]
 Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal["pslist", "dlllist", "verinfo"]
+SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
 
@@ -75,41 +77,25 @@ def _capture_time(value: str) -> datetime:
     return captured.astimezone(UTC)
 
 
-def _read_snapshot(
-    source: Path, observed_at: str, adapter: TypeAdapter[list[Row]]
-) -> tuple[datetime, list[Row]]:
+def _read_snapshot(source: Path, adapter: TypeAdapter[list[Row]]) -> list[Row]:
     try:
-        captured = _capture_time(observed_at)
-        return captured, adapter.validate_json(
-            source.read_bytes().removeprefix(BOM_UTF8)
-        )
+        return adapter.validate_json(source.read_bytes().removeprefix(BOM_UTF8))
     except ValidationError as error:
         issue = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(map(str, issue["loc"])) or "document"
-        typer.echo(
-            f"Invalid snapshot inventory {source}: {field}: {issue['msg']}", err=True
-        )
-        raise typer.Exit(1) from error
-    except (OSError, OverflowError, ValueError) as error:
-        typer.echo(f"Unable to import snapshot inventory: {error}", err=True)
-        raise typer.Exit(1) from error
+        raise ValueError(
+            f"Invalid snapshot inventory {source}: {field}: {issue['msg']}"
+        ) from error
 
 
-def _emit(
+def _event(
     captured: datetime, source: EventSource, kind: str, data: dict[str, JsonValue]
-) -> None:
-    event = Event(t_ns=0, wall_time=captured, source=source, kind=kind, data=data)
-    typer.echo(event.model_dump_json())
+) -> Event:
+    return Event(t_ns=0, wall_time=captured, source=source, kind=kind, data=data)
 
 
-@app.command("import-pslist")
-def import_pslist(
-    source: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    observed_at: CaptureOption,
-) -> None:
-    """Convert a Volatility windows.pslist JSON result into snapshot observations."""
-    captured, rows = _read_snapshot(source, observed_at, PROCESS_ROWS)
-    for row in rows:
+def _process_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, PROCESS_ROWS):
         data: dict[str, JsonValue] = {
             "pid": row.pid,
             "ppid": row.parent,
@@ -119,17 +105,11 @@ def import_pslist(
             data["created_at"] = row.created.isoformat()
         if row.exited is not None:
             data["exited_at"] = row.exited.isoformat()
-        _emit(captured, "process", "process.snapshot", data)
+        yield _event(captured, "process", "process.snapshot", data)
 
 
-@app.command("import-dlllist")
-def import_dlllist(
-    source: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    observed_at: CaptureOption,
-) -> None:
-    """Convert a recorded Volatility windows.dlllist JSON inventory."""
-    captured, rows = _read_snapshot(source, observed_at, MODULE_ROWS)
-    for row in rows:
+def _module_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, MODULE_ROWS):
         details: dict[str, JsonValue] = {
             "pid": row.pid,
             "image": row.image,
@@ -138,7 +118,7 @@ def import_dlllist(
             "size": row.size,
             "loaded_at": row.loaded.isoformat() if row.loaded is not None else None,
         }
-        _emit(
+        yield _event(
             captured,
             "memory",
             "memory.module_snapshot",
@@ -146,14 +126,8 @@ def import_dlllist(
         )
 
 
-@app.command("import-verinfo")
-def import_verinfo(
-    source: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    observed_at: CaptureOption,
-) -> None:
-    """Convert recorded PE version fields from Volatility windows.verinfo."""
-    captured, rows = _read_snapshot(source, observed_at, VERSION_ROWS)
-    for row in rows:
+def _version_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, VERSION_ROWS):
         parts = (row.major, row.minor, row.product, row.build)
         version = (
             ".".join(map(str, parts))
@@ -172,12 +146,50 @@ def import_verinfo(
             "scope": scope,
             "version": version,
         }
-        _emit(
+        yield _event(
             captured,
             "memory",
             "memory.module_version",
             {key: value for key, value in details.items() if value is not None},
         )
+
+
+def snapshot_events(
+    source: Path, captured: datetime, plugin: InventoryPlugin
+) -> Iterator[Event]:
+    readers = {
+        "pslist": _process_events,
+        "dlllist": _module_events,
+        "verinfo": _version_events,
+    }
+    return readers[plugin](source, captured.astimezone(UTC))
+
+
+def _print_inventory(source: Path, observed_at: str, plugin: InventoryPlugin) -> None:
+    try:
+        for event in snapshot_events(source, _capture_time(observed_at), plugin):
+            typer.echo(event.model_dump_json())
+    except (OSError, OverflowError, ValueError) as error:
+        typer.echo(f"Unable to import snapshot inventory: {error}", err=True)
+        raise typer.Exit(1) from error
+
+
+@app.command("import-pslist")
+def import_pslist(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a Volatility windows.pslist JSON result into snapshot observations."""
+    _print_inventory(source, observed_at, "pslist")
+
+
+@app.command("import-dlllist")
+def import_dlllist(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.dlllist JSON inventory."""
+    _print_inventory(source, observed_at, "dlllist")
+
+
+@app.command("import-verinfo")
+def import_verinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert recorded PE version fields from Volatility windows.verinfo."""
+    _print_inventory(source, observed_at, "verinfo")
 
 
 @app.command("inspect-dump")
@@ -192,7 +204,7 @@ def inspect_dump(
 ) -> None:
     """Run an offline Volatility inventory against an existing lab capture."""
     try:
-        _capture_time(observed_at)
+        captured = _capture_time(observed_at)
         source = dump.resolve(strict=True)
         if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
             raise ValueError(
@@ -220,12 +232,8 @@ def inspect_dump(
             )
             inventory = directory / "inventory.json"
             inventory.write_text(raw, encoding="utf-8")
-            importers = {
-                "pslist": import_pslist,
-                "dlllist": import_dlllist,
-                "verinfo": import_verinfo,
-            }
-            importers[plugin](inventory, observed_at)
+            for event in snapshot_events(inventory, captured, plugin):
+                typer.echo(event.model_dump_json())
     except (OSError, OverflowError, ValueError) as error:
         typer.echo(f"Unable to inspect memory capture: {error}", err=True)
         raise typer.Exit(1) from error

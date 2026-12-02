@@ -12,7 +12,7 @@ from snare.detectors.inventory import ModuleIdentity, inventory_key, version_key
 from snare.detectors.offline import classify, upload_key
 from snare.event_io import merge_recorded_events
 from snare.event_io import read_events as read_events
-from snare.models import Event, Finding
+from snare.models import Event, Finding, Run
 from snare.profiles import Profile, label_finding, load_profile
 from snare.report.html import render_html
 from snare.runs import load_run, save_run
@@ -157,6 +157,19 @@ def analyze(
         )
 
 
+def save_comparison(
+    root: Path,
+    run: Run,
+    baseline: Iterable[Event],
+    observed: list[Event],
+    profile: Profile | None = None,
+) -> Path:
+    findings = [
+        finding for _, finding, _ in findings_with_events(baseline, observed, profile)
+    ]
+    return save_run(root, run, observed, findings)
+
+
 @app.command("save-run")
 def archive(
     baseline: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
@@ -177,13 +190,7 @@ def archive(
         run = load_run(metadata)
         rules = load_profile(profile) if profile is not None else None
         events = list(read_events(observed))
-        findings = [
-            finding
-            for _, finding, _ in findings_with_events(
-                read_events(baseline), events, rules
-            )
-        ]
-        directory = save_run(runs_dir, run, events, findings)
+        directory = save_comparison(runs_dir, run, read_events(baseline), events, rules)
     except (OSError, ValueError) as error:
         typer.echo(f"Unable to save run: {error}", err=True)
         raise typer.Exit(1) from error

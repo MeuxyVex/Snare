@@ -1,54 +1,52 @@
 # Analyze a recorded session offline
 
-This walkthrough uses synthetic exports from Volatility and Zeek. It works
-from a Snare checkout on Windows without a VM, Volatility, or Zeek installed.
-Run the PowerShell commands from the project directory.
-
-## Import baseline and observed data
-
-Each side needs its own process, module, version, and network exports. Use the
-capture time measured by the lab for real snapshot data. Use synchronized wall
-clocks within each session, as described in the [lab guide](lab-setup.md).
+Try the import from a Snare checkout on Windows using synthetic exports. The
+import reads existing Volatility JSON inventories and Zeek JSON logs.
 
 ```powershell
-$demo = Join-Path ([System.IO.Path]::GetTempPath()) ("snare-recorded-" + [guid]::NewGuid())
-New-Item -ItemType Directory -Path $demo | Out-Null
-$memory = "tests/fixtures/memory"
-$zeek = "tests/fixtures/network/zeek"
-$captureTime = "2026-11-30T12:00:00Z"
-
-function Save-DemoOutput([string]$File, [string[]]$Command) {
-    $rows = uv run --locked snare @Command
-    if ($LASTEXITCODE -ne 0) { throw "Snare failed while creating $File." }
-    Set-Content -LiteralPath $File -Value $rows -Encoding utf8
-}
-
-foreach ($side in @("baseline", "observed")) {
-    $pslist = if ($side -eq "baseline") { "pslist.json" } else { "pslist-observed.json" }
-    $conn = if ($side -eq "baseline") { "conn-baseline.log" } else { "conn.log" }
-    Save-DemoOutput "$demo/$side-processes.jsonl" @("memory", "import-pslist", "$memory/$pslist", "--observed-at", $captureTime)
-    Save-DemoOutput "$demo/$side-modules.jsonl" @("memory", "import-dlllist", "$memory/dlllist-$side.json", "--observed-at", $captureTime)
-    Save-DemoOutput "$demo/$side-versions.jsonl" @("memory", "import-verinfo", "$memory/verinfo-$side.json", "--observed-at", $captureTime)
-    Save-DemoOutput "$demo/$side-network.jsonl" @("network", "import-zeek", "--conn", "$zeek/$conn", "--dns", "$zeek/dns.log", "--guest-ip", "192.0.2.10")
-    Save-DemoOutput "$demo/$side.jsonl" @("timeline", "merge-recorded", "$demo/$side-processes.jsonl", "$demo/$side-modules.jsonl", "$demo/$side-versions.jsonl", "$demo/$side-network.jsonl")
-}
+$runs = Join-Path ([System.IO.Path]::GetTempPath()) ("snare-recorded-" + [guid]::NewGuid())
+uv run --locked snare runs import-recording tests/fixtures/recorded-session.toml --runs-dir "$runs"
+uv run --locked snare dashboard --runs-dir "$runs"
 ```
 
-## Save the comparison and open its report
+Open the dashboard address printed by Snare and select the imported run. Its
+report shows four findings: an additional process, an additional module, a
+different PE version, and a large outbound flow with no equivalent large flow
+in the baseline. Open the evidence links to see the corresponding timeline
+rows. See the [finding definitions](findings.md) when interpreting results from
+real sessions.
+
+To save the report directly, capture the directory printed by
+`snare runs import-recording` and pass it to `snare report run`:
 
 ```powershell
-$run = uv run --locked snare timeline save-run "$demo/baseline.jsonl" "$demo/observed.jsonl" --metadata "$memory/recorded-run.json" --runs-dir "$demo/runs"
-if ($LASTEXITCODE -ne 0) { throw "Snare failed to save the comparison." }
-Save-DemoOutput "$demo/report.html" @("report", "run", $run)
-Invoke-Item -LiteralPath "$demo/report.html"
+$run = Get-ChildItem -LiteralPath "$runs" -Directory | Select-Object -First 1
+uv run --locked snare report run "$($run.FullName)" |
+    Set-Content -Encoding utf8 -LiteralPath "$runs/report.html"
+Invoke-Item -LiteralPath "$runs/report.html"
 ```
 
-The report contains four findings: an additional process, an additional module,
-a different PE version, and a large outbound flow with no equivalent large
-flow in the baseline. Open each timeline link to examine the corresponding
-observation. These are synthetic findings. When comparing real sessions, use
-equivalent collection settings and review the [finding definitions](findings.md).
+## Prepare a comparison from the lab
 
-To see the recorded DNS questions and network destinations in JSON, use
-`uv run --locked snare network summarize "$run/timeline.jsonl"`. The generated
-files stay in the temporary folder printed by `$demo`.
+1. Copy the [manifest example](../tests/fixtures/recorded-session.toml) to your
+   local evidence directory. Keep the manifest and real session exports out
+   of Git.
+2. Set `metadata` to the JSON file describing the observed run. Use the
+   [example metadata](../tests/fixtures/memory/recorded-run.json) as a template
+   and choose a unique run ID. The import preserves an existing run with the
+   same ID.
+3. For each of `[baseline]` and `[observed]`, set the paths to `pslist` and
+   Zeek `conn` exports, and set `guest_ips` for that session. Relative paths
+   start at the manifest directory. A connection log can be empty if capture
+   confirmed there was no traffic.
+4. Record `memory_observed_at` with the actual time and UTC offset of each
+   memory capture. Use synchronized clocks within each session as described
+   in the [lab guide](lab-setup.md). For comparable coverage, include each
+   optional export (`dlllist`, `verinfo`, `dns`) for both sessions or omit it
+   from both.
+5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
+   comparison is available in the dashboard. Pass `--runs-dir` to use a
+   different run directory and `--profile` to apply a YAML findings profile.
+
+Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
+to work with individual sources or normalized timelines.
