@@ -370,6 +370,15 @@ runs/<run_id>/
 
 ---
 
+### [x] P2.20 Import recorded session comparisons from a manifest
+
+- **Depends on:** P2.19, P2.15
+- Import equivalent Volatility and Zeek exports for two sessions with one command.
+- **Acceptance:** A synthetic manifest produces a saved, reportable run with the same findings and evidence references as the separate commands. Invalid inputs leave no published run.
+- **Done:** 2026-12-03 · `f6c9b4e`
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution
