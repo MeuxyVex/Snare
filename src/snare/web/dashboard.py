@@ -1,6 +1,5 @@
 """Serve a read-only local dashboard for saved analyses."""
 
-import re
 from pathlib import Path
 from typing import Annotated
 
@@ -13,9 +12,9 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
 from snare.event_io import read_events
-from snare.models import RUN_ID_PATTERN
 from snare.report.html import render_saved_run
-from snare.runs import list_runs, load_findings, load_run
+from snare.runs import list_runs, load_findings, load_run, local_run_directory
+from snare.web.api import saved_run_api
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
 TEMPLATES = Environment(
@@ -45,22 +44,11 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
     root = runs_dir.resolve()
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.include_router(saved_run_api(root))
 
     def message(text: str, status: int) -> HTMLResponse:
         page = TEMPLATES.get_template("runs.html").render(message=text)
         return HTMLResponse(page, status_code=status, headers=HEADERS)
-
-    def run_dir(run_id: str, required: tuple[str, ...]) -> Path:
-        if not re.fullmatch(RUN_ID_PATTERN, run_id):
-            raise FileNotFoundError(run_id)
-        directory = root / run_id
-        if directory.resolve() != directory or not directory.is_dir():
-            raise FileNotFoundError(run_id)
-        for name in required:
-            artifact = directory / name
-            if artifact.resolve() != artifact:
-                raise ValueError("Linked artifact")
-        return directory
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -76,7 +64,8 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
     @app.get("/runs/{run_id}", response_class=HTMLResponse)
     def report(run_id: str) -> HTMLResponse:
         try:
-            directory = run_dir(
+            directory = local_run_directory(
+                root,
                 run_id,
                 ("metadata.json", "findings.json", "timeline.jsonl", "markers.jsonl"),
             )
@@ -96,8 +85,8 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
     def compare(left: str, right: str) -> HTMLResponse:
         try:
             files = ("metadata.json", "findings.json")
-            left_dir = run_dir(left, files)
-            right_dir = run_dir(right, files)
+            left_dir = local_run_directory(root, left, files)
+            right_dir = local_run_directory(root, right, files)
         except FileNotFoundError:
             return message("One or both runs were not found.", 404)
         except (OSError, RuntimeError, ValueError):

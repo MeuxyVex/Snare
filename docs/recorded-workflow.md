@@ -1,7 +1,8 @@
 # Analyze a recorded session offline
 
 Try the import from a Snare checkout on Windows using synthetic exports. The
-import reads existing Volatility JSON inventories and Zeek JSON logs.
+import reads existing Volatility JSON inventories, Zeek JSON logs, and
+Suricata EVE logs.
 
 ```powershell
 $runs = Join-Path ([System.IO.Path]::GetTempPath()) ("snare-recorded-" + [guid]::NewGuid())
@@ -10,9 +11,9 @@ uv run --locked snare dashboard --runs-dir "$runs"
 ```
 
 Open the dashboard address printed by Snare and select the imported run. Its
-report shows four findings: an additional process, an additional module, a
-different PE version, and a large outbound flow with no equivalent large flow
-in the baseline. Open the evidence links to see the corresponding timeline
+report shows five findings covering an additional process, an additional module,
+a different PE version, a large outbound flow, and an additional Suricata alert.
+Open the evidence links to see the corresponding timeline
 rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
 
@@ -42,11 +43,32 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `verinfo`, `dns`) for both sessions or omit it
-   from both.
+   optional export (`dlllist`, `verinfo`, `dns`, `eve`) for both sessions or
+   omit it from both. Point `eve` to the original alert-enabled Suricata logs
+   and use the same rules and configuration for both captures.
 5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
    comparison is available in the dashboard. Pass `--runs-dir` to use a
    different run directory and `--profile` to apply a YAML findings profile.
 
 Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
 to work with individual sources or normalized timelines.
+
+## Inspect Suricata alerts separately
+
+Read an existing [EVE JSON log](https://docs.suricata.io/en/suricata-8.0.8/output/eve/eve-json-format.html)
+with `uv run --locked snare network import-suricata eve.json`. The command
+prints normalized Event JSONL, including the packet number when Suricata
+recorded it.
+
+With Suricata installed on the analysis host, inspect a saved capture using a
+local rules file and analyst-managed Suricata configuration:
+
+```text
+uv run --locked snare network inspect-suricata-pcap traffic.pcapng --engine-config suricata.yaml --rules suricata.rules
+```
+
+Configure EVE alerts as a regular, unthreaded `eve.json` in the engine's
+default log directory. Snare sets the log directory to a temporary location
+for the replay and prints normalized alerts. Use `--config snare.toml` to
+select a configured executable. The replay flags are described in the
+[Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).

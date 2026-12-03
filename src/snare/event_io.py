@@ -1,7 +1,7 @@
 """Read normalized event timelines from disk."""
 
 from codecs import BOM_UTF8
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from datetime import UTC
 from pathlib import Path
 
@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from snare.models import Event
 
 
-def read_events(path: Path) -> Iterator[Event]:
+def read_events(path: Path) -> Generator[Event, None, None]:
     """Read a timeline and report malformed rows with their file and line."""
     with path.open("rb") as stream:
         previous = -1

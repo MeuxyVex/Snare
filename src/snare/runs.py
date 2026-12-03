@@ -1,6 +1,7 @@
 """Read the metadata of locally saved analyses."""
 
 import json
+import re
 from collections.abc import Iterable
 from contextlib import ExitStack
 from pathlib import Path
@@ -9,10 +10,24 @@ from typing import Annotated
 import typer
 from pydantic import TypeAdapter, ValidationError
 
-from snare.models import Event, Finding, Run
+from snare.models import RUN_ID_PATTERN, Event, Finding, Run
 
 app = typer.Typer(help="Browse locally saved analysis runs.")
 FINDINGS = TypeAdapter(list[Finding])
+
+
+def local_run_directory(root: Path, run_id: str, artifacts: tuple[str, ...]) -> Path:
+    """Locate a run and check that its named artifacts stay in that directory."""
+    if not re.fullmatch(RUN_ID_PATTERN, run_id):
+        raise FileNotFoundError(run_id)
+    directory = root / run_id
+    if directory.resolve() != directory or not directory.is_dir():
+        raise FileNotFoundError(run_id)
+    for name in artifacts:
+        artifact = directory / name
+        if artifact.resolve() != artifact:
+            raise ValueError("Linked artifact")
+    return directory
 
 
 def load_run(path: Path, *, expected_id: str | None = None) -> Run:
@@ -30,6 +45,7 @@ def load_findings(path: Path) -> list[Finding]:
 
 
 def list_runs(root: Path) -> list[Run]:
+    root = root.resolve()
     try:
         entries = sorted(root.iterdir())
     except FileNotFoundError:
@@ -37,7 +53,11 @@ def list_runs(root: Path) -> list[Run]:
 
     runs = []
     for directory in entries:
-        if directory.is_symlink() or not directory.is_dir():
+        if (
+            directory.is_symlink()
+            or not directory.is_dir()
+            or directory.resolve() != directory
+        ):
             continue
         metadata = directory / "metadata.json"
         if metadata.is_file() and not metadata.is_symlink():
