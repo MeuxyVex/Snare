@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 import typer
 
 from snare.detectors.inventory import ModuleIdentity, inventory_key, version_key
-from snare.detectors.offline import classify, upload_key
+from snare.detectors.offline import classify, suricata_key, upload_key
 from snare.event_io import merge_recorded_events
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding, Run
@@ -73,6 +73,9 @@ def findings_with_events(
         flow = upload_key(event)
         if flow is not None:
             return event.source, event.kind, json.dumps(flow)
+        alert = suricata_key(event)
+        if alert is not None:
+            return event.source, event.kind, json.dumps(alert, sort_keys=True)
         return _signature(event)
 
     for index, event in indexed_additions(

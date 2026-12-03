@@ -5,6 +5,7 @@ from pydantic import JsonValue
 from snare.detectors.inventory import inventory_key, version_key
 from snare.models import Event, Finding, Severity
 from snare.network.summary import outbound_destination
+from snare.network.suricata import ALERT_KIND
 
 UPLOAD_THRESHOLD_BYTES = 1024 * 1024
 
@@ -26,6 +27,23 @@ def upload_key(event: Event) -> tuple[str, int | None, str | None] | None:
         destination,
         port if port is not None and port <= 65535 else None,
         (protocol.strip().casefold() or None) if isinstance(protocol, str) else None,
+    )
+
+
+def suricata_key(event: Event) -> tuple[JsonValue, ...] | None:
+    if (event.source, event.kind) != ("network", ALERT_KIND):
+        return None
+    gid = _positive_int(event.data.get("gid"))
+    signature_id = _positive_int(event.data.get("signature_id"))
+    if gid is None or signature_id is None:
+        return None
+    return (
+        gid,
+        signature_id,
+        event.data.get("source_ip"),
+        event.data.get("destination_ip"),
+        event.data.get("destination_port"),
+        event.data.get("protocol"),
     )
 
 
@@ -92,6 +110,25 @@ def classify(index: int, event: Event) -> Finding | None:
                 target["destination_port"] = port
             if protocol is not None:
                 target["protocol"] = protocol
+        case "network", "network.suricata_alert":
+            if suricata_key(event) is None:
+                return None
+            finding_type, detector, severity = ALERT_KIND, "suricata", "info"
+            target = {
+                key: data[key]
+                for key in (
+                    "gid",
+                    "signature_id",
+                    "signature",
+                    "category",
+                    "severity",
+                    "source_ip",
+                    "destination_ip",
+                    "destination_port",
+                    "protocol",
+                )
+                if key in data
+            }
         case _:
             return None
 

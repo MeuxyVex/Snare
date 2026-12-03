@@ -54,6 +54,15 @@ def recorded_timeline(root: Path, name: str) -> Path:
             "--guest-ip",
             "192.0.2.10",
         ],
+        [
+            "network",
+            "import-suricata",
+            str(
+                network.parent
+                / "suricata"
+                / ("observed.jsonl" if observed else "reference.jsonl")
+            ),
+        ],
     ]
     sources = []
     for index, spec in enumerate(input_specs):
@@ -86,6 +95,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         "module.new": "memory.module_snapshot",
         "module.version_new": "memory.module_version",
         "network.suspicious_upload": "network.flow",
+        "network.suricata_alert": "network.suricata_alert",
     }
     assert len(findings) == len(expected)
     events = list(read_events(folder / "timeline.jsonl"))
@@ -97,6 +107,10 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         assert events[int(row)].kind == expected.pop(finding["type"])
         assert f'href="#timeline-{row}"' in html
     assert not expected
+    alert = next(item for item in findings if item["type"] == "network.suricata_alert")
+    assert alert["target"]["signature_id"] == 9000002
+    assert alert["target"]["category"] == "Synthetic test"
+    assert "Synthetic observed traffic" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"
@@ -118,6 +132,12 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     ("original", "replacement", "message"),
     [
         ('verinfo = "memory/verinfo-baseline.json"', "", "both sessions"),
+        ('eve = "network/suricata/reference.jsonl"', "", "both sessions"),
+        (
+            'eve = "network/suricata/observed.jsonl"',
+            'eve = "network/zeek/conn.log"',
+            "event_type",
+        ),
         (
             'conn = "network/zeek/conn.log"',
             'conn = "network/zeek/absent.log"',
