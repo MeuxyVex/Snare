@@ -291,6 +291,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
   - [x] Compare exported guest file hashes and link changes to their static observations.
+  - [x] Export JSON schemas for the local API and import preview on demand.
   - [ ] Add the MCP server and Ghidra integration.
 - [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
 

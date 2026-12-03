@@ -490,11 +490,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P3.12 Export schemas for saved analysis responses
+### [x] P3.12 Export schemas for saved analysis responses
 
 - **Depends on:** P0.3, P6.7, P2.23, P7.11
 - **Deliverables:** Export JSON Schema for saved run metadata, preview results, and local API response types on demand.
 - **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
+- **Done:** 2026-12-03, commit `88125c9`. Verified default schema stability and the recorded preview response against the generated schema.
 
 ---
 

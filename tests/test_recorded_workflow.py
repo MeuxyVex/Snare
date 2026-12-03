@@ -267,3 +267,38 @@ def test_import_preserves_existing_run(tmp_path: Path) -> None:
     result = RUNNER.invoke(app, args)
     assert result.exit_code == 1, result.output
     assert {path.name: path.read_bytes() for path in saved.iterdir()} == before
+
+
+def test_existing_manifest_with_only_required_exports_is_still_supported(
+    tmp_path: Path,
+) -> None:
+    fixture = FIXTURE.resolve().as_posix()
+    manifest = tmp_path / "legacy.toml"
+    manifest.write_text(
+        f'''
+version = 1
+metadata = "{fixture}/memory/recorded-run.json"
+
+[baseline]
+memory_observed_at = 2026-11-30T12:00:00Z
+guest_ips = ["192.0.2.10"]
+pslist = "{fixture}/memory/pslist.json"
+conn = "{fixture}/network/zeek/conn-baseline.log"
+
+[observed]
+memory_observed_at = 2026-11-30T12:00:00Z
+guest_ips = ["192.0.2.10"]
+pslist = "{fixture}/memory/pslist-observed.json"
+conn = "{fixture}/network/zeek/conn.log"
+''',
+        encoding="utf-8",
+    )
+    root = tmp_path / "runs"
+    result = Path(
+        run("runs", "import-recording", str(manifest), "--runs-dir", str(root)).strip()
+    )
+    findings = json.loads((result / "findings.json").read_bytes())
+    assert {item["type"] for item in findings} == {
+        "process.new",
+        "network.suspicious_upload",
+    }
