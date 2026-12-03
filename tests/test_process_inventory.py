@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from pydantic import JsonValue
 
+from snare.detectors.offline import classify
 from snare.models import Event
 from snare.process_inventory import ProcessPage, process_page
 from snare.runs import load_run, save_run
@@ -24,7 +25,15 @@ def _rows() -> list[Event]:
         (
             0,
             "memory.vad_snapshot",
-            {"pid": 42, "image": "DEMOGAME.EXE", "start": "0x500", "end": "0x5ff"},
+            {
+                "pid": 42,
+                "image": "DEMOGAME.EXE",
+                "start": "0x500",
+                "end": "0x5ff",
+                "size": 256,
+                "private": True,
+                "protection": "PAGE_EXECUTE_READ",
+            },
         ),
         (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
         (
@@ -40,7 +49,11 @@ def _rows() -> list[Event]:
         ),
         (1, "process.snapshot", {"pid": 50, "image": "DemoA.exe"}),
         (1, "process.snapshot", {"pid": 50, "image": "DemoB.exe"}),
-        (1, "memory.vad_snapshot", {"pid": 50, "image": "DemoA.exe"}),
+        (
+            1,
+            "memory.vad_snapshot",
+            {"pid": 50, "image": "DemoA.exe", "start": "0x500", "end": "0x5ff"},
+        ),
         (
             0,
             "memory.thread_snapshot",
@@ -52,7 +65,11 @@ def _rows() -> list[Event]:
             },
         ),
         (1, "memory.thread_snapshot", {"pid": 42, "tid": 902}),
-        (1, "memory.thread_snapshot", {"pid": 50, "tid": 903}),
+        (
+            1,
+            "memory.thread_snapshot",
+            {"pid": 50, "tid": 903, "start_address": "0x500"},
+        ),
     ]
     origin = datetime(2026, 11, 30, 12, tzinfo=UTC)
     return [
@@ -135,3 +152,36 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         assert f"/runs/{run.name}/timeline?offset=2#event-2" in context_page.text
         assert f"/runs/{run.name}/timeline?offset=3#event-3" in context_page.text
         assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []
+
+
+def test_range_view_requires_matching_owner_and_preserves_thread_indices(
+    tmp_path: Path,
+) -> None:
+    rows = _rows()
+    finding = classify(3, rows[3])
+    assert finding is not None
+    run = save_run(tmp_path, load_run(METADATA), rows, [finding])
+    api = f"/api/v1/runs/{run.name}/timeline"
+    browser = f"/runs/{run.name}/timeline"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        found = client.get(f"{api}/3/thread-starts")
+        assert found.status_code == 200
+        result = found.json()
+        assert result["owner_status"] == "matched" and result["process_index"] == 1
+        assert [item["row"]["index"] for item in result["items"]] == [11]
+        assert result["items"][0]["address"] == "0x5ff"
+        outside = client.get(f"{api}/3/thread-starts", params={"offset": 1})
+        assert outside.json()["total"] == 1 and outside.json()["items"] == []
+        missing = client.get(f"{api}/5/thread-starts").json()
+        assert missing["owner_status"] == "missing" and missing["items"] == []
+        ambiguous = client.get(f"{api}/10/thread-starts").json()
+        assert ambiguous["owner_status"] == "ambiguous" and ambiguous["items"] == []
+        assert client.get(f"{api}/0/thread-starts").status_code == 404
+
+        timeline = client.get(browser)
+        assert f'href="{browser}/3/thread-starts"' in timeline.text
+        report = client.get(f"/runs/{run.name}")
+        assert f'href="{browser}/3/thread-starts"' in report.text
+        page = client.get(f"{browser}/3/thread-starts")
+        assert page.status_code == 200
+        assert f'href="{browser}?offset=11#event-11"' in page.text

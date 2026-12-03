@@ -16,6 +16,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}/files?q=assets.dll&offset=0&limit=100` | Recorded file paths, SHA-256 values, capture times, and original evidence indices |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 | `/api/v1/runs/{run_id}/timeline/{index}/related` | A selected timeline row and up to 100 nearby network events sharing recorded identifiers |
+| `/api/v1/runs/{run_id}/timeline/{index}/thread-starts?offset=0&limit=100` | Recorded thread start addresses inside the selected module or VAD row |
 
 For example, use PowerShell to read the run list and then inspect the findings
 of the newest run:

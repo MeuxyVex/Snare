@@ -32,7 +32,9 @@ def _address(value: JsonValue) -> int | None:
     return None
 
 
-def _thread_address(event: Event) -> tuple[int, AddressField] | None:
+def recorded_thread_start(event: Event) -> tuple[int, AddressField] | None:
+    if (event.source, event.kind) != ("memory", "memory.thread_snapshot"):
+        return None
     if address := _address(event.data.get("win32_start_address")):
         return address, "win32_start_address"
     if address := _address(event.data.get("start_address")):
@@ -40,7 +42,9 @@ def _thread_address(event: Event) -> tuple[int, AddressField] | None:
     return None
 
 
-def _memory_range(event: Event) -> tuple[RangeKind, int, int] | None:
+def recorded_memory_range(event: Event) -> tuple[RangeKind, int, int] | None:
+    if event.source != "memory":
+        return None
     if event.kind == "memory.vad_snapshot":
         start = _address(event.data.get("start"))
         end = _address(event.data.get("end"))
@@ -64,14 +68,14 @@ def resolve_thread_starts(
     requested = {
         row.index: request
         for row in threads
-        if (request := _thread_address(row.event)) is not None
+        if (request := recorded_thread_start(row.event)) is not None
     }
     if not requested:
         return {}
     addresses = sorted({address for address, _ in requested.values()})
     matches: dict[tuple[int, RangeKind], TimelineRow | None] = {}
     for row in ranges:
-        memory_range = _memory_range(row.event)
+        memory_range = recorded_memory_range(row.event)
         if memory_range is None:
             continue
         kind, start, end = memory_range

@@ -429,11 +429,18 @@ runs/<run_id>/
 - **Acceptance:** Thread observations retain exact 64-bit addresses and only attach to a unique PID in the same capture. Invalid inputs leave no partial timeline.
 - **Done:** 2026-12-03, commit `d2ce498`. Verified synthetic thread exports, manifest integration, and mocked Volatility invocation.
 
-### [~] P2.26 Resolve recorded thread starts against captured memory ranges
+### [x] P2.26 Resolve recorded thread starts against captured memory ranges
 
 - **Depends on:** P2.22, P2.25
 - **Deliverables:** Link a recorded thread start address to module and VAD evidence in the same process snapshot.
 - **Acceptance:** Range boundaries are enforced, ambiguous overlaps are visible, and missing context is distinct from a resolved range.
+- **Done:** 2026-12-03, commit `af416eb`. Verified address boundaries, overlapping ranges, and capture-scoped links.
+
+### [~] P2.27 Find recorded thread starts in a selected memory range
+
+- **Depends on:** P2.26, P7.15
+- **Deliverables:** Navigate from a recorded module or VAD range to thread starts in that range, with a paginated API and dashboard view.
+- **Acceptance:** Results preserve original row indices and require a unique matching owner process. Addresses outside the selected range are excluded.
 
 ---
 

@@ -36,6 +36,9 @@
       {% if data.path is string and file_path_key(data.path) %}
         <p><a href="/runs/{{ run.run_id }}/files?path={{ data.path | urlencode }}">Find recorded file fingerprints</a></p>
       {% endif %}
+      {% if recorded_memory_range(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/thread-starts">Thread starts in this range</a></p>
+      {% endif %}
       {% if row.index in details.thread_context %}
         {% set context = details.thread_context[row.index] %}
         <p class="muted">{{ "Win32 start" if context.address_field == "win32_start_address" else "Recorded start" }} <code>{{ context.address }}</code></p>

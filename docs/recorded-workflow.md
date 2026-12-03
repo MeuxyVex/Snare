@@ -165,6 +165,9 @@ The thread view links the Win32 start address, or the recorded native start
 address when the Win32 value is unavailable, to module and VAD rows for that
 process. It highlights linked private executable regions and shows overlapping
 ranges as ambiguous. Interpret each address using the saved capture evidence.
+From a module or VAD row with recorded bounds, open **Thread starts in this
+range** to find recorded start addresses covered by those bounds. The view
+requires a unique matching owner in the same snapshot.
 
 ## Inspect Suricata alerts separately
 

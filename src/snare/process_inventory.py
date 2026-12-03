@@ -9,7 +9,13 @@ from typing import Literal
 from pydantic import AwareDatetime, Field, JsonValue
 
 from snare.event_io import TimelineRow, read_events, read_timeline_page
-from snare.memory_ranges import ThreadStartContext, resolve_thread_starts
+from snare.memory_ranges import (
+    AddressField,
+    ThreadStartContext,
+    recorded_memory_range,
+    recorded_thread_start,
+    resolve_thread_starts,
+)
 from snare.models import Artifact, Event
 
 DetailKind = Literal["modules", "regions", "threads"]
@@ -53,6 +59,21 @@ class ProcessDetails(Artifact):
     total: int
     next_offset: int | None
     thread_context: dict[int, ThreadStartContext] = Field(default_factory=dict)
+
+
+class RangeThreadRow(Artifact):
+    row: TimelineRow
+    address: str
+    address_field: AddressField
+
+
+class RangeThreadStarts(Artifact):
+    selected: TimelineRow
+    owner_status: Literal["matched", "missing", "ambiguous"]
+    process_index: int | None
+    items: list[RangeThreadRow]
+    total: int
+    next_offset: int | None
 
 
 ProcessIdentity = tuple[datetime, int, str]
@@ -219,3 +240,59 @@ def _process_ranges(path: Path, process: ProcessObservation) -> Iterator[Timelin
             timestamp, pid, image = candidate
             if (timestamp, pid, image.casefold()) == identity:
                 yield TimelineRow(index=index, event=event)
+
+
+def range_thread_starts(
+    path: Path, index: int, *, offset: int, limit: int
+) -> RangeThreadStarts | None:
+    selected = read_timeline_page(path, index, 1).items
+    if not selected:
+        return None
+    event = selected[0].event
+    bounds = recorded_memory_range(event)
+    identity = _identity(event)
+    if bounds is None or identity is None:
+        return None
+    _, lower, upper = bounds
+    capture, pid, image = identity
+    owner_count = 0
+    matching_owner = None
+    total = 0
+    items: list[RangeThreadRow] = []
+    for row_index, other in enumerate(read_events(path)):
+        candidate = _identity(other)
+        if candidate is None or candidate[:2] != (capture, pid):
+            continue
+        if (other.source, other.kind) == ("process", "process.snapshot"):
+            owner_count += 1
+            if candidate[2].casefold() == image.casefold():
+                matching_owner = row_index
+        elif (start := recorded_thread_start(other)) is not None:
+            address, field = start
+            if lower <= address <= upper:
+                if offset <= total < offset + limit:
+                    items.append(
+                        RangeThreadRow(
+                            row=TimelineRow(index=row_index, event=other),
+                            address=hex(address),
+                            address_field=field,
+                        )
+                    )
+                total += 1
+
+    owner_status: Literal["matched", "missing", "ambiguous"] = "missing"
+    process_index = None
+    if owner_count > 1:
+        owner_status = "ambiguous"
+    elif matching_owner is not None:
+        owner_status, process_index = "matched", matching_owner
+    if owner_status != "matched":
+        items, total = [], 0
+    return RangeThreadStarts(
+        selected=selected[0],
+        owner_status=owner_status,
+        process_index=process_index,
+        items=items,
+        total=total,
+        next_offset=offset + limit if offset + limit < total else None,
+    )

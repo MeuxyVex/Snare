@@ -18,8 +18,10 @@ from snare.process_inventory import (
     DetailKind,
     ProcessDetails,
     ProcessPage,
+    RangeThreadStarts,
     process_details,
     process_page,
+    range_thread_starts,
 )
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
@@ -164,6 +166,24 @@ def saved_run_api(root: Path) -> APIRouter:
         if result is None:
             raise HTTPException(
                 404, detail="Timeline event not found.", headers=CACHE_HEADERS
+            )
+        return result
+
+    @router.get("/{run_id}/timeline/{index}/thread-starts")
+    def range_threads(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> RangeThreadStarts:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            result = range_thread_starts(
+                directory / "timeline.jsonl", index, offset=offset, limit=limit
+            )
+        if result is None:
+            raise HTTPException(
+                404, detail="Recorded memory range not found.", headers=CACHE_HEADERS
             )
         return result
 

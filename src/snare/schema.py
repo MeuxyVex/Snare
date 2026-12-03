@@ -13,7 +13,7 @@ from snare.file_inventory import FilePage
 from snare.models import Event, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations
 from snare.network.indicators import IndicatorExport
-from snare.process_inventory import ProcessDetails, ProcessPage
+from snare.process_inventory import ProcessDetails, ProcessPage, RangeThreadStarts
 from snare.profiles import Profile
 from snare.recording import RecordingPreview
 from snare.run_fingerprint import FingerprintChanges, RunFingerprint
@@ -33,6 +33,7 @@ class SchemaName(StrEnum):
     INDICATOR_EXPORT = "indicator-export"
     PROCESS_PAGE = "process-page"
     PROCESS_DETAILS = "process-details"
+    RANGE_THREAD_STARTS = "range-thread-starts"
     FILE_PAGE = "file-page"
     RECORDING_PREVIEW = "recording-preview"
     RUN_VERIFICATION = "run-verification"
@@ -52,6 +53,7 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.INDICATOR_EXPORT: IndicatorExport,
     SchemaName.PROCESS_PAGE: ProcessPage,
     SchemaName.PROCESS_DETAILS: ProcessDetails,
+    SchemaName.RANGE_THREAD_STARTS: RangeThreadStarts,
     SchemaName.FILE_PAGE: FilePage,
     SchemaName.RECORDING_PREVIEW: RecordingPreview,
     SchemaName.RUN_VERIFICATION: RunVerification,
