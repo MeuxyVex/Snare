@@ -1,0 +1,113 @@
+"""Organize recorded process snapshots and their related memory observations."""
+
+from collections import Counter
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Literal
+
+from pydantic import AwareDatetime, JsonValue
+
+from snare.models import Artifact, Event
+
+DetailKind = Literal["modules", "regions"]
+DETAIL_KINDS: dict[str, DetailKind] = {
+    "memory.module_snapshot": "modules",
+    "memory.vad_snapshot": "regions",
+}
+
+
+class EvidenceCount(Artifact):
+    count: int
+    first_index: int
+
+
+class ProcessObservation(Artifact):
+    index: int
+    captured_at: AwareDatetime
+    pid: int
+    image: str
+    parent_pid: int | None
+    parent_index: int | None = None
+    created_at: str | None = None
+    exited_at: str | None = None
+    ambiguous_pid: bool = False
+    modules: EvidenceCount | None = None
+    regions: EvidenceCount | None = None
+
+
+class ProcessPage(Artifact):
+    items: list[ProcessObservation]
+    total: int
+    next_offset: int | None
+
+
+def _pid(value: JsonValue) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def process_page(
+    events: Iterable[Event], *, query: str, offset: int, limit: int
+) -> ProcessPage:
+    """Link observations from the same capture, PID and process image."""
+    processes: list[ProcessObservation] = []
+    pid_counts: Counter[tuple[datetime, int]] = Counter()
+    pid_indices: dict[tuple[datetime, int], int] = {}
+    details: dict[tuple[datetime, int, str, DetailKind], EvidenceCount] = {}
+
+    for index, event in enumerate(events):
+        pid = _pid(event.data.get("pid"))
+        image = event.data.get("image")
+        if pid is None or not isinstance(image, str) or not image.strip():
+            continue
+        capture = event.wall_time.astimezone(UTC)
+        if (event.source, event.kind) == ("process", "process.snapshot"):
+            created, exited = event.data.get("created_at"), event.data.get("exited_at")
+            processes.append(
+                ProcessObservation(
+                    index=index,
+                    captured_at=capture,
+                    pid=pid,
+                    image=image,
+                    parent_pid=_pid(event.data.get("ppid")),
+                    created_at=created if isinstance(created, str) else None,
+                    exited_at=exited if isinstance(exited, str) else None,
+                )
+            )
+            pid_counts[capture, pid] += 1
+            pid_indices[capture, pid] = index
+        elif event.source == "memory" and (kind := DETAIL_KINDS.get(event.kind)):
+            key = (capture, pid, image.casefold(), kind)
+            tally = details.get(key)
+            if tally is None:
+                details[key] = EvidenceCount(count=1, first_index=index)
+            else:
+                tally.count += 1
+
+    needle = query.strip().casefold()
+    matches = [
+        row
+        for row in processes
+        if needle in row.image.casefold() or needle in str(row.pid)
+    ]
+    rows = matches[offset : offset + limit]
+    for row in rows:
+        row.ambiguous_pid = pid_counts[row.captured_at, row.pid] > 1
+        if row.ambiguous_pid:
+            continue
+        if row.parent_pid is not None and row.parent_pid != row.pid:
+            parent = (row.captured_at, row.parent_pid)
+            if pid_counts[parent] == 1:
+                row.parent_index = pid_indices[parent]
+        row.modules = details.get(
+            (row.captured_at, row.pid, row.image.casefold(), "modules")
+        )
+        row.regions = details.get(
+            (row.captured_at, row.pid, row.image.casefold(), "regions")
+        )
+    return ProcessPage(
+        items=rows,
+        total=len(matches),
+        next_offset=offset + limit if offset + limit < len(matches) else None,
+    )

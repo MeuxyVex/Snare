@@ -1,0 +1,75 @@
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from pydantic import JsonValue
+
+from snare.models import Event
+from snare.process_inventory import ProcessPage, process_page
+from snare.runs import load_run, save_run
+from snare.web.dashboard import create_dashboard
+
+METADATA = Path(__file__).parent / "fixtures" / "memory" / "recorded-run.json"
+
+
+def _rows() -> list[Event]:
+    rows: list[tuple[int, str, dict[str, JsonValue]]] = [
+        (0, "process.snapshot", {"pid": 4, "ppid": 0, "image": "System"}),
+        (0, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoGame.exe"}),
+        (0, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
+        (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
+        (0, "memory.module_snapshot", {"pid": 42, "image": "other.exe"}),
+        (1, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoNew.exe"}),
+        (1, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (1, "process.snapshot", {"pid": 50, "image": "DemoA.exe"}),
+        (1, "process.snapshot", {"pid": 50, "image": "DemoB.exe"}),
+        (1, "memory.vad_snapshot", {"pid": 50, "image": "DemoA.exe"}),
+    ]
+    origin = datetime(2026, 11, 30, 12, tzinfo=UTC)
+    return [
+        Event(
+            source="process" if kind.startswith("process.") else "memory",
+            kind=kind,
+            t_ns=index,
+            wall_time=origin + timedelta(seconds=second),
+            data=data,
+        )
+        for index, (second, kind, data) in enumerate(rows)
+    ]
+
+
+def test_process_inventory_scopes_observations_to_one_snapshot() -> None:
+    page = process_page(_rows(), query="DEMO", offset=0, limit=10)
+    assert page.total == 4
+    first, reused, duplicate_a, duplicate_b = page.items
+    assert first.parent_index == 0
+    assert (
+        first.modules is not None
+        and first.modules.first_index == 2
+        and first.modules.count == 1
+    )
+    assert (
+        first.regions is not None
+        and first.regions.first_index == 3
+        and first.regions.count == 2
+    )
+    assert reused.index == 6 and reused.modules is None and reused.parent_index is None
+    assert duplicate_a.ambiguous_pid and duplicate_b.ambiguous_pid
+    assert duplicate_a.regions is None
+
+
+def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -> None:
+    run = save_run(tmp_path, load_run(METADATA), _rows(), [])
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        api = f"/api/v1/runs/{run.name}/processes"
+        result = client.get(api, params={"q": "42", "limit": 1})
+        assert result.status_code == 200
+        parsed = ProcessPage.model_validate(result.json())
+        assert parsed.total == 2 and parsed.next_offset == 1
+        assert parsed.items[0].image == "DemoGame.exe"
+        browser = client.get(f"/runs/{run.name}/processes", params={"q": "Demogame"})
+        assert browser.status_code == 200
+        assert "DemoGame.exe" in browser.text and "DemoNew.exe" not in browser.text
+        assert f"/runs/{run.name}/timeline?offset=3#event-3" in browser.text
+        assert "2 memory region observations" in browser.text

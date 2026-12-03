@@ -570,11 +570,12 @@ runs/<run_id>/
 - **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
 - **Done:** 2026-12-03, commit `1556bf9`. Verified the HTML and API links, time bounds, and an ambiguous join fixture.
 
-### [~] P4.13 Import recorded HTTP transaction metadata
+### [x] P4.13 Import recorded HTTP transaction metadata
 
 - **Depends on:** P4.6, P4.8, P4.12
 - **Deliverables:** Import Zeek HTTP host, method, status, and body length observations, with outbound host indicators and links to related flow evidence.
 - **Acceptance:** Optional fields and zero-length observations survive conversion. Normalized events contain no credentials, request URIs, or bodies from the input.
+- **Done:** 2026-12-03, commit `2aaea74`. Verified the synthetic HTTP logs, manifest import, and mocked Zeek replay.
 
 ---
 
@@ -747,6 +748,14 @@ runs/<run_id>/
 - **Deliverables:** Compare DNS and TLS indicators across two saved runs with direct links to recorded events.
 - **Acceptance:** Shared and differing indicators are based on both full timelines. Evidence resolves to the original event index even outside the timeline preview.
 - **Done:** 2026-12-03, commit `b76bd55`. Verified shared and added indicators and links to both saved timelines.
+
+---
+
+### [~] P7.11 Browse recorded process inventories
+
+- **Depends on:** P2.17, P2.22, P7.9
+- **Deliverables:** Provide searchable saved process observations with parent, module, and region links.
+- **Acceptance:** Evidence stays scoped to each capture time and process identity. Reused or ambiguous PIDs cannot attach another process's observations.
 
 ---
 

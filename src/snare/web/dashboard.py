@@ -16,6 +16,7 @@ from snare.compare import compare_findings
 from snare.event_io import read_events, read_timeline_page
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
+from snare.process_inventory import process_page
 from snare.report.html import render_saved_run
 from snare.runs import (
     list_runs,
@@ -145,6 +146,34 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             next_offset=offset + PAGE_SIZE
             if offset + PAGE_SIZE < len(data.indicators)
             else None,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/processes", response_class=HTMLResponse)
+    def processes(
+        run_id: str,
+        offset: PageOffset = 0,
+        q: Annotated[str, Query(max_length=128)] = "",
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = process_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved process inventory.", 422)
+        page = TEMPLATES.get_template("processes.html").render(
+            run=run,
+            rows=data.items,
+            total=data.total,
+            page_query=q,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=data.next_offset,
         )
         return HTMLResponse(page, headers=HEADERS)
 

@@ -13,6 +13,7 @@ from snare.event_io import TimelinePage, read_events, read_timeline_page
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
+from snare.process_inventory import ProcessPage, process_page
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
 
@@ -73,6 +74,22 @@ def saved_run_api(root: Path) -> APIRouter:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl", "findings.json")
             return verify_saved_run(directory, run_id)
+
+    @router.get("/{run_id}/processes")
+    def processes(
+        run_id: str,
+        q: Annotated[str, Query(max_length=128)] = "",
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> ProcessPage:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            return process_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                offset=offset,
+                limit=limit,
+            )
 
     @router.get("/{run_id}/timeline")
     def timeline(

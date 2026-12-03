@@ -22,6 +22,11 @@ Use **Timeline** in the report to browse all observations or jump to a
 specific event index. Open **Network indicators** to see DNS, outbound IP,
 and TLS observations with links to their source rows and the JSON export.
 
+Use **Processes** to search saved memory snapshots by image name or PID.
+The view uses the capture timestamp and process identity to link available
+parent, module, and memory region observations. The first observation in
+each available group links back to the timeline.
+
 After copying a run, use `uv run --locked snare runs verify "runs/<run_id>"` to
 check that its saved files can be parsed and its finding references resolve.
 The verification reads the metadata, timeline, findings, and any marker file.

@@ -1,0 +1,41 @@
+{% extends "runs.html" %}
+{% block title %}Processes{% endblock %}
+{% block heading %}Recorded processes{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Report</a>
+    <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/processes">JSON</a>
+  </nav>
+  <p class="muted run-id">{{ run.run_id }}</p>
+{% endblock %}
+{% block content %}
+  <form class="jump" role="search" method="get" action="/runs/{{ run.run_id }}/processes">
+    <label>Image name or PID <input name="q" type="search" maxlength="128" value="{{ page_query }}"></label>
+    <button type="submit">Search</button>
+  </form>
+  <p class="muted">{{ total }} {{ "process observation" if total == 1 else "process observations" }}</p>
+  {% include "pagination.html" %}
+  {% for row in rows %}
+    <article class="panel record">
+      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.image }}</a> · PID {{ row.pid }}</h2>
+      <p class="muted">Captured {{ row.captured_at.isoformat() }}</p>
+      <nav class="links" aria-label="Process evidence">
+        {% if row.parent_index is not none %}
+          <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.parent_index }}#event-{{ row.parent_index }}">Parent PID {{ row.parent_pid }}</a>
+        {% elif row.parent_pid is not none %}
+          <span class="muted">Parent PID {{ row.parent_pid }}</span>
+        {% endif %}
+        {% for label, detail in [("module", row.modules), ("memory region", row.regions)] %}
+          {% if detail %}
+            <a href="/runs/{{ run.run_id }}/timeline?offset={{ detail.first_index }}#event-{{ detail.first_index }}">{{ detail.count }} {{ label }} {{ "observation" if detail.count == 1 else "observations" }}</a>
+          {% endif %}
+        {% endfor %}
+      </nav>
+      {% if row.ambiguous_pid %}<p class="muted">This PID appears more than once in the snapshot.</p>{% endif %}
+    </article>
+  {% else %}
+    <p class="muted">{{ "No processes at this offset." if total else "No matching process observations." }}</p>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}
