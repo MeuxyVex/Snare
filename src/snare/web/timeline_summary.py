@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from snare.models import Event
-from snare.network.summary import outbound_destination
+from snare.network.indicators import IndicatorKind, indicator_values
 
 PREVIEW_LIMIT = 12
 
@@ -20,22 +20,24 @@ class PreviewEvent:
 class TimelineSummary:
     preview: list[PreviewEvent]
     total: int
-    destinations: set[str]
+    indicators: dict[tuple[IndicatorKind, str], int]
+
+    @property
+    def destinations(self) -> set[str]:
+        return {value for kind, value in self.indicators if kind == "outbound_ip"}
 
 
 def summarize_timeline(events: Iterable[Event]) -> TimelineSummary:
     start = None
     total = 0
     preview: list[PreviewEvent] = []
-    destinations: set[str] = set()
+    indicators: dict[tuple[IndicatorKind, str], int] = {}
     for event in events:
         if start is None:
             start = event.t_ns
         if total < PREVIEW_LIMIT:
             preview.append(PreviewEvent(event.t_ns - start, event.kind, event.source))
+        for key in indicator_values(event):
+            indicators.setdefault(key, total)
         total += 1
-
-        address = outbound_destination(event)
-        if address is not None:
-            destinations.add(address)
-    return TimelineSummary(preview, total, destinations)
+    return TimelineSummary(preview, total, indicators)

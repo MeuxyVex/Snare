@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
 from snare.event_io import read_events
-from snare.models import Finding
+from snare.models import Event, Finding
 from snare.runs import load_run, save_run
 from snare.web.dashboard import create_dashboard
 
@@ -36,12 +36,25 @@ def test_dashboard_lists_run_and_opens_report(tmp_path: Path) -> None:
         assert '<a href="/">← Saved runs</a>' in report.text
         assert 'href="#timeline-4"' in report.text
         assert "3 findings" in report.text
+        assert f'href="/runs/{directory.name}/timeline"' in report.text
+        assert f'href="/runs/{directory.name}/indicators"' in report.text
+        assert f'href="/runs/{directory.name}/verification"' in report.text
+        assert f'href="/runs/{directory.name}/report.html"' in report.text
+        download = client.get(f"/runs/{directory.name}/report.html")
+        assert download.status_code == 200
+        assert download.headers["content-disposition"] == (
+            f'attachment; filename="snare-{directory.name}.html"'
+        )
+        assert 'href="#timeline-4"' in download.text
+        assert f"/runs/{directory.name}/" not in download.text
+        assert "<script>" not in download.text
 
 
 def test_empty_dashboard_and_invalid_requests(tmp_path: Path) -> None:
     with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
         assert "No saved runs yet." in client.get("/").text
         assert client.get("/runs/missing").status_code == 404
+        assert client.get("/runs/missing/report.html").status_code == 404
         assert client.get("/runs/20261120-120000-cheat-a1b2c3d4").status_code == 404
         assert client.get("/docs").status_code == 404
         assert client.post("/").status_code == 405
@@ -63,3 +76,79 @@ def test_dashboard_reports_bad_artifact_without_showing_local_paths(
         assert report.status_code == 422
         assert "Could not open this run." in report.text
         assert str(tmp_path) not in report.text
+
+
+def test_dashboard_timeline_keeps_evidence_indices_across_pages(tmp_path: Path) -> None:
+    events = list(read_events(FIXTURE / "observed.jsonl"))
+    timeline = [
+        events[0].model_copy(
+            update={"t_ns": index, "data": {"note": "<script>example</script>"}}
+        )
+        for index in range(34)
+    ]
+    directory = save_run(tmp_path, load_run(FIXTURE / "metadata.json"), timeline, [])
+    url = f"/runs/{directory.name}/timeline"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        first = client.get(url)
+        assert first.status_code == 200
+        assert first.headers["cache-control"] == "no-store"
+        assert 'id="event-29"' in first.text and 'id="event-30"' not in first.text
+        assert '?offset=30" rel="next"' in first.text
+        assert "<script>example</script>" not in first.text
+
+        second = client.get(f"{url}?offset=30")
+        assert second.status_code == 200
+        assert 'id="event-30"' in second.text and 'id="event-33"' in second.text
+        assert '?offset=0"' in second.text
+        assert 'rel="next"' not in second.text
+        assert (
+            "No recorded events at this offset" in client.get(f"{url}?offset=34").text
+        )
+        assert client.get(f"{url}?offset=-1").status_code == 422
+
+        (directory / "timeline.jsonl").unlink()
+        assert client.get(url).status_code == 422
+        assert client.get(f"/runs/{directory.name}/indicators").status_code == 422
+        (directory / "metadata.json").unlink()
+        assert client.get(url).status_code == 404
+
+
+def test_filter_timeline_preserves_positions_and_queries(tmp_path: Path) -> None:
+    timestamp = next(read_events(FIXTURE / "observed.jsonl")).wall_time
+    timeline = [
+        Event(
+            source="memory" if index % 2 else "process",
+            kind="memory.vad_snapshot" if index % 2 else "process.snapshot",
+            wall_time=timestamp,
+            t_ns=index,
+            data={"pid": True if index == 1 else 1},
+        )
+        for index in range(66)
+    ]
+    run = save_run(tmp_path, load_run(FIXTURE / "metadata.json"), timeline, [])
+    filters: dict[str, str | int] = {
+        "source": "memory",
+        "kind": "memory.vad_snapshot",
+        "pid": 1,
+    }
+    html_path = f"/runs/{run.name}/timeline"
+    api_path = f"/api/v1/runs/{run.name}/timeline"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        api = client.get(api_path, params={**filters, "limit": 2})
+        assert api.status_code == 200
+        assert [row["index"] for row in api.json()["items"]] == [3, 5]
+        assert api.json()["next_offset"] == 7
+        following = client.get(api_path, params={**filters, "offset": 7, "limit": 2})
+        assert [row["index"] for row in following.json()["items"]] == [7, 9]
+        assert client.get(api_path, params={"pid": "true"}).status_code == 422
+
+        first = client.get(html_path, params=filters)
+        assert first.status_code == 200
+        assert 'id="event-1"' not in first.text
+        assert 'id="event-3"' in first.text
+        suffix = "&amp;source=memory&amp;kind=memory.vad_snapshot&amp;pid=1"
+        assert f'?offset=63{suffix}" rel="next"' in first.text
+        last = client.get(html_path, params={**filters, "offset": 63})
+        assert 'id="event-63"' in last.text
+        assert f'?offset=3{suffix}" rel="prev"' in last.text
+        assert 'rel="next"' not in last.text

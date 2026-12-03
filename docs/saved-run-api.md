@@ -10,7 +10,10 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}` | Metadata for one saved run |
 | `/api/v1/runs/{run_id}/findings` | The run's findings and their evidence references |
 | `/api/v1/runs/{run_id}/indicators` | [Observed network indicators](recorded-workflow.md#export-observed-network-indicators) with their timeline references |
+| `/api/v1/runs/{run_id}/verification` | Run file counts and a report of duplicate finding IDs or unresolved evidence |
+| `/api/v1/runs/{run_id}/processes?q=demo&offset=0&limit=100` | Recorded process observations and their available parent and memory evidence indices |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
+| `/api/v1/runs/{run_id}/timeline/{index}/related` | A selected timeline row and up to 100 nearby network events sharing recorded identifiers |
 
 For example, use PowerShell to read the run list and then inspect the findings
 of the newest run:
@@ -30,6 +33,25 @@ A finding reference of `timeline#4` points to the event returned by
 to fetch the next page. A null offset indicates the end, and the page size can
 range from 1 to 500.
 
+The timeline route also accepts `source`, `kind`, and numeric `pid` filters.
+An `offset` or `next_offset` always refers to the original timeline row.
+Keep the same filters when requesting the next page.
+
 An unknown or unpublished run returns HTTP 404. Missing or invalid saved
 artifacts for a published run return HTTP 422. The API binds to loopback with
 the dashboard and provides read-only routes for local clients.
+
+The verification route reports evidence issues in the response with
+`"ok": false`. It returns HTTP 422 when a run file cannot be read or parsed.
+
+## Export response schemas
+
+Use `snare schema export --help` to see the available schema names. Export
+only the contracts your client uses by repeating `--kind`:
+
+```powershell
+uv run --locked snare schema export --kind timeline-page --kind process-page --kind indicator-export --output-dir schemas
+```
+
+The default export continues to provide the event, finding, and profile
+schemas.

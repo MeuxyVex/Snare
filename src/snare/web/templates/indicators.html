@@ -1,0 +1,37 @@
+{% extends "runs.html" %}
+{% from "indicator_label.html" import indicator_label %}
+{% block title %}Network indicators{% endblock %}
+{% block heading %}Network indicators{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Report</a>
+    <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/indicators">JSON export</a>
+  </nav>
+  <p class="muted run-id">{{ run.run_id }}</p>
+{% endblock %}
+{% block content %}
+  <p class="muted">{{ total }} {{ "indicator" if total == 1 else "indicators" }}</p>
+  {% include "pagination.html" %}
+  {% for indicator in rows %}
+    <article class="panel record">
+      <h2>{{ indicator_label(indicator.kind) }} · <code>{{ indicator.value }}</code></h2>
+      <p class="muted">
+        {{ indicator.first_seen.isoformat() }}
+        {% if indicator.first_seen != indicator.last_seen %} to {{ indicator.last_seen.isoformat() }}{% endif %}
+      </p>
+      <nav class="links" aria-label="Recorded evidence">
+        {% for reference in indicator.evidence[:5] %}
+          {% set index = reference.split("#")[1] %}
+          <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">{{ reference }}</a>
+        {% endfor %}
+        {% if indicator.evidence | length > 5 %}
+          <span class="muted">{{ indicator.evidence | length }} observations · full list in the JSON export</span>
+        {% endif %}
+      </nav>
+    </article>
+  {% else %}
+    <p class="muted">{{ "No indicators at this offset." if total else "No outbound network indicators were recorded." }}</p>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

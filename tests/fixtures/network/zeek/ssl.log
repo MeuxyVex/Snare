@@ -1,0 +1,2 @@
+{"ts":1796040000.030000000,"uid":"C-fixture-1","id.orig_h":"192.0.2.10","id.orig_p":45231,"id.resp_h":"198.51.100.20","id.resp_p":443,"version":"TLSv13","cipher":"TLS_AES_128_GCM_SHA256","server_name":"Updates.Demo.Example.","next_protocol":"h2","established":true,"resumed":false,"ja3":"ABCDEF0123456789ABCDEF0123456789","ja3s":"abcdef0123456789abcdef0123456789","ja4":"t13d1516h2_0123456789ab_cdef01234567","ja4s":"synthetic-server-fingerprint"}
+{"ts":1796040000.020000000,"uid":"C-fixture-2","id.orig_h":"198.51.100.30","id.resp_h":"192.0.2.10","established":false}

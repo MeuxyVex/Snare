@@ -93,3 +93,16 @@ def test_version_comparison_requires_known_reference_and_deduplicates(
     assert finding["type"] == "module.version_new"
     assert finding["target"]["version"] == "1.0.0.3"
     assert finding["evidence"] == ["timeline#0"]
+
+
+def test_invalid_vad_range_rejects_the_whole_inventory(tmp_path: Path) -> None:
+    path = tmp_path / "vad.json"
+    rows = json.loads((FIXTURE / "vadinfo-baseline.json").read_bytes())
+    rows[-1]["End VPN"] = rows[-1]["Start VPN"] - 1
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    result = RUNNER.invoke(
+        app, ["memory", "import-vadinfo", str(path), "--observed-at", CAPTURE]
+    )
+    assert result.exit_code == 1
+    assert not result.stdout
+    assert "End VPN precedes Start VPN" in result.stderr

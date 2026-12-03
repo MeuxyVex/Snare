@@ -12,30 +12,38 @@ RUNNER = CliRunner()
 FIXTURE = Path(__file__).parent / "fixtures"
 
 
+@pytest.mark.parametrize("community_id", [False, True])
 def test_packet_capture_has_fixed_offline_command_and_temp_logs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    community_id: bool,
 ) -> None:
     capture = tmp_path / "trace with spaces.pcapng"
     capture.write_bytes(bytes.fromhex("0a0d0d0a"))
     directories: list[Path] = []
 
     def run(args: list[str], *, label: str, timeout: int, directory: Path) -> str:
-        assert args == ["zeek", "-r", str(capture.resolve()), "LogAscii::use_json=T"]
+        expected = ["zeek", "-r", str(capture.resolve()), "LogAscii::use_json=T"]
+        if community_id:
+            expected.append("policy/protocols/conn/community-id-logging")
+        assert args == expected
         assert label == "Zeek" and timeout == 120
         assert directory != capture.parent and directory.is_dir()
         directories.append(directory)
         copyfile(FIXTURE / "network" / "zeek" / "conn.log", directory / "conn.log")
         copyfile(FIXTURE / "network" / "zeek" / "dns.log", directory / "dns.log")
+        copyfile(FIXTURE / "network" / "zeek" / "ssl.log", directory / "ssl.log")
+        copyfile(FIXTURE / "network" / "zeek" / "http.log", directory / "http.log")
         return ""
 
     monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
     monkeypatch.setattr("snare.network.zeek.run_tool", run)
-    result = RUNNER.invoke(
-        app, ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
-    )
+    args = ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
+    result = RUNNER.invoke(app, args + (["--community-id"] if community_id else []))
     assert result.exit_code == 0, result.output
-    assert len(result.stdout.splitlines()) == 3
+    events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
+    assert len(events) == 6
+    assert [event.kind for event in events[-2:]] == ["network.tls", "network.http"]
     assert directories and not directories[0].exists()
 
 
@@ -59,9 +67,40 @@ def test_pcap_tool_timeout_does_not_emit_events(
     assert "Zeek timed out" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("plugin", "fixture", "kind", "field", "value"),
+    [
+        (
+            "dlllist",
+            "dlllist-baseline.json",
+            "memory.module_snapshot",
+            "module",
+            "Display.dll",
+        ),
+        (
+            "modules",
+            "modules-baseline.json",
+            "kernel.module_snapshot",
+            "module",
+            "ntoskrnl.exe",
+        ),
+        (
+            "vadinfo",
+            "vadinfo-baseline.json",
+            "memory.vad_snapshot",
+            "image",
+            "DemoGame.exe",
+        ),
+    ],
+)
 def test_memory_capture_uses_a_fixed_offline_inventory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    plugin: str,
+    fixture: str,
+    kind: str,
+    field: str,
+    value: str,
 ) -> None:
     dump = tmp_path / "capture with spaces.elf"
     dump.touch()
@@ -78,13 +117,11 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             str(dump.resolve()),
             "-o",
             str(directory),
-            "windows.dlllist",
+            f"windows.{plugin}",
         ]
         assert label == "Volatility" and timeout == 300
         directories.append(directory)
-        return (FIXTURE / "memory" / "dlllist-baseline.json").read_text(
-            encoding="utf-8"
-        )
+        return (FIXTURE / "memory" / fixture).read_text(encoding="utf-8")
 
     monkeypatch.setattr(
         "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
@@ -99,13 +136,13 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             "--observed-at",
             "2026-11-30T12:00:00Z",
             "--plugin",
-            "dlllist",
+            plugin,
         ],
     )
     assert result.exit_code == 0, result.output
-    event = Event.model_validate_json(result.stdout)
-    assert event.kind == "memory.module_snapshot"
-    assert event.data["module"] == "Display.dll"
+    event = Event.model_validate_json(result.stdout.splitlines()[0])
+    assert event.kind == kind
+    assert event.data[field] == value
     assert directories and not directories[0].exists()
 
 

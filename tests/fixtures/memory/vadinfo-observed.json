@@ -1,0 +1,7 @@
+[
+  {"PID":4300,"Process":"DEMOGAME.EXE","Start VPN":196608,"End VPN":200703,"Protection":"PAGE_EXECUTE_READ","CommitCharge":1,"PrivateMemory":1,"File":null,"__children":[]},
+  {"PID":4300,"Process":"DEMOGAME.EXE","Start VPN":262144,"End VPN":270335,"Protection":"PAGE_EXECUTE_READWRITE|PAGE_GUARD","CommitCharge":2,"PrivateMemory":1,"File":null,"__children":[]},
+  {"PID":4300,"Process":"DEMOGAME.EXE","Start VPN":327680,"End VPN":335871,"Protection":"PAGE_EXECUTE_READ","CommitCharge":0,"PrivateMemory":0,"File":"C:\\Demo\\SampleImage.dll","__children":[]},
+  {"PID":4300,"Process":"DEMOGAME.EXE","Start VPN":393216,"End VPN":397311,"Protection":"PAGE_EXECUTE_READWRITE","CommitCharge":null,"PrivateMemory":null,"File":null,"__children":[]},
+  {"PID":4400,"Process":"DemoHelper.exe","Start VPN":458752,"End VPN":462847,"Protection":"PAGE_EXECUTE_READWRITE","CommitCharge":1,"PrivateMemory":1,"File":null,"__children":[]}
+]

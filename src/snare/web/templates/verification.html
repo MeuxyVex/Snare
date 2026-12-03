@@ -1,0 +1,27 @@
+{% extends "runs.html" %}
+{% block title %}Run verification{% endblock %}
+{% block heading %}Run verification{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Report</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/verification">JSON</a>
+  </nav>
+  <p class="muted run-id">{{ run.run_id }}</p>
+{% endblock %}
+{% block content %}
+  <p>{{ result.events }} events · {{ result.findings }} findings · {{ result.markers }} markers</p>
+  {% if result.ok %}
+    <p>The saved files are readable and all finding references resolve.</p>
+  {% else %}
+    <h2>Evidence issues ({{ result.issues | length }})</h2>
+    {% set labels = {"duplicate_finding_id": "Duplicate finding ID", "missing_timeline_row": "Timeline row missing", "unavailable_artifact": "Artifact unavailable"} %}
+    <ul class="panel event-list">
+      {% for issue in result.issues %}
+        <li>
+          <div><strong>{{ labels[issue.code] }}</strong><br>Finding <code>{{ issue.finding_id }}</code></div>
+          {% if issue.reference %}<code>{{ issue.reference }}</code>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endblock %}

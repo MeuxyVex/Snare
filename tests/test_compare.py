@@ -104,3 +104,46 @@ def test_network_summary_includes_records_beyond_the_preview() -> None:
     assert [item.offset_ns for item in summary.preview] == list(range(PREVIEW_LIMIT))
     assert summary.total == PREVIEW_LIMIT + len(flows)
     assert summary.destinations == {"2001:db8::1"}
+
+
+def test_compare_tls_indicators_link_to_both_saved_timelines(tmp_path: Path) -> None:
+    metadata = load_run(FIXTURE / "metadata.json")
+    baseline = metadata.model_copy(
+        update={"run_id": "20261120-120000-baseline-a1b2c3d4", "mode": "baseline"}
+    )
+    earlier = next(read_events(FIXTURE / "baseline.jsonl"))
+    prefix = [earlier.model_copy(update={"t_ns": i}) for i in range(PREVIEW_LIMIT)]
+    tls = Event(
+        t_ns=PREVIEW_LIMIT,
+        wall_time=earlier.wall_time,
+        source="network",
+        kind="network.tls",
+        data={"direction": "outbound", "server_name": "Shared.Example."},
+    )
+    dns = Event(
+        t_ns=PREVIEW_LIMIT + 1,
+        wall_time=earlier.wall_time,
+        source="network",
+        kind="network.dns",
+        data={"direction": "outbound", "query": "observed.example"},
+    )
+    left = save_run(tmp_path, baseline, [*prefix, tls], [])
+    right = save_run(tmp_path, metadata, [*prefix, tls, dns], [])
+
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        result = client.get("/compare", params={"left": left.name, "right": right.name})
+        assert result.status_code == 200
+        dns_tls = result.text.split('id="indicator-comparison"', maxsplit=1)[1]
+        assert "Shared (1)" in dns_tls
+        assert "Only in compared run (1)" in dns_tls
+        assert "shared.example" in dns_tls
+        assert "observed.example" in dns_tls
+        for run in (left, right):
+            href = (
+                f"/runs/{run.name}/timeline?offset={PREVIEW_LIMIT}"
+                f"#event-{PREVIEW_LIMIT}"
+            )
+            assert href in dns_tls
+        evidence = client.get(f"/runs/{right.name}/timeline?offset={PREVIEW_LIMIT + 1}")
+        assert f'id="event-{PREVIEW_LIMIT + 1}"' in evidence.text
+        assert "observed.example" in evidence.text

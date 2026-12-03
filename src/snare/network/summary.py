@@ -52,7 +52,10 @@ def outbound_destination(event: Event) -> str | None:
 def dns_query(event: Event) -> str | None:
     if (event.source, event.kind) != ("network", "network.dns"):
         return None
-    value = event.data.get("query")
+    return dns_name(event.data.get("query"))
+
+
+def dns_name(value: JsonValue) -> str | None:
     if isinstance(value, str):
         name = value.removesuffix(".").lower()
         labels = name.split(".")

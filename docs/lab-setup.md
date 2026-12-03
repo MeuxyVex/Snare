@@ -210,6 +210,21 @@ and requires the snapshot to include the powered-off guest definition. It
 checks the configuration without booting or reverting the guest. Verify
 restoration with the disposable file procedure above.
 
+For the documented single-disk internal snapshot, add `--check-layout` to
+compare the saved and baseline disk paths, targets, and snapshot metadata.
+The same check accepts exported XML on a Windows development machine:
+
+```sh
+virsh --readonly -c qemu:///system dumpxml snare-windows --inactive > domain.xml
+virsh --readonly -c qemu:///system snapshot-dumpxml snare-windows clean > baseline.xml
+uv run --locked snare vm check-baseline domain.xml baseline.xml
+```
+
+The XML check validates the layout only. It does not read the disk image or
+verify that the guest can actually restore. The
+[libvirt snapshot format](https://libvirt.org/formatsnapshot.html) documents
+the fields used by the check.
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),

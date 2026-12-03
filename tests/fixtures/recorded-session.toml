@@ -6,17 +6,33 @@ memory_observed_at = 2026-11-30T12:00:00Z
 guest_ips = ["192.0.2.10"]
 pslist = "memory/pslist.json"
 dlllist = "memory/dlllist-baseline.json"
+modules = "memory/modules-baseline.json"
+vadinfo = "memory/vadinfo-baseline.json"
 verinfo = "memory/verinfo-baseline.json"
 conn = "network/zeek/conn-baseline.log"
 dns = "network/zeek/dns.log"
+ssl = "network/zeek/ssl.log"
+http = "network/zeek/http.log"
 eve = "network/suricata/reference.jsonl"
+
+[baseline.file_hashes]
+path = "memory/file-hashes-baseline.json"
+observed_at = 2026-11-30T12:00:00.050000Z
 
 [observed]
 memory_observed_at = 2026-11-30T12:00:00Z
 guest_ips = ["192.0.2.10"]
 pslist = "memory/pslist-observed.json"
 dlllist = "memory/dlllist-observed.json"
+modules = "memory/modules-observed.json"
+vadinfo = "memory/vadinfo-observed.json"
 verinfo = "memory/verinfo-observed.json"
 conn = "network/zeek/conn.log"
 dns = "network/zeek/dns.log"
+ssl = "network/zeek/ssl.log"
+http = "network/zeek/http.log"
 eve = "network/suricata/observed.jsonl"
+
+[observed.file_hashes]
+path = "memory/file-hashes-observed.json"
+observed_at = 2026-11-30T12:00:00.050000Z

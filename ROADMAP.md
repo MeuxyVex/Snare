@@ -230,6 +230,15 @@ runs/<run_id>/
 
 ---
 
+### [x] P1.10 Validate the disposable lab baseline layout
+
+- **Depends on:** P1.1, P1.9
+- **Deliverables:** Check saved domain and snapshot exports for the same local qcow2 system disk and the documented powered-off baseline layout.
+- **Acceptance:** Offline XML validation works without libvirt. It detects changed disk sources, attached media, and external snapshot metadata. Live preflight can run the same check using read-only queries.
+- **Done:** 2026-12-03, commit `08080aa`. Verified synthetic XML and read-only preflight with mocked libvirt.
+
+---
+
 ## Phase 2 — MVP analysis
 
 ### [ ] P2.1 Demo game and test cheats (ground truth)
@@ -379,6 +388,31 @@ runs/<run_id>/
 
 ---
 
+### [x] P2.21 Preview a recorded comparison before saving
+
+- **Depends on:** P2.20
+- **Deliverables:** A validation mode that reports input time ranges, event counts, and expected finding counts for a recorded comparison.
+- **Acceptance:** The preview matches a subsequent import with the same inputs and profiles. Successful and failed previews leave the run directory untouched.
+- **Done:** 2026-12-03, commit `6f8b4e6`. Verified the preview and subsequent saved comparison with the recorded demo.
+
+---
+
+### [x] P2.22 Compare private executable regions in recorded memory inventories
+
+- **Depends on:** P2.18, P2.20
+- **Deliverables:** Import Volatility VAD metadata and report additional private executable regions for process images covered by the reference capture.
+- **Acceptance:** Synthetic reference and observed captures distinguish new executable regions from relocated equivalents and rows with incomplete evidence. Reports link to the original region observation.
+- **Done:** 2026-12-03, commit `0d0cdd8`. Verified the recorded workflow, malformed inventory handling, and mocked Volatility invocation.
+
+### [x] P2.23 Verify saved analysis files and evidence references
+
+- **Depends on:** P2.15, P3.8, P6.7
+- **Deliverables:** Validate saved run data and report unresolved evidence references through the CLI and local JSON API.
+- **Acceptance:** Valid runs are readable without changing saved files. Missing evidence and duplicate IDs are reported, and links outside the run cannot satisfy an evidence reference.
+- **Done:** 2026-12-03, commit `9aaeab5`. Verified CLI and API responses and handling of damaged files.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution
@@ -456,6 +490,15 @@ runs/<run_id>/
 
 ---
 
+### [x] P3.12 Export schemas for saved analysis responses
+
+- **Depends on:** P0.3, P6.7, P2.23, P7.11
+- **Deliverables:** Export JSON Schema for saved run metadata, preview results, and local API response types on demand.
+- **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
+- **Done:** 2026-12-03, commit `88125c9`. Verified default schema stability and the recorded preview response against the generated schema.
+
+---
+
 ## Phase 4 — Interactive desktop and deep network
 
 ### [ ] P4.1 noVNC / SPICE desktop
@@ -482,6 +525,7 @@ runs/<run_id>/
 - **Goal:** Identify and, where possible, read encrypted traffic.
 - **Deliverables:** JA3/JA4 computed from `ssl.log` and attached to flow Events; mitmproxy transparent proxy mode wired as an optional mode (`--mitm`) that installs the mitmproxy CA into the clean snapshot once (documented, baked at snapshot build time, not at run time); recovery of TLS session keys from guest memory dumps using `volatility windows.sslkey` (community plugin) when the key material is still resident, written to `network/sslkeys.log` and auto-attached to Wireshark.
 - **Acceptance:** With `--mitm`, a known HTTPS GET from the demo shows a decrypted record in the PCAP viewer; without `--mitm`, JA3/JA4 are still populated.
+- **Progress:** P4.11 imports TLS metadata and fingerprints already present in recorded logs.
 
 ### [ ] P4.5 Network IOCs in the report
 - **Depends on:** P4.2, P4.3, P4.4, P2.7
@@ -528,6 +572,31 @@ runs/<run_id>/
 
 ---
 
+### [x] P4.11 Import recorded TLS metadata
+
+- **Depends on:** P4.6, P4.8, P3.11
+- **Deliverables:** Import Zeek TLS logs, preserve recorded fingerprints, and export outbound TLS observations with timeline evidence.
+- **Acceptance:** Existing manifests stay usable. TLS log imports and capture replays preserve optional fields, classify direction, and reject malformed logs before publishing a timeline.
+- **Done:** 2026-12-03, commit `69c4016`. Verified synthetic logs, manifest imports, and mocked Zeek replay.
+
+---
+
+### [x] P4.12 Correlate recorded network evidence
+
+- **Depends on:** P4.10, P4.11, P7.9
+- **Deliverables:** Preserve recorded Community IDs and let analysts navigate between network events related by Community ID or Zeek connection UID.
+- **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
+- **Done:** 2026-12-03, commit `1556bf9`. Verified the HTML and API links, time bounds, and an ambiguous join fixture.
+
+### [x] P4.13 Import recorded HTTP transaction metadata
+
+- **Depends on:** P4.6, P4.8, P4.12
+- **Deliverables:** Import Zeek HTTP host, method, status, and body length observations, with outbound host indicators and links to related flow evidence.
+- **Acceptance:** Optional fields and zero-length observations survive conversion. Normalized events contain no credentials, request URIs, or bodies from the input.
+- **Done:** 2026-12-03, commit `2aaea74`. Verified the synthetic HTTP logs, manifest import, and mocked Zeek replay.
+
+---
+
 ## Phase 5 — Agentless introspection
 
 ### [ ] P5.1 Rust core `snare-core`
@@ -565,6 +634,15 @@ runs/<run_id>/
 - **Goal:** `snare run` can replace most of the Volatility post-hoc diff.
 - **Deliverables:** `--live` flag on `snare run`; live Events coexist with periodic dumps (dumps kept for forensic fidelity); detectors in `detectors/live/` consume the live event stream and emit Findings as they happen; the report distinguishes `live` vs `post` provenance on each finding.
 - **Acceptance:** On the demo, `snare run --live` produces the same final findings set as the post-hoc path; live findings arrive within 2 s of the triggering guest action (documented measurement in the PR).
+
+---
+
+### [x] P5.7 Compare recorded kernel module inventories
+
+- **Depends on:** P2.18, P2.20
+- **Deliverables:** Import loaded Windows kernel modules from Volatility JSON and compare inventories from equivalent recorded sessions.
+- **Acceptance:** Added modules have linked observations in the report. Changing load addresses, path slashes, or case alone does not create an addition.
+- **Done:** 2026-12-03, commit `cb759ac`. Verified synthetic module inventories and simulated Volatility dump inspection.
 
 ---
 
@@ -615,6 +693,15 @@ runs/<run_id>/
 - **Deliverables:** Read-only, versioned JSON routes for saved run metadata, findings, and paginated timeline evidence on the local dashboard.
 - **Acceptance:** Requests can resolve a finding's timeline reference, missing or invalid artifacts return structured errors, and paths outside the saved runs directory cannot be read through the API.
 - **Done:** 2026-12-03, commit `9897a96`. Verified the JSON routes, timeline paging, and rejection of an external run linked into the runs directory over local HTTP.
+
+---
+
+### [x] P6.8 Compare exported file fingerprint inventories
+
+- **Depends on:** P2.20, P6.6
+- **Deliverables:** Compare previously collected SHA-256 and file metadata for the same recorded guest path across two sessions.
+- **Acceptance:** Equivalent path casing and separators match. A new digest for a path with reference coverage links to the observed inventory row. Import reads documented JSON metadata exclusively.
+- **Done:** 2026-12-03, commit `c99adb1`. Verified standalone imports, matching Windows paths, and the saved synthetic comparison.
 
 ---
 
@@ -670,6 +757,56 @@ runs/<run_id>/
 - **Deliverables:** Timeline previews and destination overlap in the local comparison view, with tests.
 - **Acceptance:** Both event previews use time relative to their own first event. Destination overlap uses the full recorded timelines. Missing or invalid timelines leave the findings comparison available.
 - **Done:** 2026-11-30, commit 4ec61d0. Verified the local comparison on Python 3.11 and 3.13.
+
+---
+
+### [x] P7.9 Browse saved timeline evidence and network indicators
+
+- **Depends on:** P6.7, P3.11, P7.6
+- **Deliverables:** Paginated HTML timeline and indicator views from a saved run's dashboard report.
+- **Acceptance:** Analysts can navigate beyond the first page and open the original row of a network indicator. Missing and invalid artifacts return the appropriate dashboard error.
+- **Done:** 2026-12-03, commit `c50fe47`. Verified pagination, indicator evidence links, and API compatibility.
+
+---
+
+### [x] P7.10 Compare recorded DNS and TLS indicators
+
+- **Depends on:** P4.11, P7.9
+- **Deliverables:** Compare DNS and TLS indicators across two saved runs with direct links to recorded events.
+- **Acceptance:** Shared and differing indicators are based on both full timelines. Evidence resolves to the original event index even outside the timeline preview.
+- **Done:** 2026-12-03, commit `b76bd55`. Verified shared and added indicators and links to both saved timelines.
+
+---
+
+### [x] P7.11 Browse recorded process inventories
+
+- **Depends on:** P2.17, P2.22, P7.9
+- **Deliverables:** Provide searchable saved process observations with parent, module, and region links.
+- **Acceptance:** Evidence stays scoped to each capture time and process identity. Reused or ambiguous PIDs cannot attach another process's observations.
+- **Done:** 2026-12-03, commit `2bdcd50`. Verified searchable views, linked evidence, and reused or ambiguous PID fixtures.
+
+### [x] P7.12 Verify packaged offline workflows across platforms
+
+- **Depends on:** P7.6, P7.9, P7.11
+- **Deliverables:** Run offline tests on Windows and Ubuntu in CI and smoke-test the installed wheel separately from the editable checkout.
+- **Acceptance:** A locally built wheel starts its CLI and loads packaged report and dashboard templates in a fresh environment. CI is configured to run the same wheel smoke tests on both platforms.
+- **Done:** 2026-12-03, commit `2a88c7a`. The installed wheel passed the smoke tests on Windows with Python 3.11 and 3.13. Hosted runs will start when the branch is pushed.
+
+---
+
+### [x] P7.13 Filter saved timeline evidence by event fields
+
+- **Depends on:** P6.7, P7.9, P7.11
+- **Deliverables:** Filter saved timeline pages by source, event kind, and process ID in the dashboard and local API.
+- **Acceptance:** Pagination preserves original evidence indices, navigation keeps the filters, and a PID filter excludes nonnumeric or Boolean values.
+- **Done:** 2026-12-03, commit `eb084b0`. Verified shared filters, original indices, and next and previous links.
+
+### [x] P7.14 Download and check saved reports from the dashboard
+
+- **Depends on:** P2.23, P7.9
+- **Deliverables:** Provide standalone HTML downloads and show saved run verification results in the dashboard.
+- **Acceptance:** HTML downloads contain their evidence without dashboard dependencies. The verification view lists unresolved references for a run without modifying files or disclosing external paths.
+- **Done:** 2026-12-03, commit `52e7245`. Verified standalone report download and dashboard evidence diagnostics.
 
 ---
 

@@ -8,8 +8,10 @@ from typing import Annotated, Literal
 
 import typer
 
-from snare.detectors.inventory import ModuleIdentity, inventory_key, version_key
+from snare.acquisition.file_hashes import file_hash_key
+from snare.detectors.inventory import inventory_key, version_key
 from snare.detectors.offline import classify, suricata_key, upload_key
+from snare.detectors.regions import private_executable_key, vad_image
 from snare.event_io import merge_recorded_events
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding, Run
@@ -18,6 +20,7 @@ from snare.report.html import render_html
 from snare.runs import load_run, save_run
 
 app = typer.Typer(help="Inspect offline JSONL timelines.")
+RevisionIdentity = tuple[str, tuple[str, ...]]
 ProfileOption = Annotated[
     Path | None,
     typer.Option(exists=True, dir_okay=False, help="Optional YAML profile."),
@@ -50,26 +53,40 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
         yield event
 
 
+def _recorded_revision(event: Event) -> tuple[RevisionIdentity, str] | None:
+    revision = version_key(event) or file_hash_key(event)
+    if revision is None:
+        return None
+    identity, value = revision
+    return (event.kind, identity), value
+
+
 def findings_with_events(
     baseline: Iterable[Event], observed: Iterable[Event], profile: Profile | None = None
 ) -> Iterator[tuple[int, Finding, Event]]:
     covered: set[str] = set()
-    reference_versions: dict[ModuleIdentity, set[str]] = defaultdict(set)
-    emitted_versions: set[tuple[ModuleIdentity, str]] = set()
+    reference_vad_images: set[str] = set()
+    reference_revisions: dict[RevisionIdentity, set[str]] = defaultdict(set)
+    emitted_revisions: set[tuple[RevisionIdentity, str]] = set()
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
             if inventory_key(event) is not None:
                 covered.add(event.kind)
-            if (key := version_key(event)) is not None:
-                identity, version = key
-                reference_versions[identity].add(version)
+            if (image := vad_image(event)) is not None:
+                reference_vad_images.add(image)
+            if (revision := _recorded_revision(event)) is not None:
+                identity, value = revision
+                reference_revisions[identity].add(value)
             yield event
 
     def analysis_signature(event: Event) -> tuple[str, str, str]:
         key = inventory_key(event)
         if key is not None:
             return event.source, event.kind, json.dumps(key)
+        region = private_executable_key(event)
+        if region is not None:
+            return event.source, event.kind, json.dumps(region)
         flow = upload_key(event)
         if flow is not None:
             return event.source, event.kind, json.dumps(flow)
@@ -83,12 +100,16 @@ def findings_with_events(
     ):
         if inventory_key(event) is not None and event.kind not in covered:
             continue
-        if (version_record := version_key(event)) is not None:
-            identity, version = version_record
-            known = reference_versions.get(identity)
-            if not known or version in known or version_record in emitted_versions:
+        if (region := private_executable_key(event)) is not None and region[
+            0
+        ] not in reference_vad_images:
+            continue
+        if (revision := _recorded_revision(event)) is not None:
+            identity, value = revision
+            known = reference_revisions.get(identity)
+            if not known or value in known or revision in emitted_revisions:
                 continue
-            emitted_versions.add(version_record)
+            emitted_revisions.add(revision)
         finding = classify(index, event)
         if finding is not None:
             if profile is not None:

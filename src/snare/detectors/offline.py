@@ -2,7 +2,9 @@
 
 from pydantic import JsonValue
 
+from snare.acquisition.file_hashes import file_hash_key
 from snare.detectors.inventory import inventory_key, version_key
+from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
 from snare.network.summary import outbound_destination
 from snare.network.suricata import ALERT_KIND
@@ -55,6 +57,15 @@ def classify(index: int, event: Event) -> Finding | None:
     severity: Severity = "medium"
 
     match event.source, event.kind:
+        case "analyst", "file.hash_snapshot":
+            if file_hash_key(event) is None:
+                return None
+            finding_type, detector, severity = "file.hash_changed", "inventory", "info"
+            target = {
+                key: data[key]
+                for key in ("path", "sha256", "size_bytes")
+                if key in data
+            }
         case "memory", "memory.module_version":
             if version_key(event) is None:
                 return None
@@ -73,6 +84,13 @@ def classify(index: int, event: Event) -> Finding | None:
                 key: data[key]
                 for key in ("image", "pid", "module", "path", "size")
                 if key in data
+            }
+        case "kernel", "kernel.module_snapshot":
+            if inventory_key(event) is None:
+                return None
+            finding_type, detector, severity = "kernel.module_new", "inventory", "info"
+            target = {
+                key: data[key] for key in ("module", "path", "size") if key in data
             }
         case "process", "process.handle_open":
             actor = _positive_int(data.get("source_pid"))
@@ -99,6 +117,19 @@ def classify(index: int, event: Event) -> Finding | None:
                 return None
             finding_type, detector = "memory.image_changed", "integrity"
             target = {"pid": pid, "module": module}
+        case "memory", "memory.vad_snapshot":
+            if private_executable_key(event) is None:
+                return None
+            finding_type, detector, severity = (
+                "memory.private_executable",
+                "vad",
+                "info",
+            )
+            target = {
+                key: data[key]
+                for key in ("pid", "image", "start", "end", "size", "protection")
+                if key in data
+            }
         case "network", "network.flow":
             candidate = upload_key(event)
             if candidate is None:

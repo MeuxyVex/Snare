@@ -70,6 +70,15 @@ def test_indicator_exports_have_matching_evidence(tmp_path: Path) -> None:
         assert response.json() == exported.model_dump(mode="json")
         evidence = client.get(f"/api/v1/runs/{run.name}/timeline?offset=4&limit=1")
         assert evidence.json()["items"][0]["event"]["data"]["query"] == "demo.example"
+        page = client.get(f"/runs/{run.name}/indicators")
+        assert page.status_code == 200
+        assert f'href="/api/v1/runs/{run.name}/indicators"' in page.text
+        assert "demo.example" in page.text
+        route = f"/runs/{run.name}/timeline?offset=4"
+        assert f'href="{route}#event-4"' in page.text
+        row = client.get(route)
+        assert 'id="event-4"' in row.text
+        assert "demo.example" in row.text
 
 
 def test_indicator_export_is_atomic_on_invalid_timeline(tmp_path: Path) -> None:

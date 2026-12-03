@@ -1,0 +1,3 @@
+{% macro indicator_label(kind) -%}
+  {{ {"outbound_ip": "Outbound IP", "dns_query": "DNS query", "dns_answer_ip": "DNS answer IP", "http_host": "HTTP host", "tls_server_name": "TLS server name", "ja3": "JA3", "ja4": "JA4"}[kind] }}
+{%- endmacro %}

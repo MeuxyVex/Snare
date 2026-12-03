@@ -3,28 +3,33 @@
 import re
 from ntpath import normcase
 
+from pydantic import JsonValue
+
 from snare.models import Event
 
 ModuleIdentity = tuple[str, str, str]
 
 
 def inventory_key(event: Event) -> tuple[str, ...] | None:
+    if (event.source, event.kind) == ("kernel", "kernel.module_snapshot"):
+        return _module_identity(event.data)
     image = event.data.get("image")
     if not isinstance(image, str) or not image.strip():
         return None
     if (event.source, event.kind) == ("process", "process.snapshot"):
         return (image.casefold(),)
     if (event.source, event.kind) == ("memory", "memory.module_snapshot"):
-        module = event.data.get("module")
-        if not isinstance(module, str) or not module.strip():
-            return None
-        path = event.data.get("path")
-        return (
-            image.casefold(),
-            module.casefold(),
-            normcase(path) if isinstance(path, str) else "",
-        )
+        identity = _module_identity(event.data)
+        if identity is not None:
+            return (image.casefold(), *identity)
     return None
+
+
+def _module_identity(data: dict[str, JsonValue]) -> tuple[str, str] | None:
+    module, path = data.get("module"), data.get("path")
+    if not isinstance(module, str) or not module.strip():
+        return None
+    return module.casefold(), normcase(path) if isinstance(path, str) else ""
 
 
 def version_key(event: Event) -> tuple[ModuleIdentity, str] | None:

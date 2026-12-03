@@ -2,30 +2,24 @@
 
 import sys
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
-from itertools import islice
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import Path as UrlPath
 
-from snare.event_io import read_events
-from snare.models import Artifact, Event, Finding, Run
+from snare.event_io import TimelinePage, filter_timeline_page, read_events
+from snare.models import Finding, Run
+from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
-from snare.runs import list_runs, load_findings, load_run, local_run_directory
+from snare.process_inventory import ProcessPage, process_page
+from snare.run_verification import RunVerification, verify_saved_run
+from snare.runs import list_runs, load_findings, open_local_run
+from snare.web.timeline_filters import TimelineFilterQuery
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
 MAX_PAGE_SIZE = 500
-
-
-class TimelineRow(Artifact):
-    index: int
-    event: Event
-
-
-class TimelinePage(Artifact):
-    items: list[TimelineRow]
-    next_offset: int | None
 
 
 def _no_store(response: Response) -> None:
@@ -47,19 +41,11 @@ def saved_run_api(root: Path) -> APIRouter:
 
     def open_run(run_id: str, *artifacts: str) -> tuple[Path, Run]:
         try:
-            directory = local_run_directory(root, run_id, ("metadata.json", *artifacts))
-            metadata = directory / "metadata.json"
-            if not metadata.exists():
-                raise FileNotFoundError(run_id)
+            return open_local_run(root, run_id, *artifacts)
         except FileNotFoundError as error:
             raise HTTPException(
                 404, detail="Saved run not found.", headers=CACHE_HEADERS
             ) from error
-        if not metadata.is_file() or any(
-            not (directory / name).is_file() for name in artifacts
-        ):
-            raise ValueError("Missing or invalid run artifact")
-        return directory, load_run(metadata, expected_id=run_id)
 
     @router.get("")
     def runs() -> list[Run]:
@@ -84,22 +70,53 @@ def saved_run_api(root: Path) -> APIRouter:
             directory, _ = open_run(run_id, "timeline.jsonl")
             return collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
 
+    @router.get("/{run_id}/verification")
+    def verification(run_id: str) -> RunVerification:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl", "findings.json")
+            return verify_saved_run(directory, run_id)
+
+    @router.get("/{run_id}/processes")
+    def processes(
+        run_id: str,
+        q: Annotated[str, Query(max_length=128)] = "",
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> ProcessPage:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            return process_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                offset=offset,
+                limit=limit,
+            )
+
     @router.get("/{run_id}/timeline")
     def timeline(
         run_id: str,
+        filters: TimelineFilterQuery,
         offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
         limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
     ) -> TimelinePage:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
-            with closing(read_events(directory / "timeline.jsonl")) as events:
-                page = list(islice(events, offset, offset + limit + 1))
-        return TimelinePage(
-            items=[
-                TimelineRow(index=index, event=event)
-                for index, event in enumerate(page[:limit], offset)
-            ],
-            next_offset=offset + limit if len(page) > limit else None,
-        )
+            page, _ = filter_timeline_page(
+                directory / "timeline.jsonl", offset, limit, filters
+            )
+            return page
+
+    @router.get("/{run_id}/timeline/{index}/related")
+    def relations(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 1)]
+    ) -> NetworkRelations:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            result = related_network_events(directory / "timeline.jsonl", index)
+        if result is None:
+            raise HTTPException(
+                404, detail="Timeline event not found.", headers=CACHE_HEADERS
+            )
+        return result
 
     return router

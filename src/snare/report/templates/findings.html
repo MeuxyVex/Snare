@@ -22,6 +22,7 @@
     ul { margin: 0; padding-left: 1.25rem }
     .muted { color: #b7c2d0 }
     a { color: #73f7d7 }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem }
     article { background: #1a202c; border: 1px solid #41495a; border-radius: .35rem; margin-bottom: 1rem; padding: .75rem 1rem }
     article:target { outline: 2px solid #00e5b0 }
     article h3 { margin-top: 0 }
@@ -31,7 +32,18 @@
 </head>
 <body>
 <header>
-  {% if show_dashboard_link %}<nav aria-label="Dashboard"><a href="/">← Saved runs</a></nav>{% endif %}
+  {% if show_dashboard_link %}
+    <nav aria-label="Dashboard">
+      <a href="/">← Saved runs</a>
+      {% if run %}
+        <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
+        <a href="/runs/{{ run.run_id }}/processes">Processes</a>
+        <a href="/runs/{{ run.run_id }}/indicators">Network indicators</a>
+        <a href="/runs/{{ run.run_id }}/verification">Verify evidence</a>
+        <a href="/runs/{{ run.run_id }}/report.html">Download HTML</a>
+      {% endif %}
+    </nav>
+  {% endif %}
   <h1>Snare analysis report</h1>
   <p class="muted">{{ count }} {{ "finding" if count == 1 else "findings" }}</p>
 </header>

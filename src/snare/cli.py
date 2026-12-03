@@ -5,6 +5,7 @@ from typing import Annotated
 import typer
 
 from snare import __version__
+from snare.acquisition.file_hashes import app as static_app
 from snare.acquisition.volatility import app as memory_app
 from snare.compare import compare_runs
 from snare.config import app as config_app
@@ -13,6 +14,7 @@ from snare.network import app as network_app
 from snare.profiles import app as profile_app
 from snare.recording import import_recording
 from snare.report.html import app as report_app
+from snare.run_verification import verify_command
 from snare.runs import app as runs_app
 from snare.schema import app as schema_app
 from snare.timeline import app as timeline_app
@@ -49,8 +51,10 @@ app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")
 app.add_typer(report_app, name="report")
 runs_app.command("import-recording")(import_recording)
+runs_app.command("verify")(verify_command)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
+app.add_typer(static_app, name="static")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
 app.command("dashboard")(serve_dashboard)

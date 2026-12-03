@@ -258,11 +258,15 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 
 - [ ] **Phase 0 · Lab**
   - [x] Linux setup guide, offline Windows guest XML, device isolation checks, and a read-only libvirt preflight. The preflight was tested with simulated libvirt responses.
+  - [x] Check exported domain and snapshot XML for drift in the documented single-disk baseline layout.
   - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
 - [ ] **Phase 1 · MVP analysis**
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
+  - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
+  - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
+  - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
 - [ ] **Phase 2 · Game-aware analysis**
   - [x] Validate YAML profiles, label matching offline findings, export JSON, and merge recorded timelines by wall time.
@@ -270,12 +274,24 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Resolve game symbols and data structures and align live events on the host clock.
 - [ ] **Phase 3 · Interface and network**
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
+  - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
+  - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
+  - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
+  - [x] Verify saved evidence and download a standalone HTML report from the dashboard.
+  - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
+  - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.
   - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
   - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. The offline PCAP replay wrapper was tested with simulated Suricata output.
+  - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.
+  - [x] Import HTTP transaction metadata from Zeek and include outbound hosts in saved network indicators.
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.
-- [ ] **Phase 4 · Live introspection** · Live VMI, EPT memory watches, and kernel driver analysis are planned.
+- [ ] **Phase 4 · Live introspection**
+  - [x] Compare recorded Windows kernel module inventories with linked evidence.
+  - [ ] Add live VMI, EPT memory watches, and deeper kernel driver analysis.
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
+  - [x] Compare exported guest file hashes and link changes to their static observations.
+  - [x] Export JSON schemas for the local API and import preview on demand.
   - [ ] Add the MCP server and Ghidra integration.
 - [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
 

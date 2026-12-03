@@ -1,20 +1,35 @@
 """Serve a read-only local dashboard for saved analyses."""
 
+import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, get_args
+from urllib.parse import urlencode
 
 import typer
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
+from fastapi import Path as UrlPath
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
-from snare.event_io import read_events
+from snare.event_io import filter_timeline_page, read_events
+from snare.models import EventSource
+from snare.network.correlation import network_keys, related_network_events
+from snare.network.indicators import collect_indicators
+from snare.process_inventory import process_page
 from snare.report.html import render_saved_run
-from snare.runs import list_runs, load_findings, load_run, local_run_directory
+from snare.run_verification import verify_saved_run
+from snare.runs import (
+    list_runs,
+    load_findings,
+    load_run,
+    local_run_directory,
+    open_local_run,
+)
 from snare.web.api import saved_run_api
+from snare.web.timeline_filters import TimelineFilterQuery, filter_query
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
 TEMPLATES = Environment(
@@ -28,6 +43,8 @@ HEADERS = {
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     ),
 }
+PAGE_SIZE = 30
+PageOffset = Annotated[int, Query(ge=0, le=sys.maxsize - PAGE_SIZE - 1)]
 
 
 def _timeline(directory: Path) -> TimelineSummary | None:
@@ -61,8 +78,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         page = TEMPLATES.get_template("runs.html").render(runs=runs)
         return HTMLResponse(page, headers=HEADERS)
 
-    @app.get("/runs/{run_id}", response_class=HTMLResponse)
-    def report(run_id: str) -> HTMLResponse:
+    def saved_report(run_id: str, *, attachment: bool) -> HTMLResponse:
         try:
             directory = local_run_directory(
                 root,
@@ -74,11 +90,131 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         except (OSError, RuntimeError, ValueError):
             return message("The saved run contains an unavailable artifact.", 422)
         try:
-            page = render_saved_run(directory, show_dashboard_link=True)
+            page = render_saved_run(directory, show_dashboard_link=not attachment)
         except (OSError, RuntimeError, ValueError):
             return message(
                 "Could not open this run. Check its saved analysis files.", 422
             )
+        headers = dict(HEADERS)
+        if attachment:
+            headers["Content-Disposition"] = (
+                f'attachment; filename="snare-{run_id}.html"'
+            )
+        return HTMLResponse(page, headers=headers)
+
+    @app.get("/runs/{run_id}", response_class=HTMLResponse)
+    def report(run_id: str) -> HTMLResponse:
+        return saved_report(run_id, attachment=False)
+
+    @app.get("/runs/{run_id}/report.html", response_class=HTMLResponse)
+    def download_report(run_id: str) -> HTMLResponse:
+        return saved_report(run_id, attachment=True)
+
+    @app.get("/runs/{run_id}/verification", response_class=HTMLResponse)
+    def verification(run_id: str) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(
+                root, run_id, "timeline.jsonl", "findings.json"
+            )
+            result = verify_saved_run(directory, run_id)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved run files.", 422)
+        page = TEMPLATES.get_template("verification.html").render(
+            run=run, result=result
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline", response_class=HTMLResponse)
+    def timeline(
+        run_id: str, filters: TimelineFilterQuery, offset: PageOffset = 0
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            items, previous = filter_timeline_page(
+                directory / "timeline.jsonl", offset, PAGE_SIZE, filters
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        page = TEMPLATES.get_template("timeline.html").render(
+            run=run,
+            rows=items.items,
+            offset=offset,
+            previous=previous,
+            next_offset=items.next_offset,
+            has_network_keys=network_keys,
+            filters=filters,
+            sources=get_args(EventSource),
+            pagination_query=filter_query(filters),
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline/{index}/related", response_class=HTMLResponse)
+    def related_events(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 1)]
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            result = related_network_events(directory / "timeline.jsonl", index)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        if result is None:
+            return message("Timeline event not found.", 404)
+        page = TEMPLATES.get_template("related.html").render(run=run, result=result)
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/indicators", response_class=HTMLResponse)
+    def indicators(run_id: str, offset: PageOffset = 0) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        page = TEMPLATES.get_template("indicators.html").render(
+            run=run,
+            rows=data.indicators[offset : offset + PAGE_SIZE],
+            total=len(data.indicators),
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE
+            if offset + PAGE_SIZE < len(data.indicators)
+            else None,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/processes", response_class=HTMLResponse)
+    def processes(
+        run_id: str,
+        offset: PageOffset = 0,
+        q: Annotated[str, Query(max_length=128)] = "",
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = process_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved process inventory.", 422)
+        page = TEMPLATES.get_template("processes.html").render(
+            run=run,
+            rows=data.items,
+            total=data.total,
+            page_query=q,
+            pagination_query=urlencode({"q": q}) if q else "",
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=data.next_offset,
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/compare", response_class=HTMLResponse)
@@ -105,12 +241,24 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         left_timeline = _timeline(left_dir)
         right_timeline = _timeline(right_dir)
         destination_groups = None
+        indicator_groups = None
         if left_timeline is not None and right_timeline is not None:
             before, after = left_timeline.destinations, right_timeline.destinations
             destination_groups = [
                 ("Only in reference", sorted(before - after)),
                 ("Shared", sorted(before & after)),
                 ("Only in compared run", sorted(after - before)),
+            ]
+            left_values = {
+                key for key in left_timeline.indicators if key[0] != "outbound_ip"
+            }
+            right_values = {
+                key for key in right_timeline.indicators if key[0] != "outbound_ip"
+            }
+            indicator_groups = [
+                ("Only in reference", sorted(left_values - right_values)),
+                ("Shared", sorted(left_values & right_values)),
+                ("Only in compared run", sorted(right_values - left_values)),
             ]
         page = TEMPLATES.get_template("compare.html").render(
             left=left_run,
@@ -120,6 +268,9 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 ("Compared run", right_timeline),
             ],
             destination_groups=destination_groups,
+            indicator_groups=indicator_groups,
+            left_occurrences=left_timeline.indicators if left_timeline else {},
+            right_occurrences=right_timeline.indicators if right_timeline else {},
             groups=[
                 ("Added", changes.added),
                 ("Removed", changes.removed),

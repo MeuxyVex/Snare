@@ -8,11 +8,14 @@ profile, collection settings, and evidence before drawing conclusions.
 | --- | --- |
 | `access.cross_process` | The recorded event shows a process opening a handle that grants read or write access to another process. It does not establish that a read or write occurred. |
 | `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
+| `memory.private_executable` | A process image covered by the reference has another private region with executable protection. The comparison matches by image name, region size and base protection. Legitimate code generators can create these regions. |
 | `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |
 | `network.suricata_alert` | One more Suricata alert occurrence was recorded for the same rule generator, signature ID, source IP, destination IP, destination port, and protocol. Snare reports it as informational and preserves the engine's classification and severity for review. |
 | `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |
 | `module.new` | One more occurrence of a named module was recorded for a process image. Comparison uses the process name, module name and recorded path. It does not identify how a module was loaded. |
+| `kernel.module_new` | One more occurrence of a named kernel module appeared in a recorded loaded-module inventory. Comparison uses the module name and recorded path. Review the observation with the capture configuration and other evidence. |
 | `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |
+| `file.hash_changed` | A captured Windows file path has a SHA-256 value absent from that path in the reference inventory. Path matching treats case and slash direction as equivalent. |
 
 Inventory findings are informational. Compare inventories taken at a similar
 point in equivalent sessions. If the reference timeline contains no named rows

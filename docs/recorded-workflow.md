@@ -1,8 +1,8 @@
 # Analyze a recorded session offline
 
 Try the import from a Snare checkout on Windows using synthetic exports. The
-import reads existing Volatility JSON inventories, Zeek JSON logs, and
-Suricata EVE logs.
+import reads existing Volatility JSON inventories, Zeek JSON logs, Suricata
+EVE logs, and static file fingerprints.
 
 ```powershell
 $runs = Join-Path ([System.IO.Path]::GetTempPath()) ("snare-recorded-" + [guid]::NewGuid())
@@ -11,14 +11,33 @@ uv run --locked snare dashboard --runs-dir "$runs"
 ```
 
 Open the dashboard address printed by Snare and select the imported run. Its
-report shows five findings covering an additional process, an additional module,
-a different PE version, a large outbound flow, and an additional Suricata alert.
+report shows eight findings covering process and module differences, a private
+executable region, a changed file fingerprint, and network observations.
 Open the evidence links to see the corresponding timeline
 rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
 
-To save the report directly, capture the directory printed by
-`snare runs import-recording` and pass it to `snare report run`:
+Use **Timeline** in the report to browse all observations or jump to a
+specific event index. Filter by event source, exact event kind, or PID to
+narrow the view while retaining original evidence indices. Open **Network
+indicators** to see DNS, HTTP, outbound IP, and TLS observations with links
+to their source rows and the JSON export.
+
+Use **Processes** to search saved memory snapshots by image name or PID.
+The view uses the capture timestamp and process identity to link available
+parent, module, and memory region observations. The first observation in
+each available group links back to the timeline.
+
+After copying a run, use `uv run --locked snare runs verify "runs/<run_id>"` to
+check that its saved files can be parsed and its finding references resolve.
+The verification reads the metadata, timeline, findings, and any marker file.
+It checks for the presence of other referenced files without reading them.
+The command exits with status 1 if it encounters an issue.
+
+Choose **Verify evidence** in the dashboard report to see unresolved references.
+Choose **Download HTML** to keep a standalone report with its timeline evidence.
+From the CLI, pass the directory printed by `snare runs import-recording`
+to `snare report run`:
 
 ```powershell
 $run = Get-ChildItem -LiteralPath "$runs" -Directory | Select-Object -First 1
@@ -43,15 +62,69 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `verinfo`, `dns`, `eve`) for both sessions or
+   optional export (`dlllist`, `modules`, `vadinfo`, `verinfo`, `dns`, `ssl`,
+   `http`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
-   and use the same rules and configuration for both captures.
-5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
+   and use the same rules and configuration for both captures. Add
+   `file_hashes` to both sessions when comparing static inventories.
+5. Run `uv run --locked snare runs import-recording recording.toml --check` to
+   see each session's time range, event counts, and the findings the import
+   would save. This step reads the exports and leaves the runs directory
+   untouched. Run the command again without `--check` to save the run. The saved
    comparison is available in the dashboard. Pass `--runs-dir` to use a
    different run directory and `--profile` to apply a YAML findings profile.
 
 Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
 to work with individual sources or normalized timelines.
+
+## Compare exported file fingerprints
+
+Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)
+with `path` and `sha256` on each row. `size_bytes` is optional. The path is an
+absolute Windows guest path and serves as the identity used in the comparison.
+
+```powershell
+uv run --locked snare static import-file-hashes files.json --observed-at 2026-11-30T12:00:00Z
+```
+
+For a saved comparison, add a table for each session as in the manifest:
+
+```toml
+[observed.file_hashes]
+path = "observed-files.json"
+observed_at = 2026-11-30T12:00:00Z
+```
+
+Supply the observed timestamp and the matching `[baseline.file_hashes]`
+export from the reference session. Snare reads the JSON inventory. Its
+`file.hash_changed` finding links a new digest to a path covered by the reference.
+
+## Inspect recorded kernel modules
+
+Import a saved JSON export from the [Volatility Windows modules plugin](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/modules.html):
+
+```powershell
+uv run --locked snare memory import-modules modules.json --observed-at 2026-11-30T12:00:00Z
+```
+
+Use the actual capture time and add `modules` to both manifest sections to
+compare the inventories. If Volatility and the symbols for the capture are
+available locally, `snare memory inspect-dump --plugin modules` can read its
+loaded modules from a saved dump. The report treats an additional module as
+informational, with the recorded path and address in timeline evidence.
+
+## Inspect recorded Windows memory regions
+
+Import the JSON output of the [Volatility VAD inventory](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/vadinfo.html):
+
+```powershell
+uv run --locked snare memory import-vadinfo vadinfo.json --observed-at 2026-11-30T12:00:00Z
+```
+
+Add `vadinfo` in both manifest sections for a comparison. When Volatility
+and local symbols are available, `snare memory inspect-dump --plugin vadinfo`
+can also read the metadata from a saved dump. The report links each additional
+private executable region to the recorded address range and protection.
 
 ## Inspect Suricata alerts separately
 
@@ -73,6 +146,32 @@ for the replay and prints normalized alerts. Use `--config snare.toml` to
 select a configured executable. The replay flags are described in the
 [Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).
 
+## Inspect recorded TLS handshakes
+
+Read a [Zeek JSON `ssl.log`](https://docs.zeek.org/en/current/reference/logs/ssl.html):
+
+```powershell
+uv run --locked snare network import-zeek --ssl ssl.log --guest-ip 192.0.2.10
+```
+
+The resulting `network.tls` events preserve the connection UID, TLS version,
+server name, negotiated application protocol, and handshake state when the
+log includes them. Add `ssl` to both manifest sections to keep the events in
+a saved comparison. Offline Zeek replay also reads `ssl.log` when Zeek writes it.
+Fingerprint values are imported when the upstream logger provides them.
+[Zeek JA3 fields](https://docs.zeek.org/en/v6.1.1/logs/ssl.html) and
+[Zeek JA4 plugin](https://github.com/FoxIO-LLC/ja4/tree/main/zeek).
+
+## Inspect recorded HTTP transactions
+
+Use `uv run --locked snare network import-zeek --http http.log --guest-ip 192.0.2.10`
+to import a [Zeek HTTP JSON log](https://docs.zeek.org/en/current/scripts/base/protocols/http/main.zeek.html).
+The timeline includes connection IDs, host, method, version, status, and
+recorded body lengths. It keeps these fields while excluding credentials,
+request URIs, and request or response contents. Set `http` in both manifest
+sections to include those observations in saved comparisons. Zeek replay
+also imports `http.log` when present.
+
 ## Export observed network indicators
 
 Replace `runs/<run_id>` with the saved directory printed by
@@ -82,9 +181,10 @@ Replace `runs/<run_id>` with the saved directory printed by
 uv run --locked snare network export-indicators "runs/<run_id>"
 ```
 
-The export groups observations as `outbound_ip`, `dns_query`, or
-`dns_answer_ip`. It uses events classified as outbound when the capture was
-imported. DNS answer addresses come from recorded A and AAAA responses.
+The export groups outbound observations as `outbound_ip`, `dns_query`,
+`dns_answer_ip`, `http_host`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified
+as outbound when the capture was imported. DNS answer addresses come from
+recorded A and AAAA responses.
 An outbound destination and a DNS answer can share the same address and have
 separate evidence. Each indicator includes the first and last observation
 times in UTC and the corresponding `timeline#N` references.
@@ -93,3 +193,22 @@ These values describe what the guest contacted, queried, or received in a
 DNS answer. Review the evidence before treating any value as an indicator
 of compromise. The same export is available through the
 [local JSON API](saved-run-api.md).
+
+Select two saved runs on the dashboard to compare their DNS and TLS
+indicators. Each link opens the first matching timeline row in that run.
+Use the individual indicator views to see the full lists.
+
+## Correlate Zeek and Suricata events
+
+On a timeline row, open **Related network events** to find observations
+within 120 seconds with the same recorded Zeek connection UID or Community
+ID. When a matching flow record provides both identifiers, Snare can link
+a TLS event to a Suricata alert. If several connection IDs share a Community
+ID in that window, Snare shows the direct matches and skips the ambiguous link.
+
+For captures replayed with Zeek, add `--community-id` to
+`snare network import-pcap` to enable the default Zeek Community ID policy.
+For Suricata, enable `community-id` in the EVE logger and use the same seed.
+Use the same capture for both tools and confirm the timestamps before
+interpreting the matches. A Community ID can recur when endpoints reuse the
+same flow tuple. [Zeek policy](https://docs.zeek.org/en/master/scripts/policy/protocols/conn/community-id-logging.zeek.html) · [Suricata EVE configuration](https://docs.suricata.io/en/suricata-7.0.15/output/eve/eve-json-output.html) · [Community ID specification](https://github.com/corelight/community-id-spec)

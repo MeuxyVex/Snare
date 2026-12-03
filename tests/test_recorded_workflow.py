@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,20 @@ def recorded_timeline(root: Path, name: str) -> Path:
         ],
         [
             "memory",
+            "import-modules",
+            str(memory / f"modules-{name}.json"),
+            "--observed-at",
+            TIME,
+        ],
+        [
+            "memory",
+            "import-vadinfo",
+            str(memory / f"vadinfo-{name}.json"),
+            "--observed-at",
+            TIME,
+        ],
+        [
+            "memory",
             "import-verinfo",
             str(memory / f"verinfo-{name}.json"),
             "--observed-at",
@@ -51,6 +66,10 @@ def recorded_timeline(root: Path, name: str) -> Path:
             str(network / ("conn.log" if observed else "conn-baseline.log")),
             "--dns",
             str(network / "dns.log"),
+            "--ssl",
+            str(network / "ssl.log"),
+            "--http",
+            str(network / "http.log"),
             "--guest-ip",
             "192.0.2.10",
         ],
@@ -62,6 +81,13 @@ def recorded_timeline(root: Path, name: str) -> Path:
                 / "suricata"
                 / ("observed.jsonl" if observed else "reference.jsonl")
             ),
+        ],
+        [
+            "static",
+            "import-file-hashes",
+            str(memory / f"file-hashes-{name}.json"),
+            "--observed-at",
+            "2026-11-30T12:00:00.050000Z",
         ],
     ]
     sources = []
@@ -94,6 +120,9 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         "process.new": "process.snapshot",
         "module.new": "memory.module_snapshot",
         "module.version_new": "memory.module_version",
+        "kernel.module_new": "kernel.module_snapshot",
+        "memory.private_executable": "memory.vad_snapshot",
+        "file.hash_changed": "file.hash_snapshot",
         "network.suspicious_upload": "network.flow",
         "network.suricata_alert": "network.suricata_alert",
     }
@@ -111,21 +140,62 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert alert["target"]["signature_id"] == 9000002
     assert alert["target"]["category"] == "Synthetic test"
     assert "Synthetic observed traffic" in html
+    kernel = next(item for item in findings if item["type"] == "kernel.module_new")
+    assert kernel["severity"] == "info"
+    assert kernel["target"]["module"] == "DemoFilter.sys"
+    event = events[int(kernel["evidence"][0].split("#")[1])]
+    assert event.data["base"] == hex(18446735277703823360)
+    assert "DemoFilter.sys" in html
+    region = next(
+        item for item in findings if item["type"] == "memory.private_executable"
+    )
+    assert region["severity"] == "info"
+    assert region["target"]["size"] == 8192
+    assert region["target"]["start"] == "0x40000"
+    assert "PAGE_EXECUTE_READWRITE|PAGE_GUARD" in html
+    changed_file = next(
+        item for item in findings if item["type"] == "file.hash_changed"
+    )
+    assert changed_file["target"]["path"] == "c:/demo/assets.dll"
+    assert changed_file["target"]["sha256"] == "c" * 64
+    assert "c:/demo/assets.dll" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"
 
-    imported = Path(
-        run(
-            "runs",
-            "import-recording",
-            str(FIXTURE / "recorded-session.toml"),
-            "--runs-dir",
-            str(tmp_path / "imported"),
-        ).strip()
+    target = tmp_path / "imported"
+    import_args = (
+        "runs",
+        "import-recording",
+        str(FIXTURE / "recorded-session.toml"),
+        "--runs-dir",
+        str(target),
     )
+    preview = json.loads(run(*import_args, "--check"))
+    assert not target.exists()
+    assert preview["run_id"] == folder.name
+    assert preview["observed"]["event_count"] == len(events)
+    assert preview["observed"]["events_by_kind"]["network.tls"] == 2
+    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.050000Z"
+    assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
+
+    imported = Path(run(*import_args).strip())
     for name in ("timeline.jsonl", "findings.json", "metadata.json"):
         assert (imported / name).read_bytes() == (folder / name).read_bytes()
+    indicators = json.loads(run("network", "export-indicators", str(imported)))
+    tls = {
+        item["kind"]: item
+        for item in indicators["indicators"]
+        if item["kind"] in ("tls_server_name", "ja3", "ja4")
+    }
+    assert tls["tls_server_name"]["value"] == "updates.demo.example"
+    assert tls["ja3"]["value"] == "abcdef0123456789abcdef0123456789"
+    assert tls["ja4"]["value"] == "t13d1516h2_0123456789ab_cdef01234567"
+    for item in tls.values():
+        position = int(item["evidence"][0].split("#")[1])
+        assert events[position].kind == "network.tls"
+    hosts = [item for item in indicators["indicators"] if item["kind"] == "http_host"]
+    assert [host["value"] for host in hosts] == ["assets.demo.example"]
 
 
 @pytest.mark.parametrize(
@@ -133,6 +203,13 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     [
         ('verinfo = "memory/verinfo-baseline.json"', "", "both sessions"),
         ('eve = "network/suricata/reference.jsonl"', "", "both sessions"),
+        (
+            'ssl = "network/zeek/ssl.log"\n'
+            'http = "network/zeek/http.log"\n'
+            'eve = "network/suricata/reference.jsonl"',
+            'http = "network/zeek/http.log"\neve = "network/suricata/reference.jsonl"',
+            "ssl must be provided for both sessions",
+        ),
         (
             'eve = "network/suricata/observed.jsonl"',
             'eve = "network/zeek/conn.log"',
@@ -168,12 +245,13 @@ def test_import_rejects_invalid_recordings_without_publishing(
         encoding="utf-8",
     )
     output = tmp_path / "runs"
-    result = RUNNER.invoke(
-        app, ["runs", "import-recording", str(manifest), "--runs-dir", str(output)]
-    )
-    assert result.exit_code == 1, result.output
-    assert message in result.stderr
-    assert not output.exists()
+    args = ["runs", "import-recording", str(manifest), "--runs-dir", str(output)]
+    for options in ([], ["--check"]):
+        result = RUNNER.invoke(app, [*args, *options])
+        assert result.exit_code == 1, result.output
+        assert message in result.stderr
+        assert not result.stdout
+        assert not output.exists()
 
 
 def test_import_preserves_existing_run(tmp_path: Path) -> None:
@@ -189,3 +267,38 @@ def test_import_preserves_existing_run(tmp_path: Path) -> None:
     result = RUNNER.invoke(app, args)
     assert result.exit_code == 1, result.output
     assert {path.name: path.read_bytes() for path in saved.iterdir()} == before
+
+
+def test_existing_manifest_with_only_required_exports_is_still_supported(
+    tmp_path: Path,
+) -> None:
+    fixture = FIXTURE.resolve().as_posix()
+    manifest = tmp_path / "legacy.toml"
+    manifest.write_text(
+        f'''
+version = 1
+metadata = "{fixture}/memory/recorded-run.json"
+
+[baseline]
+memory_observed_at = 2026-11-30T12:00:00Z
+guest_ips = ["192.0.2.10"]
+pslist = "{fixture}/memory/pslist.json"
+conn = "{fixture}/network/zeek/conn-baseline.log"
+
+[observed]
+memory_observed_at = 2026-11-30T12:00:00Z
+guest_ips = ["192.0.2.10"]
+pslist = "{fixture}/memory/pslist-observed.json"
+conn = "{fixture}/network/zeek/conn.log"
+''',
+        encoding="utf-8",
+    )
+    root = tmp_path / "runs"
+    result = Path(
+        run("runs", "import-recording", str(manifest), "--runs-dir", str(root)).strip()
+    )
+    findings = json.loads((result / "findings.json").read_bytes())
+    assert {item["type"] for item in findings} == {
+        "process.new",
+        "network.suspicious_upload",
+    }
