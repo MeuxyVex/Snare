@@ -422,11 +422,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.25 Import recorded Windows thread inventories
+### [x] P2.25 Import recorded Windows thread inventories
 
 - **Depends on:** P2.18, P2.20, P7.15
 - **Deliverables:** Preserve thread IDs, start addresses, and timestamps in normalized events and expose them under the recorded owner process.
 - **Acceptance:** Thread observations retain exact 64-bit addresses and only attach to a unique PID in the same capture. Invalid inputs leave no partial timeline.
+- **Done:** 2026-12-03, commit `d2ce498`. Verified synthetic thread exports, manifest integration, and mocked Volatility invocation.
+
+### [~] P2.26 Resolve recorded thread starts against captured memory ranges
+
+- **Depends on:** P2.22, P2.25
+- **Deliverables:** Link a recorded thread start address to module and VAD evidence in the same process snapshot.
+- **Acceptance:** Range boundaries are enforced, ambiguous overlaps are visible, and missing context is distinct from a resolved range.
 
 ---
 

@@ -1,14 +1,15 @@
 """Organize recorded process snapshots and their related memory observations."""
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue
 
 from snare.event_io import TimelineRow, read_events, read_timeline_page
+from snare.memory_ranges import ThreadStartContext, resolve_thread_starts
 from snare.models import Artifact, Event
 
 DetailKind = Literal["modules", "regions", "threads"]
@@ -51,6 +52,7 @@ class ProcessDetails(Artifact):
     items: list[TimelineRow]
     total: int
     next_offset: int | None
+    thread_context: dict[int, ThreadStartContext] = Field(default_factory=dict)
 
 
 ProcessIdentity = tuple[datetime, int, str]
@@ -192,10 +194,28 @@ def process_details(
         results, total = [], 0
     elif len(parent_indices) == 1:
         process.parent_index = parent_indices[0]
+    thread_context = {}
+    if kind == "threads" and results:
+        thread_context = resolve_thread_starts(results, _process_ranges(path, process))
     return ProcessDetails(
         process=process,
         kind=kind,
         items=results,
         total=total,
         next_offset=offset + limit if offset + limit < total else None,
+        thread_context=thread_context,
     )
+
+
+def _process_ranges(path: Path, process: ProcessObservation) -> Iterator[TimelineRow]:
+    identity = (process.captured_at, process.pid, process.image.casefold())
+    for index, event in enumerate(read_events(path)):
+        if event.source != "memory" or DETAIL_KINDS.get(event.kind) not in (
+            "modules",
+            "regions",
+        ):
+            continue
+        if (candidate := _identity(event)) is not None:
+            timestamp, pid, image = candidate
+            if (timestamp, pid, image.casefold()) == identity:
+                yield TimelineRow(index=index, event=event)

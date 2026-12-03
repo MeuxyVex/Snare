@@ -161,6 +161,10 @@ uv run --locked snare memory import-threads threads.json --observed-at 2026-11-3
 Add `threads` to both manifest sections. Use **Processes → Threads** in the
 dashboard to browse the thread IDs, recorded start addresses, and available
 timestamps. Thread ownership is scoped to a unique process PID in that capture.
+The thread view links the Win32 start address, or the recorded native start
+address when the Win32 value is unavailable, to module and VAD rows for that
+process. It highlights linked private executable regions and shows overlapping
+ranges as ambiguous. Interpret each address using the saved capture evidence.
 
 ## Inspect Suricata alerts separately
 

@@ -40,6 +40,9 @@ An `offset` or `next_offset` always refers to the original timeline row.
 Keep the same filters when requesting the next page.
 For process detail, select `kind=modules`, `kind=regions`, or `kind=threads`. Its offsets count
 matching observations, and each returned item includes its original timeline index.
+For `kind=threads`, `thread_context` maps each thread's timeline index to
+the recorded address and available module or region indices. Overlap flags
+identify ambiguous matches.
 The file view accepts `q` to search paths or digests and `path` to restrict
 results to one exact Windows guest path, with case and slash direction normalized.
 

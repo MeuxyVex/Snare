@@ -16,16 +16,41 @@ def _rows() -> list[Event]:
     rows: list[tuple[int, str, dict[str, JsonValue]]] = [
         (0, "process.snapshot", {"pid": 4, "ppid": 0, "image": "System"}),
         (0, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoGame.exe"}),
-        (0, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (
+            0,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "demogame.exe", "base": "0x500", "size": 256},
+        ),
+        (
+            0,
+            "memory.vad_snapshot",
+            {"pid": 42, "image": "DEMOGAME.EXE", "start": "0x500", "end": "0x5ff"},
+        ),
         (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
-        (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
-        (0, "memory.module_snapshot", {"pid": 42, "image": "other.exe"}),
+        (
+            0,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "other.exe", "base": "0x500", "size": 256},
+        ),
         (1, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoNew.exe"}),
-        (1, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (
+            1,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "demogame.exe", "base": "0x500", "size": 256},
+        ),
         (1, "process.snapshot", {"pid": 50, "image": "DemoA.exe"}),
         (1, "process.snapshot", {"pid": 50, "image": "DemoB.exe"}),
         (1, "memory.vad_snapshot", {"pid": 50, "image": "DemoA.exe"}),
-        (0, "memory.thread_snapshot", {"pid": 42, "tid": 901}),
+        (
+            0,
+            "memory.thread_snapshot",
+            {
+                "pid": 42,
+                "tid": 901,
+                "win32_start_address": "0x5ff",
+                "start_address": "0x100",
+            },
+        ),
         (1, "memory.thread_snapshot", {"pid": 42, "tid": 902}),
         (1, "memory.thread_snapshot", {"pid": 50, "tid": 903}),
     ]
@@ -101,4 +126,12 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         assert ambiguous["items"] == []
         threads = client.get(f"{api}/1", params={"kind": "threads"}).json()
         assert [row["event"]["data"]["tid"] for row in threads["items"]] == [901]
+        context = threads["thread_context"]["11"]
+        assert context["address"] == "0x5ff"
+        assert context["address_field"] == "win32_start_address"
+        assert context["module_index"] == 2 and context["region_index"] == 3
+        assert not context["ambiguous_module"]
+        context_page = client.get(details_path, params={"kind": "threads"})
+        assert f"/runs/{run.name}/timeline?offset=2#event-2" in context_page.text
+        assert f"/runs/{run.name}/timeline?offset=3#event-3" in context_page.text
         assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []
