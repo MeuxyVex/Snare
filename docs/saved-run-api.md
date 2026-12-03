@@ -1,0 +1,34 @@
+# Local JSON API for saved analyses
+
+Start `uv run --locked snare dashboard`. It serves JSON under
+`http://127.0.0.1:8765/api/v1/runs` and reads the same directory as the HTML
+dashboard. Use `--runs-dir` or `--port` to change the directory or port.
+
+| GET route | Response |
+| --- | --- |
+| `/api/v1/runs` | Saved run metadata, newest first |
+| `/api/v1/runs/{run_id}` | Metadata for one saved run |
+| `/api/v1/runs/{run_id}/findings` | The run's findings and their evidence references |
+| `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
+
+For example, use PowerShell to read the run list and then inspect the findings
+of the newest run:
+
+```powershell
+$api = "http://127.0.0.1:8765/api/v1/runs"
+$saved = Invoke-RestMethod $api
+$latest = $saved | Select-Object -First 1
+if ($latest) {
+    Invoke-RestMethod "$api/$($latest.run_id)/findings"
+}
+```
+
+A finding reference of `timeline#4` points to the event returned by
+`/api/v1/runs/{run_id}/timeline?offset=4&limit=1`. The timeline response has
+`items`, each with an `index` and `event`, and `next_offset`. Pass that offset
+to fetch the next page. A null offset indicates the end, and the page size can
+range from 1 to 500.
+
+An unknown or unpublished run returns HTTP 404. Missing or invalid saved
+artifacts for a published run return HTTP 422. The API binds to loopback with
+the dashboard and provides read-only routes for local clients.
