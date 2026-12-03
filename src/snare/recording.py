@@ -39,6 +39,7 @@ class Session(Artifact):
     conn: NonEmptyStr
     dlllist: NonEmptyStr | None = None
     modules: NonEmptyStr | None = None
+    threads: NonEmptyStr | None = None
     vadinfo: NonEmptyStr | None = None
     verinfo: NonEmptyStr | None = None
     dns: NonEmptyStr | None = None
@@ -58,6 +59,10 @@ class Session(Artifact):
         if self.modules is not None:
             yield from snapshot_events(
                 directory / self.modules, self.memory_observed_at, "modules"
+            )
+        if self.threads is not None:
+            yield from snapshot_events(
+                directory / self.threads, self.memory_observed_at, "threads"
             )
         if self.vadinfo is not None:
             yield from snapshot_events(
@@ -92,6 +97,7 @@ class Recording(Artifact):
         for field in (
             "dlllist",
             "modules",
+            "threads",
             "vadinfo",
             "verinfo",
             "dns",

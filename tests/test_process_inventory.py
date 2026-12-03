@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from pydantic import JsonValue
 
+from snare.detectors.offline import classify
 from snare.models import Event
 from snare.process_inventory import ProcessPage, process_page
 from snare.runs import load_run, save_run
@@ -16,15 +17,59 @@ def _rows() -> list[Event]:
     rows: list[tuple[int, str, dict[str, JsonValue]]] = [
         (0, "process.snapshot", {"pid": 4, "ppid": 0, "image": "System"}),
         (0, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoGame.exe"}),
-        (0, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (
+            0,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "demogame.exe", "base": "0x500", "size": 256},
+        ),
+        (
+            0,
+            "memory.vad_snapshot",
+            {
+                "pid": 42,
+                "image": "DEMOGAME.EXE",
+                "start": "0x500",
+                "end": "0x5ff",
+                "size": 256,
+                "private": True,
+                "protection": "PAGE_EXECUTE_READ",
+            },
+        ),
         (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
-        (0, "memory.vad_snapshot", {"pid": 42, "image": "DEMOGAME.EXE"}),
-        (0, "memory.module_snapshot", {"pid": 42, "image": "other.exe"}),
+        (
+            0,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "other.exe", "base": "0x500", "size": 256},
+        ),
         (1, "process.snapshot", {"pid": 42, "ppid": 4, "image": "DemoNew.exe"}),
-        (1, "memory.module_snapshot", {"pid": 42, "image": "demogame.exe"}),
+        (
+            1,
+            "memory.module_snapshot",
+            {"pid": 42, "image": "demogame.exe", "base": "0x500", "size": 256},
+        ),
         (1, "process.snapshot", {"pid": 50, "image": "DemoA.exe"}),
         (1, "process.snapshot", {"pid": 50, "image": "DemoB.exe"}),
-        (1, "memory.vad_snapshot", {"pid": 50, "image": "DemoA.exe"}),
+        (
+            1,
+            "memory.vad_snapshot",
+            {"pid": 50, "image": "DemoA.exe", "start": "0x500", "end": "0x5ff"},
+        ),
+        (
+            0,
+            "memory.thread_snapshot",
+            {
+                "pid": 42,
+                "tid": 901,
+                "win32_start_address": "0x5ff",
+                "start_address": "0x100",
+            },
+        ),
+        (1, "memory.thread_snapshot", {"pid": 42, "tid": 902}),
+        (
+            1,
+            "memory.thread_snapshot",
+            {"pid": 50, "tid": 903, "start_address": "0x500"},
+        ),
     ]
     origin = datetime(2026, 11, 30, 12, tzinfo=UTC)
     return [
@@ -73,3 +118,70 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         assert "DemoGame.exe" in browser.text and "DemoNew.exe" not in browser.text
         assert f"/runs/{run.name}/timeline?offset=3#event-3" in browser.text
         assert "2 memory region observations" in browser.text
+
+        details_path = f"/runs/{run.name}/processes/1"
+        assert f'href="{details_path}"' in browser.text
+        detail = client.get(details_path, params={"kind": "regions"})
+        assert detail.status_code == 200
+        assert f"/runs/{run.name}/timeline?offset=3#event-3" in detail.text
+        assert f"/runs/{run.name}/timeline?offset=4#event-4" in detail.text
+        assert f"/runs/{run.name}/processes/0" in detail.text
+
+        page = client.get(f"{api}/1", params={"kind": "regions", "limit": 1})
+        assert page.status_code == 200
+        assert page.json()["total"] == 2
+        assert page.json()["next_offset"] == 1
+        assert [item["index"] for item in page.json()["items"]] == [3]
+        later = client.get(f"{api}/1", params={"kind": "regions", "offset": 1})
+        assert [item["index"] for item in later.json()["items"]] == [4]
+        assert [item["index"] for item in client.get(f"{api}/1").json()["items"]] == [2]
+        assert client.get(f"{api}/6").json()["items"] == []
+        assert client.get(f"{api}/2").status_code == 404
+
+        ambiguous = client.get(f"{api}/8", params={"kind": "regions"}).json()
+        assert ambiguous["process"]["ambiguous_pid"]
+        assert ambiguous["items"] == []
+        threads = client.get(f"{api}/1", params={"kind": "threads"}).json()
+        assert [row["event"]["data"]["tid"] for row in threads["items"]] == [901]
+        context = threads["thread_context"]["11"]
+        assert context["address"] == "0x5ff"
+        assert context["address_field"] == "win32_start_address"
+        assert context["module_index"] == 2 and context["region_index"] == 3
+        assert not context["ambiguous_module"]
+        context_page = client.get(details_path, params={"kind": "threads"})
+        assert f"/runs/{run.name}/timeline?offset=2#event-2" in context_page.text
+        assert f"/runs/{run.name}/timeline?offset=3#event-3" in context_page.text
+        assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []
+
+
+def test_range_view_requires_matching_owner_and_preserves_thread_indices(
+    tmp_path: Path,
+) -> None:
+    rows = _rows()
+    finding = classify(3, rows[3])
+    assert finding is not None
+    run = save_run(tmp_path, load_run(METADATA), rows, [finding])
+    api = f"/api/v1/runs/{run.name}/timeline"
+    browser = f"/runs/{run.name}/timeline"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        found = client.get(f"{api}/3/thread-starts")
+        assert found.status_code == 200
+        result = found.json()
+        assert result["owner_status"] == "matched" and result["process_index"] == 1
+        assert [item["row"]["index"] for item in result["items"]] == [11]
+        assert result["items"][0]["address"] == "0x5ff"
+        outside = client.get(f"{api}/3/thread-starts", params={"offset": 1})
+        assert outside.json()["total"] == 1 and outside.json()["items"] == []
+        missing = client.get(f"{api}/5/thread-starts").json()
+        assert missing["owner_status"] == "missing" and missing["items"] == []
+        ambiguous = client.get(f"{api}/10/thread-starts").json()
+        assert ambiguous["owner_status"] == "ambiguous" and ambiguous["items"] == []
+        assert client.get(f"{api}/0/thread-starts").status_code == 404
+
+        timeline = client.get(browser)
+        assert f'href="{browser}/3/thread-starts"' in timeline.text
+        report = client.get(f"/runs/{run.name}")
+        assert f'href="{browser}/3/thread-starts"' in report.text
+        page = client.get(f"{browser}/3/thread-starts")
+        assert page.status_code == 200
+        assert f'href="{browser}?offset=11#event-11"' in page.text

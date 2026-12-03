@@ -264,6 +264,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
   - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
+  - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.
@@ -277,6 +278,10 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
   - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
   - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
+  - [x] Browse the recorded modules and memory regions of an individual process snapshot.
+  - [x] Browse recorded Windows threads under the process identified by their capture time and PID.
+  - [x] Match recorded thread start addresses to module and memory-region evidence in the same snapshot.
+  - [x] Open a module or memory region to see the recorded threads with start addresses in that range.
   - [x] Verify saved evidence and download a standalone HTML report from the dashboard.
   - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
   - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.
@@ -291,6 +296,8 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
   - [x] Compare exported guest file hashes and link changes to their static observations.
+  - [x] Browse recorded file fingerprints and look them up from a process module by its path.
+  - [x] Compare saved file fingerprints across runs and open the original evidence on each side.
   - [x] Export JSON schemas for the local API and import preview on demand.
   - [ ] Add the MCP server and Ghidra integration.
 - [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.

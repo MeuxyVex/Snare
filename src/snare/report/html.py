@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from snare.event_io import referenced_events
 from snare.markers import read_markers
+from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
 from snare.runs import load_findings, load_run
 
@@ -44,6 +45,7 @@ def render_html(
         evidence=evidence,
         markers=markers,
         show_dashboard_link=show_dashboard_link,
+        recorded_memory_range=recorded_memory_range,
     )
 
 

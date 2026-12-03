@@ -27,12 +27,28 @@ Use **Processes** to search saved memory snapshots by image name or PID.
 The view uses the capture timestamp and process identity to link available
 parent, module, and memory region observations. The first observation in
 each available group links back to the timeline.
+Select the process name to browse all modules or memory regions from that
+capture. Each row preserves its original timeline evidence index.
 
 After copying a run, use `uv run --locked snare runs verify "runs/<run_id>"` to
 check that its saved files can be parsed and its finding references resolve.
 The verification reads the metadata, timeline, findings, and any marker file.
 It checks for the presence of other referenced files without reading them.
 The command exits with status 1 if it encounters an issue.
+
+To confirm a transfer byte for byte, save a fingerprint from the original run
+before copying it. Keep the fingerprint with your transfer notes.
+
+```powershell
+uv run --locked snare runs fingerprint "runs/<run_id>" |
+    Set-Content -Encoding utf8 -LiteralPath fingerprint.json
+uv run --locked snare runs fingerprint "copied-runs/<run_id>" --against fingerprint.json
+```
+
+This compares the saved metadata, timeline, findings, and optional markers.
+The comparison lists missing, changed, and added files and exits with status
+1 when any differ. Verify against a fingerprint you obtained from the
+original run.
 
 Choose **Verify evidence** in the dashboard report to see unresolved references.
 Choose **Download HTML** to keep a standalone report with its timeline evidence.
@@ -62,7 +78,7 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `modules`, `vadinfo`, `verinfo`, `dns`, `ssl`,
+   optional export (`dlllist`, `modules`, `threads`, `vadinfo`, `verinfo`, `dns`, `ssl`,
    `http`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures. Add
@@ -99,6 +115,14 @@ Supply the observed timestamp and the matching `[baseline.file_hashes]`
 export from the reference session. Snare reads the JSON inventory. Its
 `file.hash_changed` finding links a new digest to a path covered by the reference.
 
+Open **File fingerprints** in the dashboard report to search by path or
+SHA-256. In the process module view, **Find recorded file fingerprints**
+shows static observations with the same recorded Windows path. Each result
+links to its timeline row.
+To compare two saved runs, select both in the dashboard. **File fingerprint
+differences** shows changed digests for paths observed on both sides,
+with evidence links into each run's timeline.
+
 ## Inspect recorded kernel modules
 
 Import a saved JSON export from the [Volatility Windows modules plugin](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/modules.html):
@@ -125,6 +149,26 @@ Add `vadinfo` in both manifest sections for a comparison. When Volatility
 and local symbols are available, `snare memory inspect-dump --plugin vadinfo`
 can also read the metadata from a saved dump. The report links each additional
 private executable region to the recorded address range and protection.
+
+## Inspect recorded Windows threads
+
+Import the JSON output of the [Volatility threads plugin](https://volatility3.readthedocs.io/en/stable/volatility3.plugins.windows.threads.html):
+
+```powershell
+uv run --locked snare memory import-threads threads.json --observed-at 2026-11-30T12:00:00Z
+```
+
+Add `threads` to both manifest sections. Use **Processes → Threads** in the
+dashboard to browse the thread IDs, recorded start addresses, and available
+timestamps. Thread ownership is scoped to a unique process PID in that capture.
+The thread view links the Win32 start address, or the recorded native start
+address when the Win32 value is unavailable, to module and VAD rows for that
+process. It highlights linked private executable regions and shows overlapping
+ranges as ambiguous. Interpret each address using the saved capture evidence.
+From a module or VAD row with recorded bounds, open **Thread starts in this
+range** to find recorded start addresses covered by those bounds. The view
+requires a unique matching owner in the same snapshot. The dashboard report
+also links finding evidence for recorded ranges to their thread starts.
 
 ## Inspect Suricata alerts separately
 

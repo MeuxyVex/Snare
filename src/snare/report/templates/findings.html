@@ -38,6 +38,7 @@
       {% if run %}
         <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
         <a href="/runs/{{ run.run_id }}/processes">Processes</a>
+        <a href="/runs/{{ run.run_id }}/files">File fingerprints</a>
         <a href="/runs/{{ run.run_id }}/indicators">Network indicators</a>
         <a href="/runs/{{ run.run_id }}/verification">Verify evidence</a>
         <a href="/runs/{{ run.run_id }}/report.html">Download HTML</a>
@@ -114,6 +115,18 @@
       <article id="{{ ref | replace('#', '-') }}">
         <h3>{{ ref }} · {{ event.kind }}</h3>
         <p class="muted">{{ event.source }} · {{ event.wall_time.isoformat() }} · {{ event.t_ns }} ns</p>
+        {% if show_dashboard_link and run and ref.startswith("timeline#") %}
+          {% set raw_index = ref[9:] %}
+          {% if raw_index.isascii() and raw_index.isdecimal() %}
+            {% set index = raw_index.lstrip("0") or "0" %}
+            <nav aria-label="Evidence navigation">
+              <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">Open in timeline</a>
+              {% if recorded_memory_range(event) %}
+                <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/thread-starts">Thread starts in this range</a>
+              {% endif %}
+            </nav>
+          {% endif %}
+        {% endif %}
         <pre><code>{{ event.data | tojson(indent=2) }}</code></pre>
       </article>
     {% endfor %}

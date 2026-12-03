@@ -1,0 +1,31 @@
+{% extends "runs.html" %}
+{% set index = result.selected.index %}
+{% block title %}Thread starts in range{% endblock %}
+{% block heading %}Thread starts in range{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">← Memory observation #{{ index }}</a>
+    {% if result.process_index is not none %}
+      <a href="/runs/{{ run.run_id }}/processes/{{ result.process_index }}?kind=threads">Process threads</a>
+    {% endif %}
+    <a href="/api/v1/runs/{{ run.run_id }}/timeline/{{ index }}/thread-starts">JSON</a>
+  </nav>
+  <p class="muted">{{ result.selected.event.kind }} · {{ result.selected.event.wall_time.isoformat() }}</p>
+{% endblock %}
+{% block content %}
+  {% if result.owner_status == "missing" %}
+    <p class="muted">The matching process was unavailable in this capture.</p>
+  {% elif result.owner_status == "ambiguous" %}
+    <p class="muted">The PID appears more than once in this capture.</p>
+  {% else %}
+    <p class="muted">{{ result.total }} {{ "start" if result.total == 1 else "starts" }} in this range</p>
+  {% endif %}
+  {% include "pagination.html" %}
+  {% for item in result.items %}
+    <article class="panel record">
+      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ item.row.index }}#event-{{ item.row.index }}">Thread {{ item.row.event.data.tid }}</a></h2>
+      <p>{{ "Win32 start" if item.address_field == "win32_start_address" else "Recorded start" }} <code>{{ item.address }}</code></p>
+    </article>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

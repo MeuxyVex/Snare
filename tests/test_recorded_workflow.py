@@ -47,6 +47,13 @@ def recorded_timeline(root: Path, name: str) -> Path:
         ],
         [
             "memory",
+            "import-threads",
+            str(memory / f"threads-{name}.json"),
+            "--observed-at",
+            TIME,
+        ],
+        [
+            "memory",
             "import-vadinfo",
             str(memory / f"vadinfo-{name}.json"),
             "--observed-at",
@@ -176,6 +183,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert preview["run_id"] == folder.name
     assert preview["observed"]["event_count"] == len(events)
     assert preview["observed"]["events_by_kind"]["network.tls"] == 2
+    assert preview["observed"]["events_by_kind"]["memory.thread_snapshot"] == 3
     assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.050000Z"
     assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
 

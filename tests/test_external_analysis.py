@@ -91,6 +91,7 @@ def test_pcap_tool_timeout_does_not_emit_events(
             "image",
             "DemoGame.exe",
         ),
+        ("threads", "threads-baseline.json", "memory.thread_snapshot", "tid", 5030),
     ],
 )
 def test_memory_capture_uses_a_fixed_offline_inventory(
@@ -100,7 +101,7 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
     fixture: str,
     kind: str,
     field: str,
-    value: str,
+    value: str | int,
 ) -> None:
     dump = tmp_path / "capture with spaces.elf"
     dump.touch()

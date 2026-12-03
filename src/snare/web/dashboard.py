@@ -13,12 +13,20 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from snare.acquisition.file_hashes import file_path_key
 from snare.compare import compare_findings
 from snare.event_io import filter_timeline_page, read_events
+from snare.file_inventory import compare_file_revisions, file_page
+from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
-from snare.process_inventory import process_page
+from snare.process_inventory import (
+    DetailKind,
+    process_details,
+    process_page,
+    range_thread_starts,
+)
 from snare.report.html import render_saved_run
 from snare.run_verification import verify_saved_run
 from snare.runs import (
@@ -146,6 +154,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             previous=previous,
             next_offset=items.next_offset,
             has_network_keys=network_keys,
+            recorded_memory_range=recorded_memory_range,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),
@@ -166,6 +175,33 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         if result is None:
             return message("Timeline event not found.", 404)
         page = TEMPLATES.get_template("related.html").render(run=run, result=result)
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get(
+        "/runs/{run_id}/timeline/{index}/thread-starts", response_class=HTMLResponse
+    )
+    def range_threads(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            result = range_thread_starts(
+                directory / "timeline.jsonl", index, offset=offset, limit=PAGE_SIZE
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved thread observations.", 422)
+        if result is None:
+            return message("Recorded memory range not found.", 404)
+        page = TEMPLATES.get_template("range_threads.html").render(
+            run=run,
+            result=result,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=result.next_offset,
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/indicators", response_class=HTMLResponse)
@@ -217,6 +253,74 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         )
         return HTMLResponse(page, headers=HEADERS)
 
+    @app.get("/runs/{run_id}/processes/{index}", response_class=HTMLResponse)
+    def process_observations(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        kind: DetailKind = "modules",
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            details = process_details(
+                directory / "timeline.jsonl",
+                index,
+                kind=kind,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved process observations.", 422)
+        if details is None:
+            return message("Process observation not found.", 404)
+        page = TEMPLATES.get_template("process_details.html").render(
+            run=run,
+            details=details,
+            file_path_key=file_path_key,
+            recorded_memory_range=recorded_memory_range,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=details.next_offset,
+            pagination_query=urlencode({"kind": kind}),
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/files", response_class=HTMLResponse)
+    def files(
+        run_id: str,
+        offset: PageOffset = 0,
+        q: Annotated[str, Query(max_length=256)] = "",
+        path: Annotated[str, Query(max_length=2048)] = "",
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = file_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                path=path,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved file inventory.", 422)
+        query = urlencode(
+            {key: value for key, value in {"q": q, "path": path}.items() if value}
+        )
+        page = TEMPLATES.get_template("files.html").render(
+            run=run,
+            rows=data.items,
+            total=data.total,
+            search=q,
+            exact_path=path,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=data.next_offset,
+            pagination_query=query,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
     @app.get("/compare", response_class=HTMLResponse)
     def compare(left: str, right: str) -> HTMLResponse:
         try:
@@ -242,6 +346,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         right_timeline = _timeline(right_dir)
         destination_groups = None
         indicator_groups = None
+        file_changes = None
         if left_timeline is not None and right_timeline is not None:
             before, after = left_timeline.destinations, right_timeline.destinations
             destination_groups = [
@@ -260,6 +365,10 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 ("Shared", sorted(left_values & right_values)),
                 ("Only in compared run", sorted(right_values - left_values)),
             ]
+            if left_timeline.file_revisions and right_timeline.file_revisions:
+                file_changes = compare_file_revisions(
+                    left_timeline.file_revisions, right_timeline.file_revisions
+                )
         page = TEMPLATES.get_template("compare.html").render(
             left=left_run,
             right=right_run,
@@ -269,6 +378,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             ],
             destination_groups=destination_groups,
             indicator_groups=indicator_groups,
+            file_changes=file_changes,
             left_occurrences=left_timeline.indicators if left_timeline else {},
             right_occurrences=right_timeline.indicators if right_timeline else {},
             groups=[

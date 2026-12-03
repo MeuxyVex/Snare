@@ -9,12 +9,14 @@ import typer
 from pydantic import BaseModel
 
 from snare.event_io import TimelinePage
+from snare.file_inventory import FilePage
 from snare.models import Event, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations
 from snare.network.indicators import IndicatorExport
-from snare.process_inventory import ProcessPage
+from snare.process_inventory import ProcessDetails, ProcessPage, RangeThreadStarts
 from snare.profiles import Profile
 from snare.recording import RecordingPreview
+from snare.run_fingerprint import FingerprintChanges, RunFingerprint
 from snare.run_verification import RunVerification
 
 app = typer.Typer(help="Manage analysis artifact schemas.")
@@ -30,8 +32,13 @@ class SchemaName(StrEnum):
     NETWORK_RELATIONS = "network-relations"
     INDICATOR_EXPORT = "indicator-export"
     PROCESS_PAGE = "process-page"
+    PROCESS_DETAILS = "process-details"
+    RANGE_THREAD_STARTS = "range-thread-starts"
+    FILE_PAGE = "file-page"
     RECORDING_PREVIEW = "recording-preview"
     RUN_VERIFICATION = "run-verification"
+    RUN_FINGERPRINT = "run-fingerprint"
+    FINGERPRINT_CHANGES = "fingerprint-changes"
 
 
 DEFAULT_SCHEMAS = (SchemaName.EVENT, SchemaName.FINDING, SchemaName.PROFILE)
@@ -45,8 +52,13 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.NETWORK_RELATIONS: NetworkRelations,
     SchemaName.INDICATOR_EXPORT: IndicatorExport,
     SchemaName.PROCESS_PAGE: ProcessPage,
+    SchemaName.PROCESS_DETAILS: ProcessDetails,
+    SchemaName.RANGE_THREAD_STARTS: RangeThreadStarts,
+    SchemaName.FILE_PAGE: FilePage,
     SchemaName.RECORDING_PREVIEW: RecordingPreview,
     SchemaName.RUN_VERIFICATION: RunVerification,
+    SchemaName.RUN_FINGERPRINT: RunFingerprint,
+    SchemaName.FINGERPRINT_CHANGES: FingerprintChanges,
 }
 
 

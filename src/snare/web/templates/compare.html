@@ -13,6 +13,7 @@
       <nav class="links" aria-label="{{ label }} views">
         <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
         <a href="/runs/{{ run.run_id }}/indicators">Network indicators</a>
+        <a href="/runs/{{ run.run_id }}/files">File fingerprints</a>
       </nav>
     </div>
   {% endfor %}
@@ -112,6 +113,40 @@
       </div>
     {% endfor %}
     </div>
+  </section>
+  {% endif %}
+  {% if file_changes is not none %}
+  <section aria-labelledby="file-comparison">
+    <h2 id="file-comparison">File fingerprint differences</h2>
+    {% if file_changes %}
+      <p class="muted">{{ file_changes | length }} {{ "changed path" if file_changes | length == 1 else "changed paths" }}</p>
+      {% for difference in file_changes[:20] %}
+        <article class="panel record">
+          <h2><code>{{ difference.path }}</code></h2>
+          <div class="comparison-meta">
+            {% for label, revisions, run_id in [
+              ("Reference only", difference.reference_only, left.run_id),
+              ("Compared only", difference.compared_only, right.run_id)
+            ] %}
+              <div>
+                <p><strong>{{ label }}</strong></p>
+                {% for digest, index in revisions[:5] %}
+                  <p><a href="/runs/{{ run_id }}/timeline?offset={{ index }}#event-{{ index }}"><code>{{ digest }}</code></a></p>
+                {% else %}
+                  <p class="muted">—</p>
+                {% endfor %}
+                {% if revisions | length > 5 %}
+                  <a href="/runs/{{ run_id }}/files?path={{ difference.path | urlencode }}">All fingerprints for this path</a>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </article>
+      {% endfor %}
+      {% if file_changes | length > 20 %}<p class="muted">Showing the first 20 changes.</p>{% endif %}
+    {% else %}
+      <p class="muted">No fingerprint differences for shared paths.</p>
+    {% endif %}
   </section>
   {% endif %}
 {% endblock %}

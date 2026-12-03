@@ -1,0 +1,69 @@
+{% extends "runs.html" %}
+{% block title %}Process observations{% endblock %}
+{% block heading %}{{ details.process.image }}{% endblock %}
+{% block intro %}
+  {% set process = details.process %}
+  <p class="muted">PID {{ process.pid }} · {{ process.captured_at.isoformat() }}</p>
+  <nav class="links" aria-label="Process evidence">
+    <a href="/runs/{{ run.run_id }}/processes">← Recorded processes</a>
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ process.index }}#event-{{ process.index }}">Snapshot event</a>
+    {% if process.parent_index is not none %}
+      <a href="/runs/{{ run.run_id }}/processes/{{ process.parent_index }}">Parent PID {{ process.parent_pid }}</a>
+    {% endif %}
+  </nav>
+{% endblock %}
+{% block content %}
+  <nav class="links" aria-label="Observation type">
+    {% for kind, label in [("modules", "Modules"), ("regions", "Memory regions"), ("threads", "Threads")] %}
+      <a href="?kind={{ kind }}"{% if kind == details.kind %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="/api/v1/runs/{{ run.run_id }}/processes/{{ details.process.index }}?kind={{ details.kind }}">JSON</a>
+  </nav>
+  {% if details.process.ambiguous_pid %}
+    <p class="muted">This PID appears more than once in the capture, so its memory observations cannot be attributed.</p>
+  {% else %}
+    <p class="muted">{{ details.total }} {{ "observation" if details.total == 1 else "observations" }}</p>
+  {% endif %}
+  {% include "pagination.html" %}
+  {% for row in details.items %}
+    <article class="panel record">
+      {% set data = row.event.data %}
+      <h2>
+        <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a>
+        · {% if details.kind == "modules" %}{{ data.module or "Unnamed module" }}{% elif details.kind == "threads" %}Thread {{ data.tid }}{% else %}{{ data.start or "Unknown address" }} · {{ data.protection or "Unknown protection" }}{% endif %}
+      </h2>
+      {% if data.path %}<p><code>{{ data.path }}</code></p>{% endif %}
+      {% if data.path is string and file_path_key(data.path) %}
+        <p><a href="/runs/{{ run.run_id }}/files?path={{ data.path | urlencode }}">Find recorded file fingerprints</a></p>
+      {% endif %}
+      {% if recorded_memory_range(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/thread-starts">Thread starts in this range</a></p>
+      {% endif %}
+      {% if row.index in details.thread_context %}
+        {% set context = details.thread_context[row.index] %}
+        <p class="muted">{{ "Win32 start" if context.address_field == "win32_start_address" else "Recorded start" }} <code>{{ context.address }}</code></p>
+        {% if context.private_executable_region %}<p>Recorded start in a private executable region</p>{% endif %}
+        <nav class="links" aria-label="Thread start evidence">
+          {% for label, index, ambiguous in [
+            ("Module", context.module_index, context.ambiguous_module),
+            ("Memory region", context.region_index, context.ambiguous_region)
+          ] %}
+            {% if index is not none %}
+              <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">{{ label }} #{{ index }}</a>
+            {% elif ambiguous %}
+              <span class="muted">Multiple matching {{ label | lower }} rows</span>
+            {% endif %}
+          {% endfor %}
+          {% if context.module_index is none and context.region_index is none and not context.ambiguous_module and not context.ambiguous_region %}
+            <span class="muted">No recorded range covers this address.</span>
+          {% endif %}
+        </nav>
+      {% endif %}
+      <details>
+        <summary>Recorded fields</summary>
+        <pre><code>{{ data | tojson(indent=2) }}</code></pre>
+      </details>
+    </article>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

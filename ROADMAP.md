@@ -413,6 +413,38 @@ runs/<run_id>/
 
 ---
 
+### [x] P2.24 Verify copied run artifacts with SHA-256 fingerprints
+
+- **Depends on:** P2.23
+- **Deliverables:** Emit a portable fingerprint manifest and compare a copied run against it using read-only local operations.
+- **Acceptance:** The comparison reports changed, missing, and added normalized artifacts without following linked files.
+- **Done:** 2026-12-03, commit `be2f0ae`. Verified an intact copy and each kind of artifact change.
+
+---
+
+### [x] P2.25 Import recorded Windows thread inventories
+
+- **Depends on:** P2.18, P2.20, P7.15
+- **Deliverables:** Preserve thread IDs, start addresses, and timestamps in normalized events and expose them under the recorded owner process.
+- **Acceptance:** Thread observations retain exact 64-bit addresses and only attach to a unique PID in the same capture. Invalid inputs leave no partial timeline.
+- **Done:** 2026-12-03, commit `d2ce498`. Verified synthetic thread exports, manifest integration, and mocked Volatility invocation.
+
+### [x] P2.26 Resolve recorded thread starts against captured memory ranges
+
+- **Depends on:** P2.22, P2.25
+- **Deliverables:** Link a recorded thread start address to module and VAD evidence in the same process snapshot.
+- **Acceptance:** Range boundaries are enforced, ambiguous overlaps are visible, and missing context is distinct from a resolved range.
+- **Done:** 2026-12-03, commit `af416eb`. Verified address boundaries, overlapping ranges, and capture-scoped links.
+
+### [x] P2.27 Find recorded thread starts in a selected memory range
+
+- **Depends on:** P2.26, P7.15
+- **Deliverables:** Navigate from a recorded module or VAD range to thread starts in that range, with a paginated API and dashboard view.
+- **Acceptance:** Results preserve original row indices and require a unique matching owner process. Addresses outside the selected range are excluded.
+- **Done:** 2026-12-03, commit `d2f1431`. Verified range-to-thread links from the dashboard and report, with missing and ambiguous owner fixtures.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution
@@ -807,6 +839,31 @@ runs/<run_id>/
 - **Deliverables:** Provide standalone HTML downloads and show saved run verification results in the dashboard.
 - **Acceptance:** HTML downloads contain their evidence without dashboard dependencies. The verification view lists unresolved references for a run without modifying files or disclosing external paths.
 - **Done:** 2026-12-03, commit `52e7245`. Verified standalone report download and dashboard evidence diagnostics.
+
+---
+
+### [x] P7.15 Inspect recorded memory for an individual process observation
+
+- **Depends on:** P7.11, P7.13
+- **Deliverables:** Paginated module and region views for a selected saved process row, with original evidence indices in the dashboard and API.
+- **Acceptance:** Results are scoped to the selected capture, PID, and process image. Ambiguous PIDs do not expose linked observations.
+- **Done:** 2026-12-03, commit `5db3b49`. Verified module and region paging, reused and ambiguous PID handling, and HTML and API evidence links.
+
+### [x] P7.16 Browse the recorded static file inventory
+
+- **Depends on:** P6.8, P7.15
+- **Deliverables:** Browse captured file fingerprints by path or digest. Follow module paths to matching static inventory rows in the same saved run.
+- **Acceptance:** Paths match across Windows case and slash variations. A link opens only recorded metadata and keeps the original evidence index.
+- **Done:** 2026-12-03, commit `2f38294`. Verified exact module path lookups, digest search, pagination, and original evidence links.
+
+---
+
+### [x] P7.17 Compare recorded file fingerprints between saved runs
+
+- **Depends on:** P6.8, P7.16
+- **Deliverables:** Display changed file fingerprint observations between two saved runs, with links to the source rows.
+- **Acceptance:** Compare digests for common normalized paths. Preserve independent evidence indices for both runs.
+- **Done:** 2026-12-03, commit `5cbe22b`. Verified changed and shared digests and independent timeline links.
 
 ---
 
