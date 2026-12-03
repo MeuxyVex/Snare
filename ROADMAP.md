@@ -379,11 +379,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.21 Preview a recorded comparison before saving
+### [x] P2.21 Preview a recorded comparison before saving
 
 - **Depends on:** P2.20
 - **Deliverables:** A validation mode that reports input time ranges, event counts, and expected finding counts for a recorded comparison.
 - **Acceptance:** The preview matches a subsequent import with the same inputs and profiles. Successful and failed previews leave the run directory untouched.
+- **Done:** 2026-12-03, commit `6f8b4e6`. Verified the preview and subsequent saved comparison with the recorded demo.
 
 ---
 
@@ -586,11 +587,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P5.7 Compare recorded kernel module inventories
+### [x] P5.7 Compare recorded kernel module inventories
 
 - **Depends on:** P2.18, P2.20
 - **Deliverables:** Import loaded Windows kernel modules from Volatility JSON and compare inventories from equivalent recorded sessions.
 - **Acceptance:** Added modules have linked observations in the report. Changing load addresses, path slashes, or case alone does not create an addition.
+- **Done:** 2026-12-03, commit `cb759ac`. Verified synthetic module inventories and simulated Volatility dump inspection.
 
 ---
 
@@ -705,6 +707,15 @@ runs/<run_id>/
 - **Deliverables:** Paginated HTML timeline and indicator views from a saved run's dashboard report.
 - **Acceptance:** Analysts can navigate beyond the first page and open the original row of a network indicator. Missing and invalid artifacts return the appropriate dashboard error.
 - **Done:** 2026-12-03, commit `c50fe47`. Verified pagination, indicator evidence links, and API compatibility.
+
+---
+
+### [x] P7.10 Compare recorded DNS and TLS indicators
+
+- **Depends on:** P4.11, P7.9
+- **Deliverables:** Compare DNS and TLS indicators across two saved runs with direct links to recorded events.
+- **Acceptance:** Shared and differing indicators are based on both full timelines. Evidence resolves to the original event index even outside the timeline preview.
+- **Done:** 2026-12-03, commit `b76bd55`. Verified shared and added indicators and links to both saved timelines.
 
 ---
 
