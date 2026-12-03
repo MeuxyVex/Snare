@@ -436,11 +436,12 @@ runs/<run_id>/
 - **Acceptance:** Range boundaries are enforced, ambiguous overlaps are visible, and missing context is distinct from a resolved range.
 - **Done:** 2026-12-03, commit `af416eb`. Verified address boundaries, overlapping ranges, and capture-scoped links.
 
-### [~] P2.27 Find recorded thread starts in a selected memory range
+### [x] P2.27 Find recorded thread starts in a selected memory range
 
 - **Depends on:** P2.26, P7.15
 - **Deliverables:** Navigate from a recorded module or VAD range to thread starts in that range, with a paginated API and dashboard view.
 - **Acceptance:** Results preserve original row indices and require a unique matching owner process. Addresses outside the selected range are excluded.
+- **Done:** 2026-12-03, commit `d2f1431`. Verified range-to-thread links from the dashboard and report, with missing and ambiguous owner fixtures.
 
 ---
 
