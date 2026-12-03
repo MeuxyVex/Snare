@@ -1,6 +1,7 @@
 """Browse recorded static file metadata with timeline evidence."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC
 
 from pydantic import AwareDatetime
@@ -21,6 +22,37 @@ class FilePage(Artifact):
     items: list[FileObservation]
     total: int
     next_offset: int | None
+
+
+FileRevisions = dict[str, dict[str, int]]
+
+
+@dataclass(frozen=True)
+class FileRevisionDifference:
+    path: str
+    reference_only: list[tuple[str, int]]
+    compared_only: list[tuple[str, int]]
+
+
+def compare_file_revisions(
+    reference: FileRevisions, compared: FileRevisions
+) -> list[FileRevisionDifference]:
+    changes: list[FileRevisionDifference] = []
+    for path in sorted(reference.keys() & compared.keys()):
+        before, after = reference[path], compared[path]
+        reference_only = sorted(before.keys() - after.keys())
+        compared_only = sorted(after.keys() - before.keys())
+        if reference_only or compared_only:
+            changes.append(
+                FileRevisionDifference(
+                    path=path,
+                    reference_only=[
+                        (digest, before[digest]) for digest in reference_only
+                    ],
+                    compared_only=[(digest, after[digest]) for digest in compared_only],
+                )
+            )
+    return changes
 
 
 def file_page(

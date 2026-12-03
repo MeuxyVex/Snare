@@ -57,3 +57,38 @@ def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) ->
         assert f"/runs/{directory.name}/timeline?offset=2#event-2" in files.text
         assert "Extra.dll" not in files.text
     assert list(read_events(directory / "timeline.jsonl")) == recordings
+
+
+def test_compare_files_uses_independent_evidence_indices(tmp_path: Path) -> None:
+    metadata = load_run(FIXTURES / "recorded-run.json")
+    captured = metadata.started_at
+    baseline = metadata.model_copy(
+        update={"run_id": "20261130-120000-baseline-b1a5e001", "mode": "baseline"}
+    )
+    reference = save_run(
+        tmp_path,
+        baseline,
+        file_hash_events(FIXTURES / "file-hashes-baseline.json", captured),
+        [],
+    )
+    observed = save_run(
+        tmp_path,
+        metadata,
+        [
+            Event(source="analyst", kind="note", t_ns=0, wall_time=captured, data={}),
+            *file_hash_events(FIXTURES / "file-hashes-observed.json", captured),
+        ],
+        [],
+    )
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        result = client.get(
+            "/compare", params={"left": reference.name, "right": observed.name}
+        )
+        assert result.status_code == 200
+        section = result.text.split('id="file-comparison"', maxsplit=1)[1]
+        assert "1 changed path" in section
+        assert "assets.dll" in section
+        assert "display.dll" not in section and "extra.dll" not in section
+        assert f"/runs/{reference.name}/timeline?offset=0#event-0" in section
+        assert f"/runs/{observed.name}/timeline?offset=1#event-1" in section
+        assert "a" * 64 in section and "c" * 64 in section

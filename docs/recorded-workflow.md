@@ -119,6 +119,9 @@ Open **File fingerprints** in the dashboard report to search by path or
 SHA-256. In the process module view, **Find recorded file fingerprints**
 shows static observations with the same recorded Windows path. Each result
 links to its timeline row.
+To compare two saved runs, select both in the dashboard. **File fingerprint
+differences** shows changed digests for paths observed on both sides,
+with evidence links into each run's timeline.
 
 ## Inspect recorded kernel modules
 

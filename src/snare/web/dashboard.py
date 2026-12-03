@@ -16,7 +16,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from snare.acquisition.file_hashes import file_path_key
 from snare.compare import compare_findings
 from snare.event_io import filter_timeline_page, read_events
-from snare.file_inventory import file_page
+from snare.file_inventory import compare_file_revisions, file_page
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
@@ -311,6 +311,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         right_timeline = _timeline(right_dir)
         destination_groups = None
         indicator_groups = None
+        file_changes = None
         if left_timeline is not None and right_timeline is not None:
             before, after = left_timeline.destinations, right_timeline.destinations
             destination_groups = [
@@ -329,6 +330,10 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 ("Shared", sorted(left_values & right_values)),
                 ("Only in compared run", sorted(right_values - left_values)),
             ]
+            if left_timeline.file_revisions and right_timeline.file_revisions:
+                file_changes = compare_file_revisions(
+                    left_timeline.file_revisions, right_timeline.file_revisions
+                )
         page = TEMPLATES.get_template("compare.html").render(
             left=left_run,
             right=right_run,
@@ -338,6 +343,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             ],
             destination_groups=destination_groups,
             indicator_groups=indicator_groups,
+            file_changes=file_changes,
             left_occurrences=left_timeline.indicators if left_timeline else {},
             right_occurrences=right_timeline.indicators if right_timeline else {},
             groups=[

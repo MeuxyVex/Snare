@@ -413,11 +413,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.24 Verify copied run artifacts with SHA-256 fingerprints
+### [x] P2.24 Verify copied run artifacts with SHA-256 fingerprints
 
 - **Depends on:** P2.23
 - **Deliverables:** Emit a portable fingerprint manifest and compare a copied run against it using read-only local operations.
 - **Acceptance:** The comparison reports changed, missing, and added normalized artifacts without following linked files.
+- **Done:** 2026-12-03, commit `be2f0ae`. Verified an intact copy and each kind of artifact change.
 
 ---
 
@@ -831,6 +832,14 @@ runs/<run_id>/
 - **Deliverables:** Browse captured file fingerprints by path or digest. Follow module paths to matching static inventory rows in the same saved run.
 - **Acceptance:** Paths match across Windows case and slash variations. A link opens only recorded metadata and keeps the original evidence index.
 - **Done:** 2026-12-03, commit `2f38294`. Verified exact module path lookups, digest search, pagination, and original evidence links.
+
+---
+
+### [~] P7.17 Compare recorded file fingerprints between saved runs
+
+- **Depends on:** P6.8, P7.16
+- **Deliverables:** Display changed file fingerprint observations between two saved runs, with links to the source rows.
+- **Acceptance:** Compare digests for common normalized paths. Preserve independent evidence indices for both runs.
 
 ---
 
