@@ -20,7 +20,13 @@ from snare.network.summary import (
 from snare.runs import load_run
 
 IndicatorKind = Literal[
-    "outbound_ip", "dns_query", "dns_answer_ip", "tls_server_name", "ja3", "ja4"
+    "outbound_ip",
+    "dns_query",
+    "dns_answer_ip",
+    "http_host",
+    "tls_server_name",
+    "ja3",
+    "ja4",
 ]
 
 
@@ -45,6 +51,18 @@ def _fingerprint(value: JsonValue, pattern: str) -> str | None:
     return None
 
 
+def _http_host(value: JsonValue) -> str | None:
+    if not isinstance(value, str):
+        return None
+    authority = re.fullmatch(r"([^:]+)(?::([0-9]{1,5}))?", value)
+    if authority is None:
+        return None
+    host, port = authority.groups()
+    if port is not None and int(port) > 65535:
+        return None
+    return dns_name(host)
+
+
 def indicator_values(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
     if event.data.get("direction") != "outbound":
         return
@@ -56,6 +74,9 @@ def indicator_values(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
         yield "dns_query", query
         for address in dns_answer_ips(event):
             yield "dns_answer_ip", address
+    if (event.source, event.kind) == ("network", "network.http"):
+        if host := _http_host(event.data.get("host")):
+            yield "http_host", host
     if (event.source, event.kind) == ("network", "network.tls"):
         if name := dns_name(event.data.get("server_name")):
             yield "tls_server_name", name

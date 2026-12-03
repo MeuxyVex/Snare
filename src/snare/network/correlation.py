@@ -14,7 +14,7 @@ from snare.network.suricata import ALERT_KIND
 
 WINDOW_SECONDS = 120
 MAX_RELATED = 100
-ZEEK_KINDS = {"network.flow", "network.dns", "network.tls"}
+ZEEK_KINDS = {"network.flow", "network.dns", "network.tls", "network.http"}
 COMMUNITY_ID_V1 = re.compile(r"1:[A-Za-z0-9+/]{27}=")
 Identifier = Literal["zeek_uid", "community_id"]
 CorrelationKey = tuple[Identifier, str]

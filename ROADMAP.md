@@ -563,11 +563,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.12 Correlate recorded network evidence
+### [x] P4.12 Correlate recorded network evidence
 
 - **Depends on:** P4.10, P4.11, P7.9
 - **Deliverables:** Preserve recorded Community IDs and let analysts navigate between network events related by Community ID or Zeek connection UID.
 - **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
+- **Done:** 2026-12-03, commit `1556bf9`. Verified the HTML and API links, time bounds, and an ambiguous join fixture.
+
+### [~] P4.13 Import recorded HTTP transaction metadata
+
+- **Depends on:** P4.6, P4.8, P4.12
+- **Deliverables:** Import Zeek HTTP host, method, status, and body length observations, with outbound host indicators and links to related flow evidence.
+- **Acceptance:** Optional fields and zero-length observations survive conversion. Normalized events contain no credentials, request URIs, or bodies from the input.
 
 ---
 

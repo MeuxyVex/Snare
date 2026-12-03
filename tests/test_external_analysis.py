@@ -33,6 +33,7 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
         copyfile(FIXTURE / "network" / "zeek" / "conn.log", directory / "conn.log")
         copyfile(FIXTURE / "network" / "zeek" / "dns.log", directory / "dns.log")
         copyfile(FIXTURE / "network" / "zeek" / "ssl.log", directory / "ssl.log")
+        copyfile(FIXTURE / "network" / "zeek" / "http.log", directory / "http.log")
         return ""
 
     monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
@@ -41,8 +42,8 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
     result = RUNNER.invoke(app, args + (["--community-id"] if community_id else []))
     assert result.exit_code == 0, result.output
     events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
-    assert len(events) == 5
-    assert events[-1].kind == "network.tls"
+    assert len(events) == 6
+    assert [event.kind for event in events[-2:]] == ["network.tls", "network.http"]
     assert directories and not directories[0].exists()
 
 

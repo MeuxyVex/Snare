@@ -68,6 +68,8 @@ def recorded_timeline(root: Path, name: str) -> Path:
             str(network / "dns.log"),
             "--ssl",
             str(network / "ssl.log"),
+            "--http",
+            str(network / "http.log"),
             "--guest-ip",
             "192.0.2.10",
         ],
@@ -160,7 +162,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert preview["run_id"] == folder.name
     assert preview["observed"]["event_count"] == len(events)
     assert preview["observed"]["events_by_kind"]["network.tls"] == 2
-    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.030000Z"
+    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.040000Z"
     assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
 
     imported = Path(run(*import_args).strip())
@@ -178,6 +180,8 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     for item in tls.values():
         position = int(item["evidence"][0].split("#")[1])
         assert events[position].kind == "network.tls"
+    hosts = [item for item in indicators["indicators"] if item["kind"] == "http_host"]
+    assert [host["value"] for host in hosts] == ["assets.demo.example"]
 
 
 @pytest.mark.parametrize(
@@ -186,8 +190,10 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         ('verinfo = "memory/verinfo-baseline.json"', "", "both sessions"),
         ('eve = "network/suricata/reference.jsonl"', "", "both sessions"),
         (
-            'ssl = "network/zeek/ssl.log"\neve = "network/suricata/reference.jsonl"',
+            'ssl = "network/zeek/ssl.log"\n'
+            'http = "network/zeek/http.log"\n'
             'eve = "network/suricata/reference.jsonl"',
+            'http = "network/zeek/http.log"\neve = "network/suricata/reference.jsonl"',
             "ssl must be provided for both sessions",
         ),
         (

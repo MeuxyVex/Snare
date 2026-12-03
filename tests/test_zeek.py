@@ -108,3 +108,33 @@ def test_invalid_tls_state_prevents_output(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert not result.stdout
     assert "ssl.log:2: established:" in result.stderr
+
+
+def test_http_import_keeps_metadata_and_excludes_credentials() -> None:
+    result = RUNNER.invoke(
+        app,
+        [
+            "network",
+            "import-zeek",
+            "--http",
+            str(FIXTURE / "http.log"),
+            "--guest-ip",
+            "192.0.2.10",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    event = Event.model_validate_json(result.stdout)
+    assert event.kind == "network.http"
+    assert event.data["host"] == "Assets.Demo.Example.:8080"
+    assert event.data["method"] == "GET"
+    assert event.data["status_code"] == 200
+    assert event.data["transaction_depth"] == 1
+    assert event.data["request_body_bytes"] == 0
+    assert event.data["response_body_bytes"] == 4096
+    for sensitive in (
+        "synthetic-user",
+        "synthetic-password",
+        "synthetic-body",
+        "token=",
+    ):
+        assert sensitive not in result.stdout

@@ -55,7 +55,7 @@ Invoke-Item -LiteralPath "$runs/report.html"
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
    optional export (`dlllist`, `modules`, `vadinfo`, `verinfo`, `dns`, `ssl`,
-   `eve`) for both sessions or
+   `http`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures.
 5. Run `uv run --locked snare runs import-recording recording.toml --check` to
@@ -131,6 +131,16 @@ Fingerprint values are imported when the upstream logger provides them.
 [Zeek JA3 fields](https://docs.zeek.org/en/v6.1.1/logs/ssl.html) and
 [Zeek JA4 plugin](https://github.com/FoxIO-LLC/ja4/tree/main/zeek).
 
+## Inspect recorded HTTP transactions
+
+Use `uv run --locked snare network import-zeek --http http.log --guest-ip 192.0.2.10`
+to import a [Zeek HTTP JSON log](https://docs.zeek.org/en/current/scripts/base/protocols/http/main.zeek.html).
+The timeline includes connection IDs, host, method, version, status, and
+recorded body lengths. It keeps these fields while excluding credentials,
+request URIs, and request or response contents. Set `http` in both manifest
+sections to include those observations in saved comparisons. Zeek replay
+also imports `http.log` when present.
+
 ## Export observed network indicators
 
 Replace `runs/<run_id>` with the saved directory printed by
@@ -141,7 +151,7 @@ uv run --locked snare network export-indicators "runs/<run_id>"
 ```
 
 The export groups outbound observations as `outbound_ip`, `dns_query`,
-`dns_answer_ip`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified
+`dns_answer_ip`, `http_host`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified
 as outbound when the capture was imported. DNS answer addresses come from
 recorded A and AAAA responses.
 An outbound destination and a DNS answer can share the same address and have

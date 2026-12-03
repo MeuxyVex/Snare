@@ -1,4 +1,4 @@
-"""Import already recorded Zeek connection, DNS, and TLS telemetry."""
+"""Import recorded Zeek connection, DNS, HTTP, and TLS telemetry."""
 
 import json
 from collections.abc import Iterator
@@ -19,7 +19,7 @@ from snare.network.pcap import packet_capture
 EpochSeconds = Annotated[Decimal, Field(ge=0, le=253402300799, allow_inf_nan=False)]
 Port = Annotated[int, Field(strict=True, ge=0, le=65535)]
 ByteCount = Annotated[int, Field(strict=True, ge=0)]
-LogType = Literal["conn", "dns", "ssl"]
+LogType = Literal["conn", "dns", "ssl", "http"]
 Address = IPv4Address | IPv6Address
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NANOSECONDS = 1_000_000_000
@@ -65,10 +65,21 @@ class Tls(ZeekRecord):
     ja4s: str | None = None
 
 
+class Http(ZeekRecord):
+    host: str | None = None
+    method: str | None = None
+    status_code: ByteCount | None = None
+    trans_depth: ByteCount | None = None
+    request_body_len: ByteCount | None = None
+    response_body_len: ByteCount | None = None
+    version: str | None = None
+
+
 LOG_MODELS: dict[LogType, type[ZeekRecord]] = {
     "conn": Connection,
     "dns": Dns,
     "ssl": Tls,
+    "http": Http,
 }
 
 
@@ -132,8 +143,7 @@ def _event(stamp: int, origin: int, row: ZeekRecord, guest_ips: set[Address]) ->
             response_code=row.rcode_name,
             answers=answers,
         )
-    else:
-        assert isinstance(row, Tls)
+    elif isinstance(row, Tls):
         kind = "network.tls"
         data.update(
             version=row.version,
@@ -146,6 +156,18 @@ def _event(stamp: int, origin: int, row: ZeekRecord, guest_ips: set[Address]) ->
             ja3s=row.ja3s,
             ja4=row.ja4,
             ja4s=row.ja4s,
+        )
+    else:
+        assert isinstance(row, Http)
+        kind = "network.http"
+        data.update(
+            host=row.host,
+            method=row.method,
+            status_code=row.status_code,
+            transaction_depth=row.trans_depth,
+            request_body_bytes=row.request_body_len,
+            response_body_bytes=row.response_body_len,
+            version=row.version,
         )
     return Event(
         t_ns=stamp - origin,
@@ -162,12 +184,18 @@ def zeek_events(
     guest_ips: set[Address],
     *,
     ssl: Path | None = None,
+    http: Path | None = None,
 ) -> Iterator[Event]:
-    rows = _read_log(conn, "conn") if conn is not None else []
-    if dns is not None:
-        rows.extend(_read_log(dns, "dns"))
-    if ssl is not None:
-        rows.extend(_read_log(ssl, "ssl"))
+    logs: dict[LogType, Path | None] = {
+        "conn": conn,
+        "dns": dns,
+        "ssl": ssl,
+        "http": http,
+    }
+    rows: list[tuple[int, ZeekRecord]] = []
+    for kind, path in logs.items():
+        if path is not None:
+            rows.extend(_read_log(path, kind))
     rows.sort(key=lambda item: item[0])
     if rows:
         origin = rows[0][0]
@@ -180,13 +208,16 @@ def import_zeek(
     dns: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
     guest_ip: GuestIpOption = None,
     ssl: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    http: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
 ) -> None:
-    """Convert JSON conn.log, dns.log, and ssl.log into an Event JSONL timeline."""
-    if conn is None and dns is None and ssl is None:
-        raise typer.BadParameter("Pass at least one of --conn, --dns, or --ssl.")
+    """Convert JSON Zeek connection, DNS, TLS, and HTTP logs into Event JSONL."""
+    if all(path is None for path in (conn, dns, ssl, http)):
+        raise typer.BadParameter(
+            "Pass at least one of --conn, --dns, --ssl, or --http."
+        )
     try:
         guest_ips = {ip_address(address) for address in guest_ip or []}
-        events = list(zeek_events(conn, dns, guest_ips, ssl=ssl))
+        events = list(zeek_events(conn, dns, guest_ips, ssl=ssl, http=http))
     except (OSError, ValueError) as error:
         typer.echo(f"Unable to import Zeek logs: {error}", err=True)
         raise typer.Exit(1) from error
@@ -222,12 +253,14 @@ def import_pcap(
             )
             conn, dns = directory / "conn.log", directory / "dns.log"
             ssl = directory / "ssl.log"
+            http = directory / "http.log"
             events = list(
                 zeek_events(
                     conn if conn.is_file() else None,
                     dns if dns.is_file() else None,
                     guest_ips,
                     ssl=ssl if ssl.is_file() else None,
+                    http=http if http.is_file() else None,
                 )
             )
     except (OSError, ValueError) as error:

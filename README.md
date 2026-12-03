@@ -279,6 +279,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
   - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. The offline PCAP replay wrapper was tested with simulated Suricata output.
   - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.
+  - [x] Import HTTP transaction metadata from Zeek and include outbound hosts in saved network indicators.
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.
 - [ ] **Phase 4 · Live introspection**
   - [x] Compare recorded Windows kernel module inventories with linked evidence.
