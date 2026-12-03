@@ -8,6 +8,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | --- | --- |
 | `access.cross_process` | The recorded event shows a process opening a handle that grants read or write access to another process. It does not establish that a read or write occurred. |
 | `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
+| `memory.private_executable` | A process image covered by the reference has another private region with executable protection. The comparison matches by image name, region size and base protection. Legitimate code generators can create these regions. |
 | `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |
 | `network.suricata_alert` | One more Suricata alert occurrence was recorded for the same rule generator, signature ID, source IP, destination IP, destination port, and protocol. Snare reports it as informational and preserves the engine's classification and severity for review. |
 | `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |

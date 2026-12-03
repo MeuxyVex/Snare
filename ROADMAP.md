@@ -388,6 +388,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.22 Compare private executable regions in recorded memory inventories
+
+- **Depends on:** P2.18, P2.20
+- **Deliverables:** Import Volatility VAD metadata and report additional private executable regions for process images covered by the reference capture.
+- **Acceptance:** Synthetic reference and observed captures distinguish new executable regions from relocated equivalents and rows with incomplete evidence. Reports link to the original region observation.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution

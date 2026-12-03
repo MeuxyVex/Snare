@@ -63,10 +63,29 @@ def test_pcap_tool_timeout_does_not_emit_events(
 
 
 @pytest.mark.parametrize(
-    ("plugin", "fixture", "kind", "module"),
+    ("plugin", "fixture", "kind", "field", "value"),
     [
-        ("dlllist", "dlllist-baseline.json", "memory.module_snapshot", "Display.dll"),
-        ("modules", "modules-baseline.json", "kernel.module_snapshot", "ntoskrnl.exe"),
+        (
+            "dlllist",
+            "dlllist-baseline.json",
+            "memory.module_snapshot",
+            "module",
+            "Display.dll",
+        ),
+        (
+            "modules",
+            "modules-baseline.json",
+            "kernel.module_snapshot",
+            "module",
+            "ntoskrnl.exe",
+        ),
+        (
+            "vadinfo",
+            "vadinfo-baseline.json",
+            "memory.vad_snapshot",
+            "image",
+            "DemoGame.exe",
+        ),
     ],
 )
 def test_memory_capture_uses_a_fixed_offline_inventory(
@@ -75,7 +94,8 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
     plugin: str,
     fixture: str,
     kind: str,
-    module: str,
+    field: str,
+    value: str,
 ) -> None:
     dump = tmp_path / "capture with spaces.elf"
     dump.touch()
@@ -115,9 +135,9 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
         ],
     )
     assert result.exit_code == 0, result.output
-    event = Event.model_validate_json(result.stdout)
+    event = Event.model_validate_json(result.stdout.splitlines()[0])
     assert event.kind == kind
-    assert event.data["module"] == module
+    assert event.data[field] == value
     assert directories and not directories[0].exists()
 
 

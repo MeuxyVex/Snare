@@ -264,6 +264,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
+  - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
 - [ ] **Phase 2 · Game-aware analysis**
   - [x] Validate YAML profiles, label matching offline findings, export JSON, and merge recorded timelines by wall time.

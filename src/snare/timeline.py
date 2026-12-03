@@ -10,6 +10,7 @@ import typer
 
 from snare.detectors.inventory import ModuleIdentity, inventory_key, version_key
 from snare.detectors.offline import classify, suricata_key, upload_key
+from snare.detectors.regions import private_executable_key, vad_image
 from snare.event_io import merge_recorded_events
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding, Run
@@ -54,6 +55,7 @@ def findings_with_events(
     baseline: Iterable[Event], observed: Iterable[Event], profile: Profile | None = None
 ) -> Iterator[tuple[int, Finding, Event]]:
     covered: set[str] = set()
+    reference_vad_images: set[str] = set()
     reference_versions: dict[ModuleIdentity, set[str]] = defaultdict(set)
     emitted_versions: set[tuple[ModuleIdentity, str]] = set()
 
@@ -61,6 +63,8 @@ def findings_with_events(
         for event in baseline:
             if inventory_key(event) is not None:
                 covered.add(event.kind)
+            if (image := vad_image(event)) is not None:
+                reference_vad_images.add(image)
             if (key := version_key(event)) is not None:
                 identity, version = key
                 reference_versions[identity].add(version)
@@ -70,6 +74,9 @@ def findings_with_events(
         key = inventory_key(event)
         if key is not None:
             return event.source, event.kind, json.dumps(key)
+        region = private_executable_key(event)
+        if region is not None:
+            return event.source, event.kind, json.dumps(region)
         flow = upload_key(event)
         if flow is not None:
             return event.source, event.kind, json.dumps(flow)
@@ -82,6 +89,10 @@ def findings_with_events(
         reference_events(), observed, signature_for=analysis_signature
     ):
         if inventory_key(event) is not None and event.kind not in covered:
+            continue
+        if (region := private_executable_key(event)) is not None and region[
+            0
+        ] not in reference_vad_images:
             continue
         if (version_record := version_key(event)) is not None:
             identity, version = version_record

@@ -47,6 +47,13 @@ def recorded_timeline(root: Path, name: str) -> Path:
         ],
         [
             "memory",
+            "import-vadinfo",
+            str(memory / f"vadinfo-{name}.json"),
+            "--observed-at",
+            TIME,
+        ],
+        [
+            "memory",
             "import-verinfo",
             str(memory / f"verinfo-{name}.json"),
             "--observed-at",
@@ -105,6 +112,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         "module.new": "memory.module_snapshot",
         "module.version_new": "memory.module_version",
         "kernel.module_new": "kernel.module_snapshot",
+        "memory.private_executable": "memory.vad_snapshot",
         "network.suspicious_upload": "network.flow",
         "network.suricata_alert": "network.suricata_alert",
     }
@@ -128,6 +136,13 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     event = events[int(kernel["evidence"][0].split("#")[1])]
     assert event.data["base"] == hex(18446735277703823360)
     assert "DemoFilter.sys" in html
+    region = next(
+        item for item in findings if item["type"] == "memory.private_executable"
+    )
+    assert region["severity"] == "info"
+    assert region["target"]["size"] == 8192
+    assert region["target"]["start"] == "0x40000"
+    assert "PAGE_EXECUTE_READWRITE|PAGE_GUARD" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"

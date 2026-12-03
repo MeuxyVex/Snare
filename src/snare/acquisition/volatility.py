@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, Literal, Self, TypeVar
 
 import typer
 from pydantic import (
@@ -15,6 +15,7 @@ from pydantic import (
     JsonValue,
     TypeAdapter,
     ValidationError,
+    model_validator,
 )
 
 from snare.external import find_analysis_tool, run_tool
@@ -22,13 +23,13 @@ from snare.models import Event, EventSource, NonEmptyStr
 
 app = typer.Typer(help="Import recorded memory analysis metadata.")
 ProcessId = Annotated[int, Field(strict=True, ge=0)]
-KernelAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
+VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 CaptureOption = Annotated[
     str, typer.Option(help="Capture time in ISO 8601 with an offset.")
 ]
 Row = TypeVar("Row", bound=BaseModel)
-InventoryPlugin = Literal["pslist", "dlllist", "modules", "verinfo"]
+InventoryPlugin = Literal["pslist", "dlllist", "modules", "vadinfo", "verinfo"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
@@ -60,8 +61,27 @@ class KernelModuleRow(SnapshotRow):
     module: str | None = Field(alias="Name")
     path: str | None = Field(default=None, alias="Path")
     size: ProcessId | None = Field(default=None, alias="Size")
-    base: KernelAddress | None = Field(default=None, alias="Base")
-    offset: KernelAddress | None = Field(default=None, alias="Offset")
+    base: VirtualAddress | None = Field(default=None, alias="Base")
+    offset: VirtualAddress | None = Field(default=None, alias="Offset")
+
+
+class VadRow(SnapshotRow):
+    pid: ProcessId = Field(alias="PID")
+    image: NonEmptyStr = Field(alias="Process")
+    start: VirtualAddress = Field(alias="Start VPN")
+    end: VirtualAddress = Field(alias="End VPN")
+    protection: str | None = Field(default=None, alias="Protection")
+    private: Annotated[int, Field(strict=True, ge=0, le=1)] | None = Field(
+        default=None, alias="PrivateMemory"
+    )
+    commit_charge: ProcessId | None = Field(default=None, alias="CommitCharge")
+    file: str | None = Field(default=None, alias="File")
+
+    @model_validator(mode="after")
+    def check_range(self) -> Self:
+        if self.start > self.end:
+            raise ValueError("End VPN precedes Start VPN.")
+        return self
 
 
 class VersionRow(SnapshotRow):
@@ -77,6 +97,7 @@ class VersionRow(SnapshotRow):
 PROCESS_ROWS = TypeAdapter(list[ProcessRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
+VAD_ROWS = TypeAdapter(list[VadRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
 
 
@@ -181,6 +202,27 @@ def _kernel_module_events(source: Path, captured: datetime) -> Iterator[Event]:
         )
 
 
+def _vad_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, VAD_ROWS):
+        details: dict[str, JsonValue] = {
+            "pid": row.pid,
+            "image": row.image,
+            "start": hex(row.start),
+            "end": hex(row.end),
+            "size": row.end - row.start + 1,
+            "protection": row.protection,
+            "private": bool(row.private) if row.private is not None else None,
+            "commit_charge": row.commit_charge,
+            "file": row.file,
+        }
+        yield _event(
+            captured,
+            "memory",
+            "memory.vad_snapshot",
+            {key: value for key, value in details.items() if value is not None},
+        )
+
+
 def snapshot_events(
     source: Path, captured: datetime, plugin: InventoryPlugin
 ) -> Iterator[Event]:
@@ -188,6 +230,7 @@ def snapshot_events(
         "pslist": _process_events,
         "dlllist": _module_events,
         "modules": _kernel_module_events,
+        "vadinfo": _vad_events,
         "verinfo": _version_events,
     }
     return readers[plugin](source, captured.astimezone(UTC))
@@ -224,6 +267,12 @@ def import_verinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_modules(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.modules kernel inventory."""
     _print_inventory(source, observed_at, "modules")
+
+
+@app.command("import-vadinfo")
+def import_vadinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.vadinfo memory region inventory."""
+    _print_inventory(source, observed_at, "vadinfo")
 
 
 @app.command("inspect-dump")

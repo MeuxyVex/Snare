@@ -3,6 +3,7 @@
 from pydantic import JsonValue
 
 from snare.detectors.inventory import inventory_key, version_key
+from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
 from snare.network.summary import outbound_destination
 from snare.network.suricata import ALERT_KIND
@@ -106,6 +107,19 @@ def classify(index: int, event: Event) -> Finding | None:
                 return None
             finding_type, detector = "memory.image_changed", "integrity"
             target = {"pid": pid, "module": module}
+        case "memory", "memory.vad_snapshot":
+            if private_executable_key(event) is None:
+                return None
+            finding_type, detector, severity = (
+                "memory.private_executable",
+                "vad",
+                "info",
+            )
+            target = {
+                key: data[key]
+                for key in ("pid", "image", "start", "end", "size", "protection")
+                if key in data
+            }
         case "network", "network.flow":
             candidate = upload_key(event)
             if candidate is None:

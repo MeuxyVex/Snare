@@ -33,6 +33,7 @@ class Session(Artifact):
     conn: NonEmptyStr
     dlllist: NonEmptyStr | None = None
     modules: NonEmptyStr | None = None
+    vadinfo: NonEmptyStr | None = None
     verinfo: NonEmptyStr | None = None
     dns: NonEmptyStr | None = None
     ssl: NonEmptyStr | None = None
@@ -49,6 +50,10 @@ class Session(Artifact):
         if self.modules is not None:
             yield from snapshot_events(
                 directory / self.modules, self.memory_observed_at, "modules"
+            )
+        if self.vadinfo is not None:
+            yield from snapshot_events(
+                directory / self.vadinfo, self.memory_observed_at, "vadinfo"
             )
         if self.verinfo is not None:
             yield from snapshot_events(
@@ -69,7 +74,7 @@ class Recording(Artifact):
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
-        for field in ("dlllist", "modules", "verinfo", "dns", "ssl", "eve"):
+        for field in ("dlllist", "modules", "vadinfo", "verinfo", "dns", "ssl", "eve"):
             if (getattr(self.baseline, field) is None) != (
                 getattr(self.observed, field) is None
             ):
