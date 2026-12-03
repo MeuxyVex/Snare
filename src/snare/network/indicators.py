@@ -1,19 +1,27 @@
 """Export observed network indicators with their recorded evidence."""
 
+import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC
 from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, JsonValue
 
 from snare.event_io import read_events
 from snare.models import Artifact, Event, EvidenceRef
-from snare.network.summary import dns_answer_ips, dns_query, outbound_destination
+from snare.network.summary import (
+    dns_answer_ips,
+    dns_name,
+    dns_query,
+    outbound_destination,
+)
 from snare.runs import load_run
 
-IndicatorKind = Literal["outbound_ip", "dns_query", "dns_answer_ip"]
+IndicatorKind = Literal[
+    "outbound_ip", "dns_query", "dns_answer_ip", "tls_server_name", "ja3", "ja4"
+]
 
 
 class Indicator(Artifact):
@@ -29,15 +37,34 @@ class IndicatorExport(Artifact):
     indicators: list[Indicator]
 
 
+def _fingerprint(value: JsonValue, pattern: str) -> str | None:
+    if isinstance(value, str) and re.fullmatch(
+        pattern, value, re.IGNORECASE | re.ASCII
+    ):
+        return value.lower()
+    return None
+
+
 def _observations(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
+    if event.data.get("direction") != "outbound":
+        return
     destination = outbound_destination(event)
     if destination is not None:
         yield "outbound_ip", destination
     query = dns_query(event)
-    if query is not None and event.data.get("direction") == "outbound":
+    if query is not None:
         yield "dns_query", query
         for address in dns_answer_ips(event):
             yield "dns_answer_ip", address
+    if (event.source, event.kind) == ("network", "network.tls"):
+        if name := dns_name(event.data.get("server_name")):
+            yield "tls_server_name", name
+        if ja3 := _fingerprint(event.data.get("ja3"), r"[0-9a-f]{32}"):
+            yield "ja3", ja3
+        if ja4 := _fingerprint(
+            event.data.get("ja4"), r"[a-z0-9]{10}_[0-9a-f]{12}_[0-9a-f]{12}"
+        ):
+            yield "ja4", ja4
 
 
 def collect_indicators(run_id: str, events: Iterable[Event]) -> IndicatorExport:
@@ -67,7 +94,7 @@ def collect_indicators(run_id: str, events: Iterable[Event]) -> IndicatorExport:
 def export_indicators(
     run: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
 ) -> None:
-    """Export observed DNS and outbound IP indicators from a saved run."""
+    """Export observed DNS, TLS, and outbound IP indicators from a saved run."""
     try:
         metadata = load_run(run / "metadata.json", expected_id=run.resolve().name)
         result = collect_indicators(

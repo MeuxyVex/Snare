@@ -43,7 +43,7 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `verinfo`, `dns`, `eve`) for both sessions or
+   optional export (`dlllist`, `verinfo`, `dns`, `ssl`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures.
 5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
@@ -73,6 +73,22 @@ for the replay and prints normalized alerts. Use `--config snare.toml` to
 select a configured executable. The replay flags are described in the
 [Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).
 
+## Inspect recorded TLS handshakes
+
+Read a [Zeek JSON `ssl.log`](https://docs.zeek.org/en/current/reference/logs/ssl.html):
+
+```powershell
+uv run --locked snare network import-zeek --ssl ssl.log --guest-ip 192.0.2.10
+```
+
+The resulting `network.tls` events preserve the connection UID, TLS version,
+server name, negotiated application protocol, and handshake state when the
+log includes them. Add `ssl` to both manifest sections to keep the events in
+a saved comparison. Offline Zeek replay also reads `ssl.log` when Zeek writes it.
+Fingerprint values are imported when the upstream logger provides them.
+[Zeek JA3 fields](https://docs.zeek.org/en/v6.1.1/logs/ssl.html) and
+[Zeek JA4 plugin](https://github.com/FoxIO-LLC/ja4/tree/main/zeek).
+
 ## Export observed network indicators
 
 Replace `runs/<run_id>` with the saved directory printed by
@@ -82,8 +98,8 @@ Replace `runs/<run_id>` with the saved directory printed by
 uv run --locked snare network export-indicators "runs/<run_id>"
 ```
 
-The export groups observations as `outbound_ip`, `dns_query`, or
-`dns_answer_ip`. It uses events classified as outbound when the capture was
+The export groups outbound observations as `outbound_ip`, `dns_query`,
+`dns_answer_ip`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified as outbound when the capture was
 imported. DNS answer addresses come from recorded A and AAAA responses.
 An outbound destination and a DNS answer can share the same address and have
 separate evidence. Each indicator includes the first and last observation

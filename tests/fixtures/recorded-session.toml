@@ -9,6 +9,7 @@ dlllist = "memory/dlllist-baseline.json"
 verinfo = "memory/verinfo-baseline.json"
 conn = "network/zeek/conn-baseline.log"
 dns = "network/zeek/dns.log"
+ssl = "network/zeek/ssl.log"
 eve = "network/suricata/reference.jsonl"
 
 [observed]
@@ -19,4 +20,5 @@ dlllist = "memory/dlllist-observed.json"
 verinfo = "memory/verinfo-observed.json"
 conn = "network/zeek/conn.log"
 dns = "network/zeek/dns.log"
+ssl = "network/zeek/ssl.log"
 eve = "network/suricata/observed.jsonl"

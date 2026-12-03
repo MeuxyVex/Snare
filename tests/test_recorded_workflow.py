@@ -51,6 +51,8 @@ def recorded_timeline(root: Path, name: str) -> Path:
             str(network / ("conn.log" if observed else "conn-baseline.log")),
             "--dns",
             str(network / "dns.log"),
+            "--ssl",
+            str(network / "ssl.log"),
             "--guest-ip",
             "192.0.2.10",
         ],
@@ -126,6 +128,18 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     )
     for name in ("timeline.jsonl", "findings.json", "metadata.json"):
         assert (imported / name).read_bytes() == (folder / name).read_bytes()
+    indicators = json.loads(run("network", "export-indicators", str(imported)))
+    tls = {
+        item["kind"]: item
+        for item in indicators["indicators"]
+        if item["kind"] in ("tls_server_name", "ja3", "ja4")
+    }
+    assert tls["tls_server_name"]["value"] == "updates.demo.example"
+    assert tls["ja3"]["value"] == "abcdef0123456789abcdef0123456789"
+    assert tls["ja4"]["value"] == "t13d1516h2_0123456789ab_cdef01234567"
+    for item in tls.values():
+        position = int(item["evidence"][0].split("#")[1])
+        assert events[position].kind == "network.tls"
 
 
 @pytest.mark.parametrize(
@@ -133,6 +147,11 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     [
         ('verinfo = "memory/verinfo-baseline.json"', "", "both sessions"),
         ('eve = "network/suricata/reference.jsonl"', "", "both sessions"),
+        (
+            'ssl = "network/zeek/ssl.log"\neve = "network/suricata/reference.jsonl"',
+            'eve = "network/suricata/reference.jsonl"',
+            "ssl must be provided for both sessions",
+        ),
         (
             'eve = "network/suricata/observed.jsonl"',
             'eve = "network/zeek/conn.log"',

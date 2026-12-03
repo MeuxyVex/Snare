@@ -27,6 +27,7 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
         directories.append(directory)
         copyfile(FIXTURE / "network" / "zeek" / "conn.log", directory / "conn.log")
         copyfile(FIXTURE / "network" / "zeek" / "dns.log", directory / "dns.log")
+        copyfile(FIXTURE / "network" / "zeek" / "ssl.log", directory / "ssl.log")
         return ""
 
     monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
@@ -35,7 +36,9 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
         app, ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
     )
     assert result.exit_code == 0, result.output
-    assert len(result.stdout.splitlines()) == 3
+    events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
+    assert len(events) == 5
+    assert events[-1].kind == "network.tls"
     assert directories and not directories[0].exists()
 
 

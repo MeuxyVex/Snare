@@ -32,6 +32,7 @@ class Session(Artifact):
     dlllist: NonEmptyStr | None = None
     verinfo: NonEmptyStr | None = None
     dns: NonEmptyStr | None = None
+    ssl: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
 
     def events(self, directory: Path) -> Iterator[Event]:
@@ -47,7 +48,8 @@ class Session(Artifact):
                 directory / self.verinfo, self.memory_observed_at, "verinfo"
             )
         dns = directory / self.dns if self.dns is not None else None
-        yield from zeek_events(directory / self.conn, dns, set(self.guest_ips))
+        ssl = directory / self.ssl if self.ssl is not None else None
+        yield from zeek_events(directory / self.conn, dns, set(self.guest_ips), ssl=ssl)
         if self.eve is not None:
             yield from eve_events(directory / self.eve)
 
@@ -60,7 +62,7 @@ class Recording(Artifact):
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
-        for field in ("dlllist", "verinfo", "dns", "eve"):
+        for field in ("dlllist", "verinfo", "dns", "ssl", "eve"):
             if (getattr(self.baseline, field) is None) != (
                 getattr(self.observed, field) is None
             ):

@@ -482,6 +482,7 @@ runs/<run_id>/
 - **Goal:** Identify and, where possible, read encrypted traffic.
 - **Deliverables:** JA3/JA4 computed from `ssl.log` and attached to flow Events; mitmproxy transparent proxy mode wired as an optional mode (`--mitm`) that installs the mitmproxy CA into the clean snapshot once (documented, baked at snapshot build time, not at run time); recovery of TLS session keys from guest memory dumps using `volatility windows.sslkey` (community plugin) when the key material is still resident, written to `network/sslkeys.log` and auto-attached to Wireshark.
 - **Acceptance:** With `--mitm`, a known HTTPS GET from the demo shows a decrypted record in the PCAP viewer; without `--mitm`, JA3/JA4 are still populated.
+- **Progress:** P4.11 imports TLS metadata and fingerprints already present in recorded logs.
 
 ### [ ] P4.5 Network IOCs in the report
 - **Depends on:** P4.2, P4.3, P4.4, P2.7
@@ -525,6 +526,14 @@ runs/<run_id>/
 - **Deliverables:** Normalize alerts from existing EVE logs and surface additional alerts in saved comparisons and reports. Provide offline PCAP replay through a configured Suricata executable.
 - **Acceptance:** Synthetic mixed EVE logs produce sorted events with signature and packet metadata. Equivalent baseline alerts suppress matching occurrences. Malformed input fails before publishing a run.
 - **Done:** 2026-12-03, commit `02623a4`. Verified EVE import and saved reports end to end, and offline replay with a simulated Suricata executable.
+
+---
+
+### [~] P4.11 Import recorded TLS metadata
+
+- **Depends on:** P4.6, P4.8, P3.11
+- **Deliverables:** Import Zeek TLS logs, preserve recorded fingerprints, and export outbound TLS observations with timeline evidence.
+- **Acceptance:** Existing manifests stay usable. TLS log imports and capture replays preserve optional fields, classify direction, and reject malformed logs before publishing a timeline.
 
 ---
 
