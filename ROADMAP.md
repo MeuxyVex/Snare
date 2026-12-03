@@ -687,11 +687,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P6.8 Compare exported file fingerprint inventories
+### [x] P6.8 Compare exported file fingerprint inventories
 
 - **Depends on:** P2.20, P6.6
 - **Deliverables:** Compare previously collected SHA-256 and file metadata for the same recorded guest path across two sessions.
 - **Acceptance:** Equivalent path casing and separators match. A new digest for a path with reference coverage links to the observed inventory row. Import reads documented JSON metadata exclusively.
+- **Done:** 2026-12-03, commit `c99adb1`. Verified standalone imports, matching Windows paths, and the saved synthetic comparison.
 
 ---
 
@@ -781,6 +782,14 @@ runs/<run_id>/
 - **Deliverables:** Run offline tests on Windows and Ubuntu in CI and smoke-test the installed wheel separately from the editable checkout.
 - **Acceptance:** A locally built wheel starts its CLI and loads packaged report and dashboard templates in a fresh environment. CI is configured to run the same wheel smoke tests on both platforms.
 - **Done:** 2026-12-03, commit `2a88c7a`. The installed wheel passed the smoke tests on Windows with Python 3.11 and 3.13. Hosted runs will start when the branch is pushed.
+
+---
+
+### [~] P7.13 Filter saved timeline evidence by event fields
+
+- **Depends on:** P6.7, P7.9, P7.11
+- **Deliverables:** Filter saved timeline pages by source, event kind, and process ID in the dashboard and local API.
+- **Acceptance:** Pagination preserves original evidence indices, navigation keeps the filters, and a PID filter excludes nonnumeric or Boolean values.
 
 ---
 

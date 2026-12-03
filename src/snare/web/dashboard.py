@@ -2,7 +2,8 @@
 
 import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, get_args
+from urllib.parse import urlencode
 
 import typer
 import uvicorn
@@ -13,7 +14,8 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
-from snare.event_io import read_events, read_timeline_page
+from snare.event_io import filter_timeline_page, read_events
+from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
 from snare.process_inventory import process_page
@@ -26,6 +28,7 @@ from snare.runs import (
     open_local_run,
 )
 from snare.web.api import saved_run_api
+from snare.web.timeline_filters import TimelineFilterQuery, filter_query
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
 TEMPLATES = Environment(
@@ -95,10 +98,14 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/timeline", response_class=HTMLResponse)
-    def timeline(run_id: str, offset: PageOffset = 0) -> HTMLResponse:
+    def timeline(
+        run_id: str, filters: TimelineFilterQuery, offset: PageOffset = 0
+    ) -> HTMLResponse:
         try:
             directory, run = open_local_run(root, run_id, "timeline.jsonl")
-            items = read_timeline_page(directory / "timeline.jsonl", offset, PAGE_SIZE)
+            items, previous = filter_timeline_page(
+                directory / "timeline.jsonl", offset, PAGE_SIZE, filters
+            )
         except FileNotFoundError:
             return message("Run not found.", 404)
         except (OSError, RuntimeError, ValueError):
@@ -107,9 +114,12 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             run=run,
             rows=items.items,
             offset=offset,
-            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            previous=previous,
             next_offset=items.next_offset,
             has_network_keys=network_keys,
+            filters=filters,
+            sources=get_args(EventSource),
+            pagination_query=filter_query(filters),
         )
         return HTMLResponse(page, headers=HEADERS)
 
@@ -172,6 +182,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             rows=data.items,
             total=data.total,
             page_query=q,
+            pagination_query=urlencode({"q": q}) if q else "",
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=data.next_offset,
         )

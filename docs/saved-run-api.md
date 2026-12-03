@@ -33,6 +33,10 @@ A finding reference of `timeline#4` points to the event returned by
 to fetch the next page. A null offset indicates the end, and the page size can
 range from 1 to 500.
 
+The timeline route also accepts `source`, `kind`, and numeric `pid` filters.
+An `offset` or `next_offset` always refers to the original timeline row.
+Keep the same filters when requesting the next page.
+
 An unknown or unpublished run returns HTTP 404. Missing or invalid saved
 artifacts for a published run return HTTP 422. The API binds to loopback with
 the dashboard and provides read-only routes for local clients.

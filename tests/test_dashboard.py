@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
 from snare.event_io import read_events
-from snare.models import Finding
+from snare.models import Event, Finding
 from snare.runs import load_run, save_run
 from snare.web.dashboard import create_dashboard
 
@@ -100,3 +100,44 @@ def test_dashboard_timeline_keeps_evidence_indices_across_pages(tmp_path: Path) 
         assert client.get(f"/runs/{directory.name}/indicators").status_code == 422
         (directory / "metadata.json").unlink()
         assert client.get(url).status_code == 404
+
+
+def test_filter_timeline_preserves_positions_and_queries(tmp_path: Path) -> None:
+    timestamp = next(read_events(FIXTURE / "observed.jsonl")).wall_time
+    timeline = [
+        Event(
+            source="memory" if index % 2 else "process",
+            kind="memory.vad_snapshot" if index % 2 else "process.snapshot",
+            wall_time=timestamp,
+            t_ns=index,
+            data={"pid": True if index == 1 else 1},
+        )
+        for index in range(66)
+    ]
+    run = save_run(tmp_path, load_run(FIXTURE / "metadata.json"), timeline, [])
+    filters: dict[str, str | int] = {
+        "source": "memory",
+        "kind": "memory.vad_snapshot",
+        "pid": 1,
+    }
+    html_path = f"/runs/{run.name}/timeline"
+    api_path = f"/api/v1/runs/{run.name}/timeline"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        api = client.get(api_path, params={**filters, "limit": 2})
+        assert api.status_code == 200
+        assert [row["index"] for row in api.json()["items"]] == [3, 5]
+        assert api.json()["next_offset"] == 7
+        following = client.get(api_path, params={**filters, "offset": 7, "limit": 2})
+        assert [row["index"] for row in following.json()["items"]] == [7, 9]
+        assert client.get(api_path, params={"pid": "true"}).status_code == 422
+
+        first = client.get(html_path, params=filters)
+        assert first.status_code == 200
+        assert 'id="event-1"' not in first.text
+        assert 'id="event-3"' in first.text
+        suffix = "&amp;source=memory&amp;kind=memory.vad_snapshot&amp;pid=1"
+        assert f'?offset=63{suffix}" rel="next"' in first.text
+        last = client.get(html_path, params={**filters, "offset": 63})
+        assert 'id="event-63"' in last.text
+        assert f'?offset=3{suffix}" rel="prev"' in last.text
+        assert 'rel="next"' not in last.text

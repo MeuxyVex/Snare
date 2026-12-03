@@ -275,6 +275,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 - [ ] **Phase 3 · Interface and network**
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
   - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
+  - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
   - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
   - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
   - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.

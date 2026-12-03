@@ -1,5 +1,5 @@
 {% if previous is not none or next_offset is not none %}
-  {% set query_suffix = ("&q=" ~ (page_query | urlencode)) if page_query else "" %}
+  {% set query_suffix = ("&" ~ pagination_query) if pagination_query else "" %}
   <nav class="links" aria-label="Pages">
     {% if previous is not none %}
       <a href="?offset=0{{ query_suffix }}">First</a>

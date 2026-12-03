@@ -1,8 +1,10 @@
 """Read normalized event timelines from disk."""
 
 from codecs import BOM_UTF8
+from collections import deque
 from collections.abc import Generator, Iterable, Iterator
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import UTC
 from itertools import islice
 from pathlib import Path
@@ -20,6 +22,23 @@ class TimelineRow(Artifact):
 class TimelinePage(Artifact):
     items: list[TimelineRow]
     next_offset: int | None
+
+
+@dataclass(frozen=True)
+class TimelineFilter:
+    source: str = ""
+    kind: str = ""
+    pid: int | None = None
+
+    def matches(self, event: Event) -> bool:
+        if self.source and event.source != self.source:
+            return False
+        if self.kind and event.kind != self.kind:
+            return False
+        if self.pid is None:
+            return True
+        pid = event.data.get("pid")
+        return isinstance(pid, int) and not isinstance(pid, bool) and pid == self.pid
 
 
 def read_events(path: Path) -> Generator[Event, None, None]:
@@ -70,6 +89,34 @@ def read_timeline_page(path: Path, offset: int, limit: int) -> TimelinePage:
         ],
         next_offset=offset + limit if len(page) > limit else None,
     )
+
+
+def filter_timeline_page(
+    path: Path, offset: int, limit: int, filters: TimelineFilter
+) -> tuple[TimelinePage, int | None]:
+    """Use absolute timeline indices for cursors, even when filtering rows."""
+    if not filters.source and not filters.kind and filters.pid is None:
+        return read_timeline_page(path, offset, limit), max(
+            0, offset - limit
+        ) if offset else None
+
+    previous: deque[int] = deque(maxlen=limit)
+    items: list[TimelineRow] = []
+    next_offset = None
+    with closing(read_events(path)) as events:
+        for index, event in enumerate(events):
+            if not filters.matches(event):
+                continue
+            if index < offset:
+                previous.append(index)
+            elif len(items) == limit:
+                next_offset = index
+                break
+            else:
+                items.append(TimelineRow(index=index, event=event))
+    return TimelinePage(items=items, next_offset=next_offset), previous[
+        0
+    ] if previous else None
 
 
 def merge_recorded_events(paths: Iterable[Path]) -> Iterator[Event]:

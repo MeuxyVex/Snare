@@ -9,13 +9,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi import Path as UrlPath
 
-from snare.event_io import TimelinePage, read_events, read_timeline_page
+from snare.event_io import TimelinePage, filter_timeline_page, read_events
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
 from snare.process_inventory import ProcessPage, process_page
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
+from snare.web.timeline_filters import TimelineFilterQuery
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
 MAX_PAGE_SIZE = 500
@@ -94,12 +95,16 @@ def saved_run_api(root: Path) -> APIRouter:
     @router.get("/{run_id}/timeline")
     def timeline(
         run_id: str,
+        filters: TimelineFilterQuery,
         offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
         limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
     ) -> TimelinePage:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
-            return read_timeline_page(directory / "timeline.jsonl", offset, limit)
+            page, _ = filter_timeline_page(
+                directory / "timeline.jsonl", offset, limit, filters
+            )
+            return page
 
     @router.get("/{run_id}/timeline/{index}/related")
     def relations(

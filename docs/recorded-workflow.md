@@ -18,8 +18,10 @@ rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
 
 Use **Timeline** in the report to browse all observations or jump to a
-specific event index. Open **Network indicators** to see DNS, outbound IP,
-and TLS observations with links to their source rows and the JSON export.
+specific event index. Filter by event source, exact event kind, or PID to
+narrow the view while retaining original evidence indices. Open **Network
+indicators** to see DNS, HTTP, outbound IP, and TLS observations with links
+to their source rows and the JSON export.
 
 Use **Processes** to search saved memory snapshots by image name or PID.
 The view uses the capture timestamp and process identity to link available
