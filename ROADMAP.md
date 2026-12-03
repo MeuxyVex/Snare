@@ -589,6 +589,15 @@ runs/<run_id>/
 
 ---
 
+### [x] P6.7 Local API for saved analyses
+
+- **Depends on:** P7.6, P2.15
+- **Deliverables:** Read-only, versioned JSON routes for saved run metadata, findings, and paginated timeline evidence on the local dashboard.
+- **Acceptance:** Requests can resolve a finding's timeline reference, missing or invalid artifacts return structured errors, and paths outside the saved runs directory cannot be read through the API.
+- **Done:** 2026-12-03, commit `9897a96`. Verified the JSON routes, timeline paging, and rejection of an external run linked into the runs directory over local HTTP.
+
+---
+
 ## Phase 7 — Web UI, multi-run and release
 
 ### [ ] P7.1 Web UI shell
