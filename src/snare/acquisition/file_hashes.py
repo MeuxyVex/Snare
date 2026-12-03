@@ -19,7 +19,8 @@ FILE_HASH_KIND = "file.hash_snapshot"
 app = typer.Typer(help="Import recorded static analysis metadata.")
 
 
-def _path_key(value: str) -> str | None:
+def file_path_key(value: str) -> str | None:
+    """Normalize an absolute path on a Windows guest drive for comparison."""
     path = PureWindowsPath(value)
     if (
         not path.is_absolute()
@@ -41,7 +42,7 @@ class FileFingerprint(Artifact):
     @field_validator("path")
     @classmethod
     def check_path(cls, path: str) -> str:
-        if _path_key(path) is None:
+        if file_path_key(path) is None:
             raise ValueError("Use an absolute path on a Windows guest drive.")
         return path
 
@@ -74,7 +75,7 @@ def file_hash_key(event: Event) -> tuple[tuple[str], str] | None:
     path, digest = event.data.get("path"), event.data.get("sha256")
     if not isinstance(path, str) or not isinstance(digest, str):
         return None
-    key = _path_key(path)
+    key = file_path_key(path)
     if key is None or re.fullmatch(SHA256_PATTERN, digest) is None:
         return None
     return (key,), digest.lower()

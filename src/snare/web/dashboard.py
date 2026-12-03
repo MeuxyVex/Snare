@@ -13,8 +13,10 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from snare.acquisition.file_hashes import file_path_key
 from snare.compare import compare_findings
 from snare.event_io import filter_timeline_page, read_events
+from snare.file_inventory import file_page
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
@@ -242,9 +244,45 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         page = TEMPLATES.get_template("process_details.html").render(
             run=run,
             details=details,
+            file_path_key=file_path_key,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=details.next_offset,
             pagination_query=urlencode({"kind": kind}),
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/files", response_class=HTMLResponse)
+    def files(
+        run_id: str,
+        offset: PageOffset = 0,
+        q: Annotated[str, Query(max_length=256)] = "",
+        path: Annotated[str, Query(max_length=2048)] = "",
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = file_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                path=path,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved file inventory.", 422)
+        query = urlencode(
+            {key: value for key, value in {"q": q, "path": path}.items() if value}
+        )
+        page = TEMPLATES.get_template("files.html").render(
+            run=run,
+            rows=data.items,
+            total=data.total,
+            search=q,
+            exact_path=path,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=data.next_offset,
+            pagination_query=query,
         )
         return HTMLResponse(page, headers=HEADERS)
 

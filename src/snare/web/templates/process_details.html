@@ -33,6 +33,9 @@
         · {% if details.kind == "modules" %}{{ data.module or "Unnamed module" }}{% else %}{{ data.start or "Unknown address" }} · {{ data.protection or "Unknown protection" }}{% endif %}
       </h2>
       {% if data.path %}<p><code>{{ data.path }}</code></p>{% endif %}
+      {% if data.path is string and file_path_key(data.path) %}
+        <p><a href="/runs/{{ run.run_id }}/files?path={{ data.path | urlencode }}">Find recorded file fingerprints</a></p>
+      {% endif %}
       <details>
         <summary>Recorded fields</summary>
         <pre><code>{{ data | tojson(indent=2) }}</code></pre>

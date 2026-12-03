@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi import Path as UrlPath
 
 from snare.event_io import TimelinePage, filter_timeline_page, read_events
+from snare.file_inventory import FilePage, file_page
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
@@ -94,6 +95,24 @@ def saved_run_api(root: Path) -> APIRouter:
             return process_page(
                 read_events(directory / "timeline.jsonl"),
                 query=q,
+                offset=offset,
+                limit=limit,
+            )
+
+    @router.get("/{run_id}/files")
+    def files(
+        run_id: str,
+        q: Annotated[str, Query(max_length=256)] = "",
+        path: Annotated[str, Query(max_length=2048)] = "",
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> FilePage:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            return file_page(
+                read_events(directory / "timeline.jsonl"),
+                query=q,
+                path=path,
                 offset=offset,
                 limit=limit,
             )

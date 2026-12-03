@@ -1,0 +1,33 @@
+{% extends "runs.html" %}
+{% block title %}File fingerprints{% endblock %}
+{% block heading %}Recorded file fingerprints{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Report</a>
+    <a href="/runs/{{ run.run_id }}/processes">Processes</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/files{% if pagination_query %}?{{ pagination_query }}{% endif %}">JSON</a>
+  </nav>
+  <p class="muted run-id">{{ run.run_id }}</p>
+{% endblock %}
+{% block content %}
+  {% if exact_path %}
+    <p>Recorded path <code>{{ exact_path }}</code> · <a href="/runs/{{ run.run_id }}/files">Show all paths</a></p>
+  {% endif %}
+  <form class="jump" role="search" method="get" action="/runs/{{ run.run_id }}/files">
+    {% if exact_path %}<input name="path" type="hidden" value="{{ exact_path }}">{% endif %}
+    <label>Path or SHA-256 <input name="q" type="search" maxlength="256" value="{{ search }}"></label>
+    <button type="submit">Search</button>
+  </form>
+  <p class="muted">{{ total }} {{ "observation" if total == 1 else "observations" }}</p>
+  {% include "pagination.html" %}
+  {% for row in rows %}
+    <article class="panel record">
+      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.path }}</a></h2>
+      <p><code>{{ row.sha256 }}</code></p>
+      <p class="muted">{{ row.captured_at.isoformat() }}{% if row.size_bytes is not none %} · {{ row.size_bytes }} bytes{% endif %}</p>
+    </article>
+  {% else %}
+    <p class="muted">{{ "No file observations at this offset." if total else "No matching file fingerprints were recorded." }}</p>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

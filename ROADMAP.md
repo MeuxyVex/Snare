@@ -810,11 +810,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.15 Inspect recorded memory for an individual process observation
+### [x] P7.15 Inspect recorded memory for an individual process observation
 
 - **Depends on:** P7.11, P7.13
 - **Deliverables:** Paginated module and region views for a selected saved process row, with original evidence indices in the dashboard and API.
 - **Acceptance:** Results are scoped to the selected capture, PID, and process image. Ambiguous PIDs do not expose linked observations.
+- **Done:** 2026-12-03, commit `5db3b49`. Verified module and region paging, reused and ambiguous PID handling, and HTML and API evidence links.
+
+### [~] P7.16 Browse the recorded static file inventory
+
+- **Depends on:** P6.8, P7.15
+- **Deliverables:** Browse captured file fingerprints by path or digest. Follow module paths to matching static inventory rows in the same saved run.
+- **Acceptance:** Paths match across Windows case and slash variations. A link opens only recorded metadata and keeps the original evidence index.
 
 ---
 

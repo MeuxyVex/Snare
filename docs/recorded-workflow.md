@@ -101,6 +101,11 @@ Supply the observed timestamp and the matching `[baseline.file_hashes]`
 export from the reference session. Snare reads the JSON inventory. Its
 `file.hash_changed` finding links a new digest to a path covered by the reference.
 
+Open **File fingerprints** in the dashboard report to search by path or
+SHA-256. In the process module view, **Find recorded file fingerprints**
+shows static observations with the same recorded Windows path. Each result
+links to its timeline row.
+
 ## Inspect recorded kernel modules
 
 Import a saved JSON export from the [Volatility Windows modules plugin](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/modules.html):
