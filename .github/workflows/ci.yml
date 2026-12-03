@@ -45,4 +45,12 @@ jobs:
           uv pip install --python "$env:UV_PROJECT_ENVIRONMENT" --no-deps "$($wheels[0].FullName)"
           uv run --no-sync snare --version
           uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
-          uv run --no-sync pytest -q tests/test_recorded_workflow.py tests/test_dashboard.py tests/test_process_inventory.py tests/test_correlation.py
+          $smokeTests = @(
+            'tests/test_recorded_workflow.py'
+            'tests/test_dashboard.py'
+            'tests/test_process_inventory.py'
+            'tests/test_file_inventory.py'
+            'tests/test_correlation.py'
+            'tests/test_run_fingerprint.py'
+          )
+          uv run --no-sync pytest -q @smokeTests

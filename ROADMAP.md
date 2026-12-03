@@ -835,11 +835,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.17 Compare recorded file fingerprints between saved runs
+### [x] P7.17 Compare recorded file fingerprints between saved runs
 
 - **Depends on:** P6.8, P7.16
 - **Deliverables:** Display changed file fingerprint observations between two saved runs, with links to the source rows.
 - **Acceptance:** Compare digests for common normalized paths. Preserve independent evidence indices for both runs.
+- **Done:** 2026-12-03, commit `5cbe22b`. Verified changed and shared digests and independent timeline links.
 
 ---
 
