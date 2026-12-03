@@ -36,6 +36,20 @@ The verification reads the metadata, timeline, findings, and any marker file.
 It checks for the presence of other referenced files without reading them.
 The command exits with status 1 if it encounters an issue.
 
+To confirm a transfer byte for byte, save a fingerprint from the original run
+before copying it. Keep the fingerprint with your transfer notes.
+
+```powershell
+uv run --locked snare runs fingerprint "runs/<run_id>" |
+    Set-Content -Encoding utf8 -LiteralPath fingerprint.json
+uv run --locked snare runs fingerprint "copied-runs/<run_id>" --against fingerprint.json
+```
+
+This compares the saved metadata, timeline, findings, and optional markers.
+The comparison lists missing, changed, and added files and exits with status
+1 when any differ. Verify against a fingerprint you obtained from the
+original run.
+
 Choose **Verify evidence** in the dashboard report to see unresolved references.
 Choose **Download HTML** to keep a standalone report with its timeline evidence.
 From the CLI, pass the directory printed by `snare runs import-recording`

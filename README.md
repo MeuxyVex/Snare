@@ -264,6 +264,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
   - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
+  - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.

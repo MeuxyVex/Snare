@@ -16,6 +16,7 @@ from snare.network.indicators import IndicatorExport
 from snare.process_inventory import ProcessDetails, ProcessPage
 from snare.profiles import Profile
 from snare.recording import RecordingPreview
+from snare.run_fingerprint import FingerprintChanges, RunFingerprint
 from snare.run_verification import RunVerification
 
 app = typer.Typer(help="Manage analysis artifact schemas.")
@@ -35,6 +36,8 @@ class SchemaName(StrEnum):
     FILE_PAGE = "file-page"
     RECORDING_PREVIEW = "recording-preview"
     RUN_VERIFICATION = "run-verification"
+    RUN_FINGERPRINT = "run-fingerprint"
+    FINGERPRINT_CHANGES = "fingerprint-changes"
 
 
 DEFAULT_SCHEMAS = (SchemaName.EVENT, SchemaName.FINDING, SchemaName.PROFILE)
@@ -52,6 +55,8 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.FILE_PAGE: FilePage,
     SchemaName.RECORDING_PREVIEW: RecordingPreview,
     SchemaName.RUN_VERIFICATION: RunVerification,
+    SchemaName.RUN_FINGERPRINT: RunFingerprint,
+    SchemaName.FINGERPRINT_CHANGES: FingerprintChanges,
 }
 
 
