@@ -62,9 +62,20 @@ def test_pcap_tool_timeout_does_not_emit_events(
     assert "Zeek timed out" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("plugin", "fixture", "kind", "module"),
+    [
+        ("dlllist", "dlllist-baseline.json", "memory.module_snapshot", "Display.dll"),
+        ("modules", "modules-baseline.json", "kernel.module_snapshot", "ntoskrnl.exe"),
+    ],
+)
 def test_memory_capture_uses_a_fixed_offline_inventory(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    plugin: str,
+    fixture: str,
+    kind: str,
+    module: str,
 ) -> None:
     dump = tmp_path / "capture with spaces.elf"
     dump.touch()
@@ -81,13 +92,11 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             str(dump.resolve()),
             "-o",
             str(directory),
-            "windows.dlllist",
+            f"windows.{plugin}",
         ]
         assert label == "Volatility" and timeout == 300
         directories.append(directory)
-        return (FIXTURE / "memory" / "dlllist-baseline.json").read_text(
-            encoding="utf-8"
-        )
+        return (FIXTURE / "memory" / fixture).read_text(encoding="utf-8")
 
     monkeypatch.setattr(
         "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
@@ -102,13 +111,13 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             "--observed-at",
             "2026-11-30T12:00:00Z",
             "--plugin",
-            "dlllist",
+            plugin,
         ],
     )
     assert result.exit_code == 0, result.output
     event = Event.model_validate_json(result.stdout)
-    assert event.kind == "memory.module_snapshot"
-    assert event.data["module"] == "Display.dll"
+    assert event.kind == kind
+    assert event.data["module"] == module
     assert directories and not directories[0].exists()
 
 

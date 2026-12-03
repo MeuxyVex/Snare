@@ -12,6 +12,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | `network.suricata_alert` | One more Suricata alert occurrence was recorded for the same rule generator, signature ID, source IP, destination IP, destination port, and protocol. Snare reports it as informational and preserves the engine's classification and severity for review. |
 | `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |
 | `module.new` | One more occurrence of a named module was recorded for a process image. Comparison uses the process name, module name and recorded path. It does not identify how a module was loaded. |
+| `kernel.module_new` | One more occurrence of a named kernel module appeared in a recorded loaded-module inventory. Comparison uses the module name and recorded path. Review the observation with the capture configuration and other evidence. |
 | `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |
 
 Inventory findings are informational. Compare inventories taken at a similar

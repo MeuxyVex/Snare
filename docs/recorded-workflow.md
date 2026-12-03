@@ -11,8 +11,9 @@ uv run --locked snare dashboard --runs-dir "$runs"
 ```
 
 Open the dashboard address printed by Snare and select the imported run. Its
-report shows five findings covering an additional process, an additional module,
-a different PE version, a large outbound flow, and an additional Suricata alert.
+report shows six findings covering an additional process, an additional process
+module, a different PE version, an additional kernel module, a large outbound
+flow, and an additional Suricata alert.
 Open the evidence links to see the corresponding timeline
 rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
@@ -47,7 +48,7 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `verinfo`, `dns`, `ssl`, `eve`) for both sessions or
+   optional export (`dlllist`, `modules`, `verinfo`, `dns`, `ssl`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures.
 5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
@@ -56,6 +57,20 @@ Invoke-Item -LiteralPath "$runs/report.html"
 
 Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
 to work with individual sources or normalized timelines.
+
+## Inspect recorded kernel modules
+
+Import a saved JSON export from the [Volatility Windows modules plugin](https://volatility3.readthedocs.io/en/stable/_modules/volatility3/plugins/windows/modules.html):
+
+```powershell
+uv run --locked snare memory import-modules modules.json --observed-at 2026-11-30T12:00:00Z
+```
+
+Use the actual capture time and add `modules` to both manifest sections to
+compare the inventories. If Volatility and the symbols for the capture are
+available locally, `snare memory inspect-dump --plugin modules` can read its
+loaded modules from a saved dump. The report treats an additional module as
+informational, with the recorded path and address in timeline evidence.
 
 ## Inspect Suricata alerts separately
 

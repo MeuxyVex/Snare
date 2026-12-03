@@ -578,6 +578,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P5.7 Compare recorded kernel module inventories
+
+- **Depends on:** P2.18, P2.20
+- **Deliverables:** Import loaded Windows kernel modules from Volatility JSON and compare inventories from equivalent recorded sessions.
+- **Acceptance:** Added modules have linked observations in the report. Changing load addresses, path slashes, or case alone does not create an addition.
+
+---
+
 ## Phase 6 — Deep code understanding and AI access
 
 ### [ ] P6.1 Capstone-based quick disassembly
@@ -683,11 +691,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.9 Browse saved timeline evidence and network indicators
+### [x] P7.9 Browse saved timeline evidence and network indicators
 
 - **Depends on:** P6.7, P3.11, P7.6
 - **Deliverables:** Paginated HTML timeline and indicator views from a saved run's dashboard report.
 - **Acceptance:** Analysts can navigate beyond the first page and open the original row of a network indicator. Missing and invalid artifacts return the appropriate dashboard error.
+- **Done:** 2026-12-03, commit `c50fe47`. Verified pagination, indicator evidence links, and API compatibility.
 
 ---
 

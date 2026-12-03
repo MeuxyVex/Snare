@@ -39,6 +39,13 @@ def recorded_timeline(root: Path, name: str) -> Path:
         ],
         [
             "memory",
+            "import-modules",
+            str(memory / f"modules-{name}.json"),
+            "--observed-at",
+            TIME,
+        ],
+        [
+            "memory",
             "import-verinfo",
             str(memory / f"verinfo-{name}.json"),
             "--observed-at",
@@ -96,6 +103,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         "process.new": "process.snapshot",
         "module.new": "memory.module_snapshot",
         "module.version_new": "memory.module_version",
+        "kernel.module_new": "kernel.module_snapshot",
         "network.suspicious_upload": "network.flow",
         "network.suricata_alert": "network.suricata_alert",
     }
@@ -113,6 +121,12 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert alert["target"]["signature_id"] == 9000002
     assert alert["target"]["category"] == "Synthetic test"
     assert "Synthetic observed traffic" in html
+    kernel = next(item for item in findings if item["type"] == "kernel.module_new")
+    assert kernel["severity"] == "info"
+    assert kernel["target"]["module"] == "DemoFilter.sys"
+    event = events[int(kernel["evidence"][0].split("#")[1])]
+    assert event.data["base"] == hex(18446735277703823360)
+    assert "DemoFilter.sys" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"

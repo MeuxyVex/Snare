@@ -22,12 +22,13 @@ from snare.models import Event, EventSource, NonEmptyStr
 
 app = typer.Typer(help="Import recorded memory analysis metadata.")
 ProcessId = Annotated[int, Field(strict=True, ge=0)]
+KernelAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 CaptureOption = Annotated[
     str, typer.Option(help="Capture time in ISO 8601 with an offset.")
 ]
 Row = TypeVar("Row", bound=BaseModel)
-InventoryPlugin = Literal["pslist", "dlllist", "verinfo"]
+InventoryPlugin = Literal["pslist", "dlllist", "modules", "verinfo"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
@@ -55,6 +56,14 @@ class ModuleRow(SnapshotRow):
     loaded: AwareDatetime | None = Field(default=None, alias="LoadTime")
 
 
+class KernelModuleRow(SnapshotRow):
+    module: str | None = Field(alias="Name")
+    path: str | None = Field(default=None, alias="Path")
+    size: ProcessId | None = Field(default=None, alias="Size")
+    base: KernelAddress | None = Field(default=None, alias="Base")
+    offset: KernelAddress | None = Field(default=None, alias="Offset")
+
+
 class VersionRow(SnapshotRow):
     pid: ProcessId | None = Field(default=None, alias="PID")
     image: str | None = Field(default=None, alias="Process")
@@ -67,6 +76,7 @@ class VersionRow(SnapshotRow):
 
 PROCESS_ROWS = TypeAdapter(list[ProcessRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
+KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
 
 
@@ -154,12 +164,30 @@ def _version_events(source: Path, captured: datetime) -> Iterator[Event]:
         )
 
 
+def _kernel_module_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, KERNEL_MODULE_ROWS):
+        details: dict[str, JsonValue] = {
+            "module": row.module,
+            "path": row.path,
+            "size": row.size,
+            "base": hex(row.base) if row.base is not None else None,
+            "offset": hex(row.offset) if row.offset is not None else None,
+        }
+        yield _event(
+            captured,
+            "kernel",
+            "kernel.module_snapshot",
+            {key: value for key, value in details.items() if value is not None},
+        )
+
+
 def snapshot_events(
     source: Path, captured: datetime, plugin: InventoryPlugin
 ) -> Iterator[Event]:
     readers = {
         "pslist": _process_events,
         "dlllist": _module_events,
+        "modules": _kernel_module_events,
         "verinfo": _version_events,
     }
     return readers[plugin](source, captured.astimezone(UTC))
@@ -190,6 +218,12 @@ def import_dlllist(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_verinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert recorded PE version fields from Volatility windows.verinfo."""
     _print_inventory(source, observed_at, "verinfo")
+
+
+@app.command("import-modules")
+def import_modules(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.modules kernel inventory."""
+    _print_inventory(source, observed_at, "modules")
 
 
 @app.command("inspect-dump")

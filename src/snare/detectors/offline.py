@@ -74,6 +74,13 @@ def classify(index: int, event: Event) -> Finding | None:
                 for key in ("image", "pid", "module", "path", "size")
                 if key in data
             }
+        case "kernel", "kernel.module_snapshot":
+            if inventory_key(event) is None:
+                return None
+            finding_type, detector, severity = "kernel.module_new", "inventory", "info"
+            target = {
+                key: data[key] for key in ("module", "path", "size") if key in data
+            }
         case "process", "process.handle_open":
             actor = _positive_int(data.get("source_pid"))
             pid = _positive_int(data.get("target_pid"))

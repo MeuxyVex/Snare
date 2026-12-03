@@ -1,0 +1,5 @@
+[
+  {"Name":"NTOSKRNL.EXE","Path":"/systemroot/system32/ntoskrnl.exe","Base":18446735277687046144,"Size":4194304,"Offset":18446603336223301632,"__children":[]},
+  {"Name":"DemoFilter.sys","Path":"\\SystemRoot\\System32\\drivers\\DemoFilter.sys","Base":18446735277703823360,"Size":45056,"Offset":18446603336223301760,"__children":[]},
+  {"Name":null,"Path":null,"Size":null,"Base":null,"Offset":null,"__children":[]}
+]
