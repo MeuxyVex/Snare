@@ -1,7 +1,9 @@
 """Import a comparison of two recorded lab sessions."""
 
 import tomllib
+from collections import Counter
 from collections.abc import Iterator
+from datetime import UTC
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -19,9 +21,9 @@ from snare.event_io import rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
 from snare.network.suricata import eve_events
 from snare.network.zeek import zeek_events
-from snare.profiles import load_profile
+from snare.profiles import Profile, load_profile
 from snare.runs import load_run
-from snare.timeline import ProfileOption, save_comparison
+from snare.timeline import ProfileOption, findings_with_events, save_comparison
 
 
 class Session(Artifact):
@@ -84,12 +86,56 @@ def _timeline(session: Session, directory: Path, label: str) -> list[Event]:
         raise ValueError(f"{label} session: {error}") from error
 
 
+class SessionPreview(Artifact):
+    event_count: int
+    events_by_kind: dict[str, int]
+    first_event_at: AwareDatetime | None
+    last_event_at: AwareDatetime | None
+
+    @classmethod
+    def from_timeline(cls, events: list[Event]) -> Self:
+        return cls(
+            event_count=len(events),
+            events_by_kind=dict(
+                sorted(Counter(event.kind for event in events).items())
+            ),
+            first_event_at=events[0].wall_time.astimezone(UTC) if events else None,
+            last_event_at=events[-1].wall_time.astimezone(UTC) if events else None,
+        )
+
+
+class RecordingPreview(Artifact):
+    run_id: str
+    baseline: SessionPreview
+    observed: SessionPreview
+    findings_by_type: dict[str, int]
+
+
+def _preview(
+    run_id: str, baseline: list[Event], observed: list[Event], profile: Profile | None
+) -> RecordingPreview:
+    counts = Counter(
+        finding.type
+        for _, finding, _ in findings_with_events(baseline, observed, profile)
+    )
+    return RecordingPreview(
+        run_id=run_id,
+        baseline=SessionPreview.from_timeline(baseline),
+        observed=SessionPreview.from_timeline(observed),
+        findings_by_type=dict(sorted(counts.items())),
+    )
+
+
 def import_recording(
     manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     runs_dir: Annotated[
         Path, typer.Option(file_okay=False, help="Root directory of saved runs.")
     ] = Path("runs"),
     profile: ProfileOption = None,
+    check: Annotated[
+        bool,
+        typer.Option(help="Validate and preview the comparison without saving it."),
+    ] = False,
 ) -> None:
     """Compare recorded memory and network exports and save the observed run."""
     try:
@@ -100,6 +146,10 @@ def import_recording(
         rules = load_profile(profile) if profile is not None else None
         baseline = _timeline(recording.baseline, folder, "Baseline")
         observed = _timeline(recording.observed, folder, "Observed")
+        if check:
+            preview = _preview(metadata.run_id, baseline, observed, rules)
+            typer.echo(preview.model_dump_json(indent=2))
+            return
         directory = save_comparison(runs_dir, metadata, baseline, observed, rules)
     except ValidationError as error:
         issue = error.errors(include_input=False, include_url=False)[0]

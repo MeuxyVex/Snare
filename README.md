@@ -261,6 +261,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
 - [ ] **Phase 1 · MVP analysis**
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
+  - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.

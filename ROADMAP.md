@@ -379,6 +379,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.21 Preview a recorded comparison before saving
+
+- **Depends on:** P2.20
+- **Deliverables:** A validation mode that reports input time ranges, event counts, and expected finding counts for a recorded comparison.
+- **Acceptance:** The preview matches a subsequent import with the same inputs and profiles. Successful and failed previews leave the run directory untouched.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution

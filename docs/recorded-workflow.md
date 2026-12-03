@@ -51,7 +51,10 @@ Invoke-Item -LiteralPath "$runs/report.html"
    optional export (`dlllist`, `modules`, `verinfo`, `dns`, `ssl`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures.
-5. Run `uv run --locked snare runs import-recording recording.toml`. The saved
+5. Run `uv run --locked snare runs import-recording recording.toml --check` to
+   see each session's time range, event counts, and the findings the import
+   would save. This step reads the exports and leaves the runs directory
+   untouched. Run the command again without `--check` to save the run. The saved
    comparison is available in the dashboard. Pass `--runs-dir` to use a
    different run directory and `--profile` to apply a YAML findings profile.
 

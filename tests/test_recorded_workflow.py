@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -131,15 +132,23 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"
 
-    imported = Path(
-        run(
-            "runs",
-            "import-recording",
-            str(FIXTURE / "recorded-session.toml"),
-            "--runs-dir",
-            str(tmp_path / "imported"),
-        ).strip()
+    target = tmp_path / "imported"
+    import_args = (
+        "runs",
+        "import-recording",
+        str(FIXTURE / "recorded-session.toml"),
+        "--runs-dir",
+        str(target),
     )
+    preview = json.loads(run(*import_args, "--check"))
+    assert not target.exists()
+    assert preview["run_id"] == folder.name
+    assert preview["observed"]["event_count"] == len(events)
+    assert preview["observed"]["events_by_kind"]["network.tls"] == 2
+    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.030000Z"
+    assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
+
+    imported = Path(run(*import_args).strip())
     for name in ("timeline.jsonl", "findings.json", "metadata.json"):
         assert (imported / name).read_bytes() == (folder / name).read_bytes()
     indicators = json.loads(run("network", "export-indicators", str(imported)))
@@ -201,12 +210,13 @@ def test_import_rejects_invalid_recordings_without_publishing(
         encoding="utf-8",
     )
     output = tmp_path / "runs"
-    result = RUNNER.invoke(
-        app, ["runs", "import-recording", str(manifest), "--runs-dir", str(output)]
-    )
-    assert result.exit_code == 1, result.output
-    assert message in result.stderr
-    assert not output.exists()
+    args = ["runs", "import-recording", str(manifest), "--runs-dir", str(output)]
+    for options in ([], ["--check"]):
+        result = RUNNER.invoke(app, [*args, *options])
+        assert result.exit_code == 1, result.output
+        assert message in result.stderr
+        assert not result.stdout
+        assert not output.exists()
 
 
 def test_import_preserves_existing_run(tmp_path: Path) -> None:
