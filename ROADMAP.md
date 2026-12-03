@@ -509,11 +509,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.10 Import recorded Suricata alerts
+### [x] P4.10 Import recorded Suricata alerts
 
 - **Depends on:** P4.6, P2.20
 - **Deliverables:** Normalize alerts from existing EVE logs and surface additional alerts in saved comparisons and reports. Provide offline PCAP replay through a configured Suricata executable.
 - **Acceptance:** Synthetic mixed EVE logs produce sorted events with signature and packet metadata. Equivalent baseline alerts suppress matching occurrences. Malformed input fails before publishing a run.
+- **Done:** 2026-12-03, commit `02623a4`. Verified EVE import and saved reports end to end, and offline replay with a simulated Suricata executable.
 
 ---
 
