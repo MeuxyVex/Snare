@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from snare.event_io import read_events
 from snare.models import Artifact, Event, Finding, Run
+from snare.network.indicators import IndicatorExport, collect_indicators
 from snare.runs import list_runs, load_findings, load_run, local_run_directory
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
@@ -76,6 +77,12 @@ def saved_run_api(root: Path) -> APIRouter:
         with _read_artifacts():
             directory, _ = open_run(run_id, "findings.json")
             return load_findings(directory / "findings.json")
+
+    @router.get("/{run_id}/indicators")
+    def indicators(run_id: str) -> IndicatorExport:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            return collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
 
     @router.get("/{run_id}/timeline")
     def timeline(

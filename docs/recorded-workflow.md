@@ -72,3 +72,24 @@ default log directory. Snare sets the log directory to a temporary location
 for the replay and prints normalized alerts. Use `--config snare.toml` to
 select a configured executable. The replay flags are described in the
 [Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).
+
+## Export observed network indicators
+
+Replace `runs/<run_id>` with the saved directory printed by
+`snare runs import-recording`:
+
+```powershell
+uv run --locked snare network export-indicators "runs/<run_id>"
+```
+
+The export groups observations as `outbound_ip`, `dns_query`, or
+`dns_answer_ip`. It uses events classified as outbound when the capture was
+imported. DNS answer addresses come from recorded A and AAAA responses.
+An outbound destination and a DNS answer can share the same address and have
+separate evidence. Each indicator includes the first and last observation
+times in UTC and the corresponding `timeline#N` references.
+
+These values describe what the guest contacted, queried, or received in a
+DNS answer. Review the evidence before treating any value as an indicator
+of compromise. The same export is available through the
+[local JSON API](saved-run-api.md).

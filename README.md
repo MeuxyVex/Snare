@@ -266,6 +266,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
 - [ ] **Phase 2 · Game-aware analysis**
   - [x] Validate YAML profiles, label matching offline findings, export JSON, and merge recorded timelines by wall time.
+  - [x] Export observed DNS names and IP addresses from a saved run with linked timeline evidence.
   - [ ] Resolve game symbols and data structures and align live events on the host clock.
 - [ ] **Phase 3 · Interface and network**
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
