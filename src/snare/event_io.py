@@ -49,11 +49,12 @@ def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]
 
 def merge_recorded_events(paths: Iterable[Path]) -> Iterator[Event]:
     """Rebase recorded events using wall time and file order for ties."""
-    timed = [
-        (event.wall_time.astimezone(UTC), event)
-        for path in paths
-        for event in read_events(path)
-    ]
+    return rebase_wall_time(event for path in paths for event in read_events(path))
+
+
+def rebase_wall_time(events: Iterable[Event]) -> Iterator[Event]:
+    """Sort observations by UTC wall time, preserving input order for ties."""
+    timed = [(event.wall_time.astimezone(UTC), event) for event in events]
     timed.sort(key=lambda item: item[0])
     if timed:
         origin = timed[0][0]

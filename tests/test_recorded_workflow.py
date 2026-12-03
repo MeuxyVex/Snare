@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from snare.cli import app
@@ -99,3 +100,72 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"
+
+    imported = Path(
+        run(
+            "runs",
+            "import-recording",
+            str(FIXTURE / "recorded-session.toml"),
+            "--runs-dir",
+            str(tmp_path / "imported"),
+        ).strip()
+    )
+    for name in ("timeline.jsonl", "findings.json", "metadata.json"):
+        assert (imported / name).read_bytes() == (folder / name).read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        ('verinfo = "memory/verinfo-baseline.json"', "", "both sessions"),
+        (
+            'conn = "network/zeek/conn.log"',
+            'conn = "network/zeek/absent.log"',
+            "Observed session",
+        ),
+        (
+            'pslist = "memory/pslist-observed.json"',
+            'pslist = "memory/recorded-run.json"',
+            "Invalid snapshot inventory",
+        ),
+        (
+            "memory_observed_at = 2026-11-30T12:00:00Z",
+            "memory_observed_at = 2026-11-30T12:00:00",
+            "timezone",
+        ),
+    ],
+)
+def test_import_rejects_invalid_recordings_without_publishing(
+    tmp_path: Path, original: str, replacement: str, message: str
+) -> None:
+    manifest = tmp_path / "recording.toml"
+    fixture = (FIXTURE / "recorded-session.toml").read_text(encoding="utf-8")
+    fixture_dir = FIXTURE.resolve().as_posix()
+    manifest.write_text(
+        fixture.replace(original, replacement)
+        .replace('"memory/', f'"{fixture_dir}/memory/')
+        .replace('"network/', f'"{fixture_dir}/network/'),
+        encoding="utf-8",
+    )
+    output = tmp_path / "runs"
+    result = RUNNER.invoke(
+        app, ["runs", "import-recording", str(manifest), "--runs-dir", str(output)]
+    )
+    assert result.exit_code == 1, result.output
+    assert message in result.stderr
+    assert not output.exists()
+
+
+def test_import_preserves_existing_run(tmp_path: Path) -> None:
+    args = [
+        "runs",
+        "import-recording",
+        str(FIXTURE / "recorded-session.toml"),
+        "--runs-dir",
+        str(tmp_path),
+    ]
+    saved = Path(run(*args).strip())
+    before = {path.name: path.read_bytes() for path in saved.iterdir()}
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 1, result.output
+    assert {path.name: path.read_bytes() for path in saved.iterdir()} == before
