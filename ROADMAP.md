@@ -751,11 +751,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.11 Browse recorded process inventories
+### [x] P7.11 Browse recorded process inventories
 
 - **Depends on:** P2.17, P2.22, P7.9
 - **Deliverables:** Provide searchable saved process observations with parent, module, and region links.
 - **Acceptance:** Evidence stays scoped to each capture time and process identity. Reused or ambiguous PIDs cannot attach another process's observations.
+- **Done:** 2026-12-03, commit `2bdcd50`. Verified searchable views, linked evidence, and reused or ambiguous PID fixtures.
+
+### [~] P7.12 Verify packaged offline workflows across platforms
+
+- **Depends on:** P7.6, P7.9, P7.11
+- **Deliverables:** Run offline tests on Windows and Ubuntu in CI and smoke-test the installed wheel separately from the editable checkout.
+- **Acceptance:** A locally built wheel starts its CLI and loads packaged report and dashboard templates in a fresh environment. CI is configured to run the same wheel smoke tests on both platforms.
 
 ---
 

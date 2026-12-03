@@ -9,10 +9,18 @@ permissions:
 
 jobs:
   python:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    env:
+      TERM: xterm-256color
     strategy:
       matrix:
-        python-version: ["3.11", "3.13"]
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.11"
+          - os: ubuntu-24.04
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.13"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -22,3 +30,19 @@ jobs:
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy --strict
       - run: uv run --locked pytest
+      - name: Build wheel
+        run: uv build --wheel
+      - name: Test installed wheel
+        shell: pwsh
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/snare-wheel
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $wheels = @(Get-ChildItem -LiteralPath dist -Filter '*.whl' -File)
+          if ($wheels.Count -ne 1) { throw 'Expected a single Snare wheel.' }
+          uv sync --locked --no-install-project --python '${{ matrix.python-version }}'
+          uv pip install --python "$env:UV_PROJECT_ENVIRONMENT" --no-deps "$($wheels[0].FullName)"
+          uv run --no-sync snare --version
+          uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
+          uv run --no-sync pytest -q tests/test_recorded_workflow.py tests/test_dashboard.py tests/test_process_inventory.py tests/test_correlation.py
