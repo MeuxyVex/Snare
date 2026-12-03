@@ -12,6 +12,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}/indicators` | [Observed network indicators](recorded-workflow.md#export-observed-network-indicators) with their timeline references |
 | `/api/v1/runs/{run_id}/verification` | Run file counts and a report of duplicate finding IDs or unresolved evidence |
 | `/api/v1/runs/{run_id}/processes?q=demo&offset=0&limit=100` | Recorded process observations and their available parent and memory evidence indices |
+| `/api/v1/runs/{run_id}/processes/{index}?kind=modules&offset=0&limit=100` | Module or region observations for the process snapshot at the given timeline index |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 | `/api/v1/runs/{run_id}/timeline/{index}/related` | A selected timeline row and up to 100 nearby network events sharing recorded identifiers |
 
@@ -36,6 +37,8 @@ range from 1 to 500.
 The timeline route also accepts `source`, `kind`, and numeric `pid` filters.
 An `offset` or `next_offset` always refers to the original timeline row.
 Keep the same filters when requesting the next page.
+For process detail, select `kind=modules` or `kind=regions`. Its offsets count
+matching observations, and each returned item includes its original timeline index.
 
 An unknown or unpublished run returns HTTP 404. Missing or invalid saved
 artifacts for a published run return HTTP 422. The API binds to loopback with

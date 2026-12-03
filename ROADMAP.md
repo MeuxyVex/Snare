@@ -810,6 +810,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P7.15 Inspect recorded memory for an individual process observation
+
+- **Depends on:** P7.11, P7.13
+- **Deliverables:** Paginated module and region views for a selected saved process row, with original evidence indices in the dashboard and API.
+- **Acceptance:** Results are scoped to the selected capture, PID, and process image. Ambiguous PIDs do not expose linked observations.
+
+---
+
 ## Phase 8 — Ongoing stealth, scale and hardening
 
 ### [ ] P8.1 Calibration CI

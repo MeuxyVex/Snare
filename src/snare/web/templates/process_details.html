@@ -1,0 +1,43 @@
+{% extends "runs.html" %}
+{% block title %}Process observations{% endblock %}
+{% block heading %}{{ details.process.image }}{% endblock %}
+{% block intro %}
+  {% set process = details.process %}
+  <p class="muted">PID {{ process.pid }} · {{ process.captured_at.isoformat() }}</p>
+  <nav class="links" aria-label="Process evidence">
+    <a href="/runs/{{ run.run_id }}/processes">← Recorded processes</a>
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ process.index }}#event-{{ process.index }}">Snapshot event</a>
+    {% if process.parent_index is not none %}
+      <a href="/runs/{{ run.run_id }}/processes/{{ process.parent_index }}">Parent PID {{ process.parent_pid }}</a>
+    {% endif %}
+  </nav>
+{% endblock %}
+{% block content %}
+  <nav class="links" aria-label="Observation type">
+    {% for kind, label in [("modules", "Modules"), ("regions", "Memory regions")] %}
+      <a href="?kind={{ kind }}"{% if kind == details.kind %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="/api/v1/runs/{{ run.run_id }}/processes/{{ details.process.index }}?kind={{ details.kind }}">JSON</a>
+  </nav>
+  {% if details.process.ambiguous_pid %}
+    <p class="muted">This PID appears more than once in the capture, so its memory observations cannot be attributed.</p>
+  {% else %}
+    <p class="muted">{{ details.total }} {{ "observation" if details.total == 1 else "observations" }}</p>
+  {% endif %}
+  {% include "pagination.html" %}
+  {% for row in details.items %}
+    <article class="panel record">
+      {% set data = row.event.data %}
+      <h2>
+        <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a>
+        · {% if details.kind == "modules" %}{{ data.module or "Unnamed module" }}{% else %}{{ data.start or "Unknown address" }} · {{ data.protection or "Unknown protection" }}{% endif %}
+      </h2>
+      {% if data.path %}<p><code>{{ data.path }}</code></p>{% endif %}
+      <details>
+        <summary>Recorded fields</summary>
+        <pre><code>{{ data | tojson(indent=2) }}</code></pre>
+      </details>
+    </article>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

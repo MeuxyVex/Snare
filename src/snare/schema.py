@@ -12,7 +12,7 @@ from snare.event_io import TimelinePage
 from snare.models import Event, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations
 from snare.network.indicators import IndicatorExport
-from snare.process_inventory import ProcessPage
+from snare.process_inventory import ProcessDetails, ProcessPage
 from snare.profiles import Profile
 from snare.recording import RecordingPreview
 from snare.run_verification import RunVerification
@@ -30,6 +30,7 @@ class SchemaName(StrEnum):
     NETWORK_RELATIONS = "network-relations"
     INDICATOR_EXPORT = "indicator-export"
     PROCESS_PAGE = "process-page"
+    PROCESS_DETAILS = "process-details"
     RECORDING_PREVIEW = "recording-preview"
     RUN_VERIFICATION = "run-verification"
 
@@ -45,6 +46,7 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.NETWORK_RELATIONS: NetworkRelations,
     SchemaName.INDICATOR_EXPORT: IndicatorExport,
     SchemaName.PROCESS_PAGE: ProcessPage,
+    SchemaName.PROCESS_DETAILS: ProcessDetails,
     SchemaName.RECORDING_PREVIEW: RecordingPreview,
     SchemaName.RUN_VERIFICATION: RunVerification,
 }

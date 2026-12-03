@@ -3,10 +3,12 @@
 from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AwareDatetime, JsonValue
 
+from snare.event_io import TimelineRow, read_events, read_timeline_page
 from snare.models import Artifact, Event
 
 DetailKind = Literal["modules", "regions"]
@@ -41,10 +43,45 @@ class ProcessPage(Artifact):
     next_offset: int | None
 
 
+class ProcessDetails(Artifact):
+    process: ProcessObservation
+    kind: DetailKind
+    items: list[TimelineRow]
+    total: int
+    next_offset: int | None
+
+
+ProcessIdentity = tuple[datetime, int, str]
+
+
 def _pid(value: JsonValue) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return None
+
+
+def _identity(event: Event) -> ProcessIdentity | None:
+    pid = _pid(event.data.get("pid"))
+    image = event.data.get("image")
+    if pid is None or not isinstance(image, str) or not image.strip():
+        return None
+    return event.wall_time.astimezone(UTC), pid, image
+
+
+def _observation(
+    index: int, event: Event, identity: ProcessIdentity
+) -> ProcessObservation:
+    capture, pid, image = identity
+    created, exited = event.data.get("created_at"), event.data.get("exited_at")
+    return ProcessObservation(
+        index=index,
+        captured_at=capture,
+        pid=pid,
+        image=image,
+        parent_pid=_pid(event.data.get("ppid")),
+        created_at=created if isinstance(created, str) else None,
+        exited_at=exited if isinstance(exited, str) else None,
+    )
 
 
 def process_page(
@@ -57,24 +94,12 @@ def process_page(
     details: dict[tuple[datetime, int, str, DetailKind], EvidenceCount] = {}
 
     for index, event in enumerate(events):
-        pid = _pid(event.data.get("pid"))
-        image = event.data.get("image")
-        if pid is None or not isinstance(image, str) or not image.strip():
+        identity = _identity(event)
+        if identity is None:
             continue
-        capture = event.wall_time.astimezone(UTC)
+        capture, pid, image = identity
         if (event.source, event.kind) == ("process", "process.snapshot"):
-            created, exited = event.data.get("created_at"), event.data.get("exited_at")
-            processes.append(
-                ProcessObservation(
-                    index=index,
-                    captured_at=capture,
-                    pid=pid,
-                    image=image,
-                    parent_pid=_pid(event.data.get("ppid")),
-                    created_at=created if isinstance(created, str) else None,
-                    exited_at=exited if isinstance(exited, str) else None,
-                )
-            )
+            processes.append(_observation(index, event, identity))
             pid_counts[capture, pid] += 1
             pid_indices[capture, pid] = index
         elif event.source == "memory" and (kind := DETAIL_KINDS.get(event.kind)):
@@ -110,4 +135,59 @@ def process_page(
         items=rows,
         total=len(matches),
         next_offset=offset + limit if offset + limit < len(matches) else None,
+    )
+
+
+def process_details(
+    path: Path, index: int, *, kind: DetailKind, offset: int, limit: int
+) -> ProcessDetails | None:
+    """Page through evidence from the selected capture and process identity."""
+    selected = read_timeline_page(path, index, 1).items
+    if not selected:
+        return None
+    event = selected[0].event
+    identity = _identity(event)
+    if (event.source, event.kind) != (
+        "process",
+        "process.snapshot",
+    ) or identity is None:
+        return None
+    process = _observation(index, event, identity)
+    parent_indices = []
+    matches = 0
+    total = 0
+    results: list[TimelineRow] = []
+    for row_index, related in enumerate(read_events(path)):
+        related_identity = _identity(related)
+        if related_identity is None:
+            continue
+        timestamp, pid, image = related_identity
+        if timestamp != process.captured_at:
+            continue
+        if (related.source, related.kind) == ("process", "process.snapshot"):
+            if pid == process.pid:
+                matches += 1
+            elif pid == process.parent_pid:
+                parent_indices.append(row_index)
+        elif (
+            related.source == "memory"
+            and DETAIL_KINDS.get(related.kind) == kind
+            and pid == process.pid
+            and image.casefold() == process.image.casefold()
+        ):
+            if offset <= total < offset + limit:
+                results.append(TimelineRow(index=row_index, event=related))
+            total += 1
+
+    process.ambiguous_pid = matches > 1
+    if process.ambiguous_pid:
+        results, total = [], 0
+    elif len(parent_indices) == 1:
+        process.parent_index = parent_indices[0]
+    return ProcessDetails(
+        process=process,
+        kind=kind,
+        items=results,
+        total=total,
+        next_offset=offset + limit if offset + limit < total else None,
     )

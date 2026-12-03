@@ -18,9 +18,10 @@
   {% include "pagination.html" %}
   {% for row in rows %}
     <article class="panel record">
-      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.image }}</a> · PID {{ row.pid }}</h2>
+      <h2><a href="/runs/{{ run.run_id }}/processes/{{ row.index }}">{{ row.image }}</a> · PID {{ row.pid }}</h2>
       <p class="muted">Captured {{ row.captured_at.isoformat() }}</p>
       <nav class="links" aria-label="Process evidence">
+        <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">Snapshot event</a>
         {% if row.parent_index is not none %}
           <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.parent_index }}#event-{{ row.parent_index }}">Parent PID {{ row.parent_pid }}</a>
         {% elif row.parent_pid is not none %}

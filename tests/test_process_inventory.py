@@ -73,3 +73,26 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         assert "DemoGame.exe" in browser.text and "DemoNew.exe" not in browser.text
         assert f"/runs/{run.name}/timeline?offset=3#event-3" in browser.text
         assert "2 memory region observations" in browser.text
+
+        details_path = f"/runs/{run.name}/processes/1"
+        assert f'href="{details_path}"' in browser.text
+        detail = client.get(details_path, params={"kind": "regions"})
+        assert detail.status_code == 200
+        assert f"/runs/{run.name}/timeline?offset=3#event-3" in detail.text
+        assert f"/runs/{run.name}/timeline?offset=4#event-4" in detail.text
+        assert f"/runs/{run.name}/processes/0" in detail.text
+
+        page = client.get(f"{api}/1", params={"kind": "regions", "limit": 1})
+        assert page.status_code == 200
+        assert page.json()["total"] == 2
+        assert page.json()["next_offset"] == 1
+        assert [item["index"] for item in page.json()["items"]] == [3]
+        later = client.get(f"{api}/1", params={"kind": "regions", "offset": 1})
+        assert [item["index"] for item in later.json()["items"]] == [4]
+        assert [item["index"] for item in client.get(f"{api}/1").json()["items"]] == [2]
+        assert client.get(f"{api}/6").json()["items"] == []
+        assert client.get(f"{api}/2").status_code == 404
+
+        ambiguous = client.get(f"{api}/8", params={"kind": "regions"}).json()
+        assert ambiguous["process"]["ambiguous_pid"]
+        assert ambiguous["items"] == []

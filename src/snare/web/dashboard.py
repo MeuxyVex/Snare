@@ -18,7 +18,7 @@ from snare.event_io import filter_timeline_page, read_events
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
-from snare.process_inventory import process_page
+from snare.process_inventory import DetailKind, process_details, process_page
 from snare.report.html import render_saved_run
 from snare.run_verification import verify_saved_run
 from snare.runs import (
@@ -214,6 +214,37 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             pagination_query=urlencode({"q": q}) if q else "",
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=data.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/processes/{index}", response_class=HTMLResponse)
+    def process_observations(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        kind: DetailKind = "modules",
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            details = process_details(
+                directory / "timeline.jsonl",
+                index,
+                kind=kind,
+                offset=offset,
+                limit=PAGE_SIZE,
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved process observations.", 422)
+        if details is None:
+            return message("Process observation not found.", 404)
+        page = TEMPLATES.get_template("process_details.html").render(
+            run=run,
+            details=details,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=details.next_offset,
+            pagination_query=urlencode({"kind": kind}),
         )
         return HTMLResponse(page, headers=HEADERS)
 

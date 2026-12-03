@@ -27,6 +27,8 @@ Use **Processes** to search saved memory snapshots by image name or PID.
 The view uses the capture timestamp and process identity to link available
 parent, module, and memory region observations. The first observation in
 each available group links back to the timeline.
+Select the process name to browse all modules or memory regions from that
+capture. Each row preserves its original timeline evidence index.
 
 After copying a run, use `uv run --locked snare runs verify "runs/<run_id>"` to
 check that its saved files can be parsed and its finding references resolve.

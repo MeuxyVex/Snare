@@ -13,7 +13,13 @@ from snare.event_io import TimelinePage, filter_timeline_page, read_events
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
-from snare.process_inventory import ProcessPage, process_page
+from snare.process_inventory import (
+    DetailKind,
+    ProcessDetails,
+    ProcessPage,
+    process_details,
+    process_page,
+)
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
 from snare.web.timeline_filters import TimelineFilterQuery
@@ -105,6 +111,29 @@ def saved_run_api(root: Path) -> APIRouter:
                 directory / "timeline.jsonl", offset, limit, filters
             )
             return page
+
+    @router.get("/{run_id}/processes/{index}")
+    def process_observations(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        kind: DetailKind = "modules",
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> ProcessDetails:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            details = process_details(
+                directory / "timeline.jsonl",
+                index,
+                kind=kind,
+                offset=offset,
+                limit=limit,
+            )
+        if details is None:
+            raise HTTPException(
+                404, detail="Process observation not found.", headers=CACHE_HEADERS
+            )
+        return details
 
     @router.get("/{run_id}/timeline/{index}/related")
     def relations(
