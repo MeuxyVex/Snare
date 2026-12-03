@@ -22,6 +22,12 @@ Use **Timeline** in the report to browse all observations or jump to a
 specific event index. Open **Network indicators** to see DNS, outbound IP,
 and TLS observations with links to their source rows and the JSON export.
 
+After copying a run, use `uv run --locked snare runs verify "runs/<run_id>"` to
+check that its saved files can be parsed and its finding references resolve.
+The verification reads the metadata, timeline, findings, and any marker file.
+It checks for the presence of other referenced files without reading them.
+The command exits with status 1 if it encounters an issue.
+
 To save the report directly, capture the directory printed by
 `snare runs import-recording` and pass it to `snare report run`:
 

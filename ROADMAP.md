@@ -388,11 +388,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.22 Compare private executable regions in recorded memory inventories
+### [x] P2.22 Compare private executable regions in recorded memory inventories
 
 - **Depends on:** P2.18, P2.20
 - **Deliverables:** Import Volatility VAD metadata and report additional private executable regions for process images covered by the reference capture.
 - **Acceptance:** Synthetic reference and observed captures distinguish new executable regions from relocated equivalents and rows with incomplete evidence. Reports link to the original region observation.
+- **Done:** 2026-12-03, commit `0d0cdd8`. Verified the recorded workflow, malformed inventory handling, and mocked Volatility invocation.
+
+### [~] P2.23 Verify saved analysis files and evidence references
+
+- **Depends on:** P2.15, P3.8, P6.7
+- **Deliverables:** Validate saved run data and report unresolved evidence references through the CLI and local JSON API.
+- **Acceptance:** Valid runs are readable without changing saved files. Missing evidence and duplicate IDs are reported, and links outside the run cannot satisfy an evidence reference.
 
 ---
 

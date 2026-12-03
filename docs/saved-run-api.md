@@ -10,6 +10,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}` | Metadata for one saved run |
 | `/api/v1/runs/{run_id}/findings` | The run's findings and their evidence references |
 | `/api/v1/runs/{run_id}/indicators` | [Observed network indicators](recorded-workflow.md#export-observed-network-indicators) with their timeline references |
+| `/api/v1/runs/{run_id}/verification` | Run file counts and a report of duplicate finding IDs or unresolved evidence |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 
 For example, use PowerShell to read the run list and then inspect the findings
@@ -33,3 +34,6 @@ range from 1 to 500.
 An unknown or unpublished run returns HTTP 404. Missing or invalid saved
 artifacts for a published run return HTTP 422. The API binds to loopback with
 the dashboard and provides read-only routes for local clients.
+
+The verification route reports evidence issues in the response with
+`"ok": false`. It returns HTTP 422 when a run file cannot be read or parsed.

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from snare.event_io import TimelinePage, read_events, read_timeline_page
 from snare.models import Finding, Run
 from snare.network.indicators import IndicatorExport, collect_indicators
+from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
@@ -64,6 +65,12 @@ def saved_run_api(root: Path) -> APIRouter:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
             return collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
+
+    @router.get("/{run_id}/verification")
+    def verification(run_id: str) -> RunVerification:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl", "findings.json")
+            return verify_saved_run(directory, run_id)
 
     @router.get("/{run_id}/timeline")
     def timeline(
