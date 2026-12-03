@@ -395,11 +395,12 @@ runs/<run_id>/
 - **Acceptance:** Synthetic reference and observed captures distinguish new executable regions from relocated equivalents and rows with incomplete evidence. Reports link to the original region observation.
 - **Done:** 2026-12-03, commit `0d0cdd8`. Verified the recorded workflow, malformed inventory handling, and mocked Volatility invocation.
 
-### [~] P2.23 Verify saved analysis files and evidence references
+### [x] P2.23 Verify saved analysis files and evidence references
 
 - **Depends on:** P2.15, P3.8, P6.7
 - **Deliverables:** Validate saved run data and report unresolved evidence references through the CLI and local JSON API.
 - **Acceptance:** Valid runs are readable without changing saved files. Missing evidence and duplicate IDs are reported, and links outside the run cannot satisfy an evidence reference.
+- **Done:** 2026-12-03, commit `9aaeab5`. Verified CLI and API responses and handling of damaged files.
 
 ---
 
@@ -559,6 +560,14 @@ runs/<run_id>/
 - **Deliverables:** Import Zeek TLS logs, preserve recorded fingerprints, and export outbound TLS observations with timeline evidence.
 - **Acceptance:** Existing manifests stay usable. TLS log imports and capture replays preserve optional fields, classify direction, and reject malformed logs before publishing a timeline.
 - **Done:** 2026-12-03, commit `69c4016`. Verified synthetic logs, manifest imports, and mocked Zeek replay.
+
+---
+
+### [~] P4.12 Correlate recorded network evidence
+
+- **Depends on:** P4.10, P4.11, P7.9
+- **Deliverables:** Preserve recorded Community IDs and let analysts navigate between network events related by Community ID or Zeek connection UID.
+- **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
 
 ---
 

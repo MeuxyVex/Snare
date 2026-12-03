@@ -1,0 +1,78 @@
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from snare.models import Event
+from snare.network.correlation import NetworkRelations, related_network_events
+from snare.runs import load_run, save_run
+from snare.web.dashboard import create_dashboard
+
+METADATA = Path(__file__).parent / "fixtures" / "memory" / "recorded-run.json"
+FLOW_ID = "1:AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+OTHER_ID = "1:BBBBBBBBBBBBBBBBBBBBBBBBBBB="
+
+
+def _event(kind: str, second: int, **data: str) -> Event:
+    return Event(
+        source="network",
+        kind=kind,
+        t_ns=second * 1_000_000_000,
+        wall_time=datetime(2026, 11, 30, 12, tzinfo=UTC) + timedelta(seconds=second),
+        data={**data, "destination_ip": "198.51.100.20"},
+    )
+
+
+def test_tls_and_suricata_link_through_the_zeek_connection(tmp_path: Path) -> None:
+    run = save_run(
+        tmp_path,
+        load_run(METADATA),
+        [
+            _event("network.tls", 0, uid="local-connection"),
+            _event("network.flow", 1, uid="local-connection", community_id=FLOW_ID),
+            _event("network.suricata_alert", 2, community_id=FLOW_ID),
+            _event("network.suricata_alert", 3, community_id=OTHER_ID),
+            _event("network.suricata_alert", 300, community_id=FLOW_ID),
+        ],
+        [],
+    )
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        url = f"/api/v1/runs/{run.name}/timeline/0/related"
+        result = client.get(url)
+        assert result.status_code == 200
+        correlation = NetworkRelations.model_validate(result.json())
+        assert correlation.total == 2
+        assert [entry.row.index for entry in correlation.related] == [1, 2]
+        assert correlation.related[1].matched_by == ["community_id"]
+        reverse = client.get(f"/api/v1/runs/{run.name}/timeline/2/related")
+        assert [x["row"]["index"] for x in reverse.json()["related"]] == [0, 1]
+        assert (
+            client.get(f"/api/v1/runs/{run.name}/timeline/5/related").status_code == 404
+        )
+
+        browser_url = f"/runs/{run.name}/timeline/0/related"
+        timeline = client.get(f"/runs/{run.name}/timeline")
+        assert f'href="{browser_url}"' in timeline.text
+        report = client.get(browser_url)
+        assert report.status_code == 200
+        assert f"/runs/{run.name}/timeline?offset=2#event-2" in report.text
+        assert "Community ID" in report.text
+
+
+def test_overlapping_flow_ids_do_not_bridge_multiple_zeek_connections(
+    tmp_path: Path,
+) -> None:
+    run = save_run(
+        tmp_path,
+        load_run(METADATA),
+        [
+            _event("network.suricata_alert", 0, community_id=FLOW_ID),
+            _event("network.flow", 1, uid="conn-a", community_id=FLOW_ID),
+            _event("network.flow", 2, uid="conn-b", community_id=FLOW_ID),
+            _event("network.tls", 3, uid="conn-a"),
+        ],
+        [],
+    )
+    result = related_network_events(run / "timeline.jsonl", 0)
+    assert result is not None
+    assert [entry.row.index for entry in result.related] == [1, 2]

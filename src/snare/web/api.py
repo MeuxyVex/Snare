@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import Path as UrlPath
 
 from snare.event_io import TimelinePage, read_events, read_timeline_page
 from snare.models import Finding, Run
+from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
@@ -81,5 +83,18 @@ def saved_run_api(root: Path) -> APIRouter:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
             return read_timeline_page(directory / "timeline.jsonl", offset, limit)
+
+    @router.get("/{run_id}/timeline/{index}/related")
+    def relations(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 1)]
+    ) -> NetworkRelations:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            result = related_network_events(directory / "timeline.jsonl", index)
+        if result is None:
+            raise HTTPException(
+                404, detail="Timeline event not found.", headers=CACHE_HEADERS
+            )
+        return result
 
     return router

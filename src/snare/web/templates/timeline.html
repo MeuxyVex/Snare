@@ -18,6 +18,9 @@
     <article class="panel record" id="event-{{ row.index }}">
       <h2><a href="?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a> · <code>{{ row.event.kind }}</code></h2>
       <p class="muted">{{ row.event.source }} · {{ row.event.wall_time.isoformat() }} · {{ row.event.t_ns }} ns</p>
+      {% if has_network_keys(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/related">Related network events</a></p>
+      {% endif %}
       <details{% if loop.first %} open{% endif %}>
         <summary>Event data</summary>
         <pre><code>{{ row.event.data | tojson(indent=2) }}</code></pre>

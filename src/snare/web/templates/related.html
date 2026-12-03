@@ -1,0 +1,31 @@
+{% extends "runs.html" %}
+{% set index = result.selected.index %}
+{% block title %}Related network events{% endblock %}
+{% block heading %}Related network events{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">← Event #{{ index }}</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/timeline/{{ index }}/related">JSON</a>
+  </nav>
+  <p class="muted">{{ result.selected.event.kind }} · {{ result.selected.event.wall_time.isoformat() }}</p>
+{% endblock %}
+{% block content %}
+  {% if result.related %}
+    <p class="muted">{{ result.related | length }} of {{ result.total }} related events within {{ result.window_seconds }} seconds.</p>
+    <ul class="panel event-list">
+    {% for match in result.related %}
+      {% set row = match.row %}
+      <li>
+        <div>
+          <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }} · {{ row.event.kind }}</a>
+          <p class="muted">{{ row.event.wall_time.isoformat() }}</p>
+        </div>
+        {% set labels = {"community_id": "Community ID", "zeek_uid": "Zeek UID"} %}
+        <span>{% for key in match.matched_by %}{{ labels[key] }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No recorded events share a network identifier within {{ result.window_seconds }} seconds.</p>
+  {% endif %}
+{% endblock %}

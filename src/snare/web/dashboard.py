@@ -7,12 +7,14 @@ from typing import Annotated
 import typer
 import uvicorn
 from fastapi import FastAPI, Query
+from fastapi import Path as UrlPath
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
 from snare.event_io import read_events, read_timeline_page
+from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
 from snare.report.html import render_saved_run
 from snare.runs import (
@@ -106,7 +108,24 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             offset=offset,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=items.next_offset,
+            has_network_keys=network_keys,
         )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline/{index}/related", response_class=HTMLResponse)
+    def related_events(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 1)]
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            result = related_network_events(directory / "timeline.jsonl", index)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        if result is None:
+            return message("Timeline event not found.", 404)
+        page = TEMPLATES.get_template("related.html").render(run=run, result=result)
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/indicators", response_class=HTMLResponse)

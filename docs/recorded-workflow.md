@@ -156,3 +156,18 @@ of compromise. The same export is available through the
 Select two saved runs on the dashboard to compare their DNS and TLS
 indicators. Each link opens the first matching timeline row in that run.
 Use the individual indicator views to see the full lists.
+
+## Correlate Zeek and Suricata events
+
+On a timeline row, open **Related network events** to find observations
+within 120 seconds with the same recorded Zeek connection UID or Community
+ID. When a matching flow record provides both identifiers, Snare can link
+a TLS event to a Suricata alert. If several connection IDs share a Community
+ID in that window, Snare shows the direct matches and skips the ambiguous link.
+
+For captures replayed with Zeek, add `--community-id` to
+`snare network import-pcap` to enable the default Zeek Community ID policy.
+For Suricata, enable `community-id` in the EVE logger and use the same seed.
+Use the same capture for both tools and confirm the timestamps before
+interpreting the matches. A Community ID can recur when endpoints reuse the
+same flow tuple. [Zeek policy](https://docs.zeek.org/en/master/scripts/policy/protocols/conn/community-id-logging.zeek.html) · [Suricata EVE configuration](https://docs.suricata.io/en/suricata-7.0.15/output/eve/eve-json-output.html) · [Community ID specification](https://github.com/corelight/community-id-spec)

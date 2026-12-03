@@ -48,6 +48,7 @@ class EveAlert(EveEntry):
     dest_ip: IPvAnyAddress | None = None
     dest_port: Port | None = None
     proto: str | None = None
+    community_id: str | None = None
     pcap_cnt: PositiveInt | None = None
 
     def to_event(self) -> Event:
@@ -58,6 +59,7 @@ class EveAlert(EveEntry):
             destination_ip=str(self.dest_ip) if self.dest_ip is not None else None,
             destination_port=self.dest_port,
             protocol=self.proto.casefold() if self.proto else None,
+            community_id=self.community_id,
             packet_number=self.pcap_cnt,
         )
         return Event(

@@ -36,6 +36,7 @@ class ZeekRecord(BaseModel):
     origin_port: Port | None = Field(default=None, alias="id.orig_p")
     responder_port: Port | None = Field(default=None, alias="id.resp_p")
     proto: str | None = None
+    community_id: str | None = None
 
 
 class Connection(ZeekRecord):
@@ -110,6 +111,7 @@ def _event(stamp: int, origin: int, row: ZeekRecord, guest_ips: set[Address]) ->
         "source_port": row.origin_port,
         "destination_port": row.responder_port,
         "protocol": row.proto,
+        "community_id": row.community_id,
         "direction": direction,
     }
     if isinstance(row, Connection):
@@ -197,6 +199,10 @@ def import_pcap(
     guest_ip: GuestIpOption = None,
     config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
     timeout: Annotated[int, typer.Option(min=1, max=3600)] = 120,
+    community_id: Annotated[
+        bool,
+        typer.Option(help="Enable Zeek Community ID logging with the default seed."),
+    ] = False,
 ) -> None:
     """Run Zeek on a saved PCAP file and print its normalized timeline."""
     try:
@@ -205,8 +211,11 @@ def import_pcap(
         zeek = find_analysis_tool("zeek", config)
         with TemporaryDirectory(prefix="snare-zeek-") as temp:
             directory = Path(temp)
+            command = [zeek, "-r", str(source), "LogAscii::use_json=T"]
+            if community_id:
+                command.append("policy/protocols/conn/community-id-logging")
             run_tool(
-                [zeek, "-r", str(source), "LogAscii::use_json=T"],
+                command,
                 label="Zeek",
                 timeout=timeout,
                 directory=directory,

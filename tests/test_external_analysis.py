@@ -12,16 +12,21 @@ RUNNER = CliRunner()
 FIXTURE = Path(__file__).parent / "fixtures"
 
 
+@pytest.mark.parametrize("community_id", [False, True])
 def test_packet_capture_has_fixed_offline_command_and_temp_logs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    community_id: bool,
 ) -> None:
     capture = tmp_path / "trace with spaces.pcapng"
     capture.write_bytes(bytes.fromhex("0a0d0d0a"))
     directories: list[Path] = []
 
     def run(args: list[str], *, label: str, timeout: int, directory: Path) -> str:
-        assert args == ["zeek", "-r", str(capture.resolve()), "LogAscii::use_json=T"]
+        expected = ["zeek", "-r", str(capture.resolve()), "LogAscii::use_json=T"]
+        if community_id:
+            expected.append("policy/protocols/conn/community-id-logging")
+        assert args == expected
         assert label == "Zeek" and timeout == 120
         assert directory != capture.parent and directory.is_dir()
         directories.append(directory)
@@ -32,9 +37,8 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
 
     monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
     monkeypatch.setattr("snare.network.zeek.run_tool", run)
-    result = RUNNER.invoke(
-        app, ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
-    )
+    args = ["network", "import-pcap", str(capture), "--guest-ip", "192.0.2.10"]
+    result = RUNNER.invoke(app, args + (["--community-id"] if community_id else []))
     assert result.exit_code == 0, result.output
     events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
     assert len(events) == 5
