@@ -9,11 +9,13 @@ from typing import Literal
 from snare.config import load_config
 
 
-def find_analysis_tool(tool: Literal["volatility", "zeek"], config: Path | None) -> str:
-    command = "vol" if tool == "volatility" else "zeek"
+def find_analysis_tool(
+    tool: Literal["volatility", "zeek", "suricata"], config: Path | None
+) -> str:
+    command: str = "vol" if tool == "volatility" else tool
     if config is not None:
         tools = load_config(config).tools
-        command = tools.volatility if tool == "volatility" else tools.zeek
+        command = str(getattr(tools, tool))
         if "/" in command or "\\" in command or Path(command).drive:
             command = str(config.resolve().parent / command)
     found = shutil.which(command)

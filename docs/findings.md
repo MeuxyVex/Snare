@@ -9,6 +9,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | `access.cross_process` | The recorded event shows a process opening a handle that grants read or write access to another process. It does not establish that a read or write occurred. |
 | `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
 | `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |
+| `network.suricata_alert` | One more Suricata alert occurrence was recorded for the same rule generator, signature ID, source IP, destination IP, destination port, and protocol. Snare reports it as informational and preserves the engine's classification and severity for review. |
 | `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |
 | `module.new` | One more occurrence of a named module was recorded for a process image. Comparison uses the process name, module name and recorded path. It does not identify how a module was loaded. |
 | `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |

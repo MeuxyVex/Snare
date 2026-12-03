@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, IPvAnyAddress, JsonValue, ValidationError
 
 from snare.external import find_analysis_tool, run_tool
 from snare.models import Event
+from snare.network.pcap import packet_capture
 
 EpochSeconds = Annotated[Decimal, Field(ge=0, le=253402300799, allow_inf_nan=False)]
 Port = Annotated[int, Field(strict=True, ge=0, le=65535)]
@@ -22,7 +23,6 @@ LogType = Literal["conn", "dns"]
 Address = IPv4Address | IPv6Address
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NANOSECONDS = 1_000_000_000
-PCAP_HEADERS = {"a1b2c3d4", "d4c3b2a1", "a1b23c4d", "4d3cb2a1", "0a0d0d0a"}
 GuestIpOption = Annotated[
     list[str] | None, typer.Option(help="Guest address for classifying direction.")
 ]
@@ -160,12 +160,7 @@ def import_pcap(
     """Run Zeek on a saved PCAP file and print its normalized timeline."""
     try:
         guest_ips = {ip_address(address) for address in guest_ip or []}
-        source = capture.resolve(strict=True)
-        if not source.is_file():
-            raise ValueError("Expected a regular PCAP or PCAPNG file.")
-        with source.open("rb") as stream:
-            if stream.read(4).hex() not in PCAP_HEADERS:
-                raise ValueError("The capture does not have a PCAP or PCAPNG header.")
+        source = packet_capture(capture)
         zeek = find_analysis_tool("zeek", config)
         with TemporaryDirectory(prefix="snare-zeek-") as temp:
             directory = Path(temp)

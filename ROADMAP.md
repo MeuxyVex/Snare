@@ -465,6 +465,7 @@ runs/<run_id>/
 - **Goal:** Signature-based detection on the captured traffic.
 - **Deliverables:** `src/snare/network/suricata.py`: run Suricata offline with ET Open rules (vendored path configurable); parse `eve.json` alerts into Events; findings `network.suricata_alert` with signature id and classification.
 - **Acceptance:** A canned PCAP containing a benign EICAR-over-HTTP flow triggers at least one alert in the Event stream.
+- **Progress:** Offline replay and EVE import are implemented in P4.10. Full acceptance still requires a real Suricata replay with the selected ruleset.
 
 ### [ ] P4.4 TLS fingerprints and decryption
 - **Depends on:** P4.2
@@ -505,6 +506,15 @@ runs/<run_id>/
 - **Deliverables:** A comparison key for large outbound flows, regression tests, and finding guidance.
 - **Acceptance:** A stable remote endpoint and protocol match despite different UIDs, originator ports, or byte totals above the threshold. Small flows do not suppress large ones.
 - **Done:** 2026-11-30, commit 434a0a1. Verified stable endpoint matching and the threshold boundary.
+
+---
+
+### [x] P4.10 Import recorded Suricata alerts
+
+- **Depends on:** P4.6, P2.20
+- **Deliverables:** Normalize alerts from existing EVE logs and surface additional alerts in saved comparisons and reports. Provide offline PCAP replay through a configured Suricata executable.
+- **Acceptance:** Synthetic mixed EVE logs produce sorted events with signature and packet metadata. Equivalent baseline alerts suppress matching occurrences. Malformed input fails before publishing a run.
+- **Done:** 2026-12-03, commit `02623a4`. Verified EVE import and saved reports end to end, and offline replay with a simulated Suricata executable.
 
 ---
 

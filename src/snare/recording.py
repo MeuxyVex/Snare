@@ -17,6 +17,7 @@ from pydantic import (
 from snare.acquisition.volatility import snapshot_events
 from snare.event_io import rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
+from snare.network.suricata import eve_events
 from snare.network.zeek import zeek_events
 from snare.profiles import load_profile
 from snare.runs import load_run
@@ -31,6 +32,7 @@ class Session(Artifact):
     dlllist: NonEmptyStr | None = None
     verinfo: NonEmptyStr | None = None
     dns: NonEmptyStr | None = None
+    eve: NonEmptyStr | None = None
 
     def events(self, directory: Path) -> Iterator[Event]:
         yield from snapshot_events(
@@ -46,6 +48,8 @@ class Session(Artifact):
             )
         dns = directory / self.dns if self.dns is not None else None
         yield from zeek_events(directory / self.conn, dns, set(self.guest_ips))
+        if self.eve is not None:
+            yield from eve_events(directory / self.eve)
 
 
 class Recording(Artifact):
@@ -56,7 +60,7 @@ class Recording(Artifact):
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
-        for field in ("dlllist", "verinfo", "dns"):
+        for field in ("dlllist", "verinfo", "dns", "eve"):
             if (getattr(self.baseline, field) is None) != (
                 getattr(self.observed, field) is None
             ):
@@ -80,7 +84,7 @@ def import_recording(
     ] = Path("runs"),
     profile: ProfileOption = None,
 ) -> None:
-    """Compare recorded Volatility and Zeek exports and save the observed run."""
+    """Compare recorded memory and network exports and save the observed run."""
     try:
         with manifest.open("rb") as stream:
             recording = Recording.model_validate(tomllib.load(stream))
