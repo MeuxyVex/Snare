@@ -40,6 +40,19 @@ def load_run(path: Path, *, expected_id: str | None = None) -> Run:
     return run
 
 
+def open_local_run(root: Path, run_id: str, *artifacts: str) -> tuple[Path, Run]:
+    """Open a published run with regular files for the requested artifacts."""
+    directory = local_run_directory(root, run_id, ("metadata.json", *artifacts))
+    metadata = directory / "metadata.json"
+    if not metadata.exists():
+        raise FileNotFoundError(run_id)
+    if not metadata.is_file() or any(
+        not (directory / name).is_file() for name in artifacts
+    ):
+        raise ValueError("Missing or invalid run artifact")
+    return directory, load_run(metadata, expected_id=run_id)
+
+
 def load_findings(path: Path) -> list[Finding]:
     return FINDINGS.validate_json(path.read_bytes())
 

@@ -17,6 +17,10 @@ Open the evidence links to see the corresponding timeline
 rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
 
+Use **Timeline** in the report to browse all observations or jump to a
+specific event index. Open **Network indicators** to see DNS, outbound IP,
+and TLS observations with links to their source rows and the JSON export.
+
 To save the report directly, capture the directory printed by
 `snare runs import-recording` and pass it to `snare report run`:
 

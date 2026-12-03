@@ -2,30 +2,19 @@
 
 import sys
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
-from itertools import islice
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from snare.event_io import read_events
-from snare.models import Artifact, Event, Finding, Run
+from snare.event_io import TimelinePage, read_events, read_timeline_page
+from snare.models import Finding, Run
 from snare.network.indicators import IndicatorExport, collect_indicators
-from snare.runs import list_runs, load_findings, load_run, local_run_directory
+from snare.runs import list_runs, load_findings, open_local_run
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
 MAX_PAGE_SIZE = 500
-
-
-class TimelineRow(Artifact):
-    index: int
-    event: Event
-
-
-class TimelinePage(Artifact):
-    items: list[TimelineRow]
-    next_offset: int | None
 
 
 def _no_store(response: Response) -> None:
@@ -47,19 +36,11 @@ def saved_run_api(root: Path) -> APIRouter:
 
     def open_run(run_id: str, *artifacts: str) -> tuple[Path, Run]:
         try:
-            directory = local_run_directory(root, run_id, ("metadata.json", *artifacts))
-            metadata = directory / "metadata.json"
-            if not metadata.exists():
-                raise FileNotFoundError(run_id)
+            return open_local_run(root, run_id, *artifacts)
         except FileNotFoundError as error:
             raise HTTPException(
                 404, detail="Saved run not found.", headers=CACHE_HEADERS
             ) from error
-        if not metadata.is_file() or any(
-            not (directory / name).is_file() for name in artifacts
-        ):
-            raise ValueError("Missing or invalid run artifact")
-        return directory, load_run(metadata, expected_id=run_id)
 
     @router.get("")
     def runs() -> list[Run]:
@@ -92,14 +73,6 @@ def saved_run_api(root: Path) -> APIRouter:
     ) -> TimelinePage:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
-            with closing(read_events(directory / "timeline.jsonl")) as events:
-                page = list(islice(events, offset, offset + limit + 1))
-        return TimelinePage(
-            items=[
-                TimelineRow(index=index, event=event)
-                for index, event in enumerate(page[:limit], offset)
-            ],
-            next_offset=offset + limit if len(page) > limit else None,
-        )
+            return read_timeline_page(directory / "timeline.jsonl", offset, limit)
 
     return router

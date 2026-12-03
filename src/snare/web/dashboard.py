@@ -1,19 +1,27 @@
 """Serve a read-only local dashboard for saved analyses."""
 
+import sys
 from pathlib import Path
 from typing import Annotated
 
 import typer
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.compare import compare_findings
-from snare.event_io import read_events
+from snare.event_io import read_events, read_timeline_page
+from snare.network.indicators import collect_indicators
 from snare.report.html import render_saved_run
-from snare.runs import list_runs, load_findings, load_run, local_run_directory
+from snare.runs import (
+    list_runs,
+    load_findings,
+    load_run,
+    local_run_directory,
+    open_local_run,
+)
 from snare.web.api import saved_run_api
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
@@ -28,6 +36,8 @@ HEADERS = {
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     ),
 }
+PAGE_SIZE = 30
+PageOffset = Annotated[int, Query(ge=0, le=sys.maxsize - PAGE_SIZE - 1)]
 
 
 def _timeline(directory: Path) -> TimelineSummary | None:
@@ -79,6 +89,44 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             return message(
                 "Could not open this run. Check its saved analysis files.", 422
             )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline", response_class=HTMLResponse)
+    def timeline(run_id: str, offset: PageOffset = 0) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            items = read_timeline_page(directory / "timeline.jsonl", offset, PAGE_SIZE)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        page = TEMPLATES.get_template("timeline.html").render(
+            run=run,
+            rows=items.items,
+            offset=offset,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=items.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/indicators", response_class=HTMLResponse)
+    def indicators(run_id: str, offset: PageOffset = 0) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            data = collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        page = TEMPLATES.get_template("indicators.html").render(
+            run=run,
+            rows=data.indicators[offset : offset + PAGE_SIZE],
+            total=len(data.indicators),
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE
+            if offset + PAGE_SIZE < len(data.indicators)
+            else None,
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/compare", response_class=HTMLResponse)

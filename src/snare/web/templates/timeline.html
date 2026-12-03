@@ -1,0 +1,30 @@
+{% extends "runs.html" %}
+{% block title %}Timeline{% endblock %}
+{% block heading %}Timeline{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Report</a>
+    <a href="/runs/{{ run.run_id }}/indicators">Network indicators</a>
+  </nav>
+  <p class="muted run-id">{{ run.run_id }}</p>
+{% endblock %}
+{% block content %}
+  <form class="jump" method="get" action="/runs/{{ run.run_id }}/timeline">
+    <label>Go to event index <input name="offset" type="number" min="0" step="1" value="{{ offset }}" required></label>
+    <button type="submit">Go</button>
+  </form>
+  {% include "pagination.html" %}
+  {% for row in rows %}
+    <article class="panel record" id="event-{{ row.index }}">
+      <h2><a href="?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a> · <code>{{ row.event.kind }}</code></h2>
+      <p class="muted">{{ row.event.source }} · {{ row.event.wall_time.isoformat() }} · {{ row.event.t_ns }} ns</p>
+      <details{% if loop.first %} open{% endif %}>
+        <summary>Event data</summary>
+        <pre><code>{{ row.event.data | tojson(indent=2) }}</code></pre>
+      </details>
+    </article>
+  {% else %}
+    <p class="muted">No recorded events at this offset.</p>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

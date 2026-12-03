@@ -529,11 +529,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.11 Import recorded TLS metadata
+### [x] P4.11 Import recorded TLS metadata
 
 - **Depends on:** P4.6, P4.8, P3.11
 - **Deliverables:** Import Zeek TLS logs, preserve recorded fingerprints, and export outbound TLS observations with timeline evidence.
 - **Acceptance:** Existing manifests stay usable. TLS log imports and capture replays preserve optional fields, classify direction, and reject malformed logs before publishing a timeline.
+- **Done:** 2026-12-03, commit `69c4016`. Verified synthetic logs, manifest imports, and mocked Zeek replay.
 
 ---
 
@@ -679,6 +680,14 @@ runs/<run_id>/
 - **Deliverables:** Timeline previews and destination overlap in the local comparison view, with tests.
 - **Acceptance:** Both event previews use time relative to their own first event. Destination overlap uses the full recorded timelines. Missing or invalid timelines leave the findings comparison available.
 - **Done:** 2026-11-30, commit 4ec61d0. Verified the local comparison on Python 3.11 and 3.13.
+
+---
+
+### [~] P7.9 Browse saved timeline evidence and network indicators
+
+- **Depends on:** P6.7, P3.11, P7.6
+- **Deliverables:** Paginated HTML timeline and indicator views from a saved run's dashboard report.
+- **Acceptance:** Analysts can navigate beyond the first page and open the original row of a network indicator. Missing and invalid artifacts return the appropriate dashboard error.
 
 ---
 

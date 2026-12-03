@@ -270,6 +270,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Resolve game symbols and data structures and align live events on the host clock.
 - [ ] **Phase 3 · Interface and network**
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
+  - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
   - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
   - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. The offline PCAP replay wrapper was tested with simulated Suricata output.
   - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.

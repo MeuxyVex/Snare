@@ -2,12 +2,24 @@
 
 from codecs import BOM_UTF8
 from collections.abc import Generator, Iterable, Iterator
+from contextlib import closing
 from datetime import UTC
+from itertools import islice
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from snare.models import Event
+from snare.models import Artifact, Event
+
+
+class TimelineRow(Artifact):
+    index: int
+    event: Event
+
+
+class TimelinePage(Artifact):
+    items: list[TimelineRow]
+    next_offset: int | None
 
 
 def read_events(path: Path) -> Generator[Event, None, None]:
@@ -45,6 +57,19 @@ def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]
         for index, event in enumerate(read_events(path))
         for ref in by_index.get(str(index), ())
     }
+
+
+def read_timeline_page(path: Path, offset: int, limit: int) -> TimelinePage:
+    """Read a bounded page with stable, zero-based evidence indices."""
+    with closing(read_events(path)) as events:
+        page = list(islice(events, offset, offset + limit + 1))
+    return TimelinePage(
+        items=[
+            TimelineRow(index=index, event=event)
+            for index, event in enumerate(page[:limit], offset)
+        ],
+        next_offset=offset + limit if len(page) > limit else None,
+    )
 
 
 def merge_recorded_events(paths: Iterable[Path]) -> Iterator[Event]:
