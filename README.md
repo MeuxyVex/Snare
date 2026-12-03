@@ -279,6 +279,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
   - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
   - [x] Browse the recorded modules and memory regions of an individual process snapshot.
+  - [x] Browse recorded Windows threads under the process identified by their capture time and PID.
   - [x] Verify saved evidence and download a standalone HTML report from the dashboard.
   - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
   - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.

@@ -14,7 +14,7 @@
 {% endblock %}
 {% block content %}
   <nav class="links" aria-label="Observation type">
-    {% for kind, label in [("modules", "Modules"), ("regions", "Memory regions")] %}
+    {% for kind, label in [("modules", "Modules"), ("regions", "Memory regions"), ("threads", "Threads")] %}
       <a href="?kind={{ kind }}"{% if kind == details.kind %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
     <a href="/api/v1/runs/{{ run.run_id }}/processes/{{ details.process.index }}?kind={{ details.kind }}">JSON</a>
@@ -30,7 +30,7 @@
       {% set data = row.event.data %}
       <h2>
         <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a>
-        · {% if details.kind == "modules" %}{{ data.module or "Unnamed module" }}{% else %}{{ data.start or "Unknown address" }} · {{ data.protection or "Unknown protection" }}{% endif %}
+        · {% if details.kind == "modules" %}{{ data.module or "Unnamed module" }}{% elif details.kind == "threads" %}Thread {{ data.tid }}{% else %}{{ data.start or "Unknown address" }} · {{ data.protection or "Unknown protection" }}{% endif %}
       </h2>
       {% if data.path %}<p><code>{{ data.path }}</code></p>{% endif %}
       {% if data.path is string and file_path_key(data.path) %}

@@ -22,6 +22,7 @@
       <p class="muted">Captured {{ row.captured_at.isoformat() }}</p>
       <nav class="links" aria-label="Process evidence">
         <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">Snapshot event</a>
+        {% if row.threads %}<a href="/runs/{{ run.run_id }}/processes/{{ row.index }}?kind=threads">{{ row.threads.count }} {{ "thread" if row.threads.count == 1 else "threads" }}</a>{% endif %}
         {% if row.parent_index is not none %}
           <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.parent_index }}#event-{{ row.parent_index }}">Parent PID {{ row.parent_pid }}</a>
         {% elif row.parent_pid is not none %}

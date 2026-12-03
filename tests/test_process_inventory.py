@@ -25,6 +25,9 @@ def _rows() -> list[Event]:
         (1, "process.snapshot", {"pid": 50, "image": "DemoA.exe"}),
         (1, "process.snapshot", {"pid": 50, "image": "DemoB.exe"}),
         (1, "memory.vad_snapshot", {"pid": 50, "image": "DemoA.exe"}),
+        (0, "memory.thread_snapshot", {"pid": 42, "tid": 901}),
+        (1, "memory.thread_snapshot", {"pid": 42, "tid": 902}),
+        (1, "memory.thread_snapshot", {"pid": 50, "tid": 903}),
     ]
     origin = datetime(2026, 11, 30, 12, tzinfo=UTC)
     return [
@@ -96,3 +99,6 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         ambiguous = client.get(f"{api}/8", params={"kind": "regions"}).json()
         assert ambiguous["process"]["ambiguous_pid"]
         assert ambiguous["items"] == []
+        threads = client.get(f"{api}/1", params={"kind": "threads"}).json()
+        assert [row["event"]["data"]["tid"] for row in threads["items"]] == [901]
+        assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []

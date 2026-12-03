@@ -78,7 +78,7 @@ Invoke-Item -LiteralPath "$runs/report.html"
 4. Record `memory_observed_at` with the actual time and UTC offset of each
    memory capture. Use synchronized clocks within each session as described
    in the [lab guide](lab-setup.md). For comparable coverage, include each
-   optional export (`dlllist`, `modules`, `vadinfo`, `verinfo`, `dns`, `ssl`,
+   optional export (`dlllist`, `modules`, `threads`, `vadinfo`, `verinfo`, `dns`, `ssl`,
    `http`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
    and use the same rules and configuration for both captures. Add
@@ -149,6 +149,18 @@ Add `vadinfo` in both manifest sections for a comparison. When Volatility
 and local symbols are available, `snare memory inspect-dump --plugin vadinfo`
 can also read the metadata from a saved dump. The report links each additional
 private executable region to the recorded address range and protection.
+
+## Inspect recorded Windows threads
+
+Import the JSON output of the [Volatility threads plugin](https://volatility3.readthedocs.io/en/stable/volatility3.plugins.windows.threads.html):
+
+```powershell
+uv run --locked snare memory import-threads threads.json --observed-at 2026-11-30T12:00:00Z
+```
+
+Add `threads` to both manifest sections. Use **Processes → Threads** in the
+dashboard to browse the thread IDs, recorded start addresses, and available
+timestamps. Thread ownership is scoped to a unique process PID in that capture.
 
 ## Inspect Suricata alerts separately
 

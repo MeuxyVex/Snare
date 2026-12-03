@@ -38,7 +38,7 @@ range from 1 to 500.
 The timeline route also accepts `source`, `kind`, and numeric `pid` filters.
 An `offset` or `next_offset` always refers to the original timeline row.
 Keep the same filters when requesting the next page.
-For process detail, select `kind=modules` or `kind=regions`. Its offsets count
+For process detail, select `kind=modules`, `kind=regions`, or `kind=threads`. Its offsets count
 matching observations, and each returned item includes its original timeline index.
 The file view accepts `q` to search paths or digests and `path` to restrict
 results to one exact Windows guest path, with case and slash direction normalized.

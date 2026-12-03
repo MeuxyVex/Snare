@@ -11,10 +11,11 @@ from pydantic import AwareDatetime, JsonValue
 from snare.event_io import TimelineRow, read_events, read_timeline_page
 from snare.models import Artifact, Event
 
-DetailKind = Literal["modules", "regions"]
+DetailKind = Literal["modules", "regions", "threads"]
 DETAIL_KINDS: dict[str, DetailKind] = {
     "memory.module_snapshot": "modules",
     "memory.vad_snapshot": "regions",
+    "memory.thread_snapshot": "threads",
 }
 
 
@@ -35,6 +36,7 @@ class ProcessObservation(Artifact):
     ambiguous_pid: bool = False
     modules: EvidenceCount | None = None
     regions: EvidenceCount | None = None
+    threads: EvidenceCount | None = None
 
 
 class ProcessPage(Artifact):
@@ -62,10 +64,15 @@ def _pid(value: JsonValue) -> int | None:
 
 def _identity(event: Event) -> ProcessIdentity | None:
     pid = _pid(event.data.get("pid"))
-    image = event.data.get("image")
-    if pid is None or not isinstance(image, str) or not image.strip():
+    if pid is None:
         return None
-    return event.wall_time.astimezone(UTC), pid, image
+    capture = event.wall_time.astimezone(UTC)
+    if (event.source, event.kind) == ("memory", "memory.thread_snapshot"):
+        return (capture, pid, "") if _pid(event.data.get("tid")) is not None else None
+    image = event.data.get("image")
+    if not isinstance(image, str) or not image.strip():
+        return None
+    return capture, pid, image
 
 
 def _observation(
@@ -131,6 +138,7 @@ def process_page(
         row.regions = details.get(
             (row.captured_at, row.pid, row.image.casefold(), "regions")
         )
+        row.threads = details.get((row.captured_at, row.pid, "", "threads"))
     return ProcessPage(
         items=rows,
         total=len(matches),
@@ -173,7 +181,7 @@ def process_details(
             related.source == "memory"
             and DETAIL_KINDS.get(related.kind) == kind
             and pid == process.pid
-            and image.casefold() == process.image.casefold()
+            and (kind == "threads" or image.casefold() == process.image.casefold())
         ):
             if offset <= total < offset + limit:
                 results.append(TimelineRow(index=row_index, event=related))

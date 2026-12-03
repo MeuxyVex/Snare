@@ -422,6 +422,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.25 Import recorded Windows thread inventories
+
+- **Depends on:** P2.18, P2.20, P7.15
+- **Deliverables:** Preserve thread IDs, start addresses, and timestamps in normalized events and expose them under the recorded owner process.
+- **Acceptance:** Thread observations retain exact 64-bit addresses and only attach to a unique PID in the same capture. Invalid inputs leave no partial timeline.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution

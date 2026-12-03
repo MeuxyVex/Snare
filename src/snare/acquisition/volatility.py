@@ -27,7 +27,9 @@ ProcessId = Annotated[int, Field(strict=True, ge=0)]
 VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 Row = TypeVar("Row", bound=BaseModel)
-InventoryPlugin = Literal["pslist", "dlllist", "modules", "vadinfo", "verinfo"]
+InventoryPlugin = Literal[
+    "pslist", "dlllist", "modules", "threads", "vadinfo", "verinfo"
+]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
@@ -52,6 +54,7 @@ class ModuleRow(SnapshotRow):
     module: str | None = Field(default=None, alias="Name")
     path: str | None = Field(default=None, alias="Path")
     size: ProcessId | None = Field(default=None, alias="Size")
+    base: VirtualAddress | None = Field(default=None, alias="Base")
     loaded: AwareDatetime | None = Field(default=None, alias="LoadTime")
 
 
@@ -92,11 +95,23 @@ class VersionRow(SnapshotRow):
     build: VersionPart | None = Field(default=None, alias="Build")
 
 
+class ThreadRow(SnapshotRow):
+    pid: ProcessId = Field(alias="PID")
+    tid: ProcessId = Field(alias="TID")
+    start: VirtualAddress | None = Field(default=None, alias="StartAddress")
+    start_path: str | None = Field(default=None, alias="StartPath")
+    win32_start: VirtualAddress | None = Field(default=None, alias="Win32StartAddress")
+    win32_start_path: str | None = Field(default=None, alias="Win32StartPath")
+    created: AwareDatetime | None = Field(default=None, alias="CreateTime")
+    exited: AwareDatetime | None = Field(default=None, alias="ExitTime")
+
+
 PROCESS_ROWS = TypeAdapter(list[ProcessRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
 VAD_ROWS = TypeAdapter(list[VadRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
+THREAD_ROWS = TypeAdapter(list[ThreadRow])
 
 
 def _read_snapshot(source: Path, adapter: TypeAdapter[list[Row]]) -> list[Row]:
@@ -138,6 +153,7 @@ def _module_events(source: Path, captured: datetime) -> Iterator[Event]:
             "module": row.module,
             "path": row.path,
             "size": row.size,
+            "base": hex(row.base) if row.base is not None else None,
             "loaded_at": row.loaded.isoformat() if row.loaded is not None else None,
         }
         yield _event(
@@ -214,6 +230,28 @@ def _vad_events(source: Path, captured: datetime) -> Iterator[Event]:
         )
 
 
+def _thread_events(source: Path, captured: datetime) -> Iterator[Event]:
+    for row in _read_snapshot(source, THREAD_ROWS):
+        details: dict[str, JsonValue] = {
+            "pid": row.pid,
+            "tid": row.tid,
+            "start_address": hex(row.start) if row.start is not None else None,
+            "start_path": row.start_path,
+            "win32_start_address": hex(row.win32_start)
+            if row.win32_start is not None
+            else None,
+            "win32_start_path": row.win32_start_path,
+            "created_at": row.created.isoformat() if row.created is not None else None,
+            "exited_at": row.exited.isoformat() if row.exited is not None else None,
+        }
+        yield _event(
+            captured,
+            "memory",
+            "memory.thread_snapshot",
+            {key: value for key, value in details.items() if value is not None},
+        )
+
+
 def snapshot_events(
     source: Path, captured: datetime, plugin: InventoryPlugin
 ) -> Iterator[Event]:
@@ -221,6 +259,7 @@ def snapshot_events(
         "pslist": _process_events,
         "dlllist": _module_events,
         "modules": _kernel_module_events,
+        "threads": _thread_events,
         "vadinfo": _vad_events,
         "verinfo": _version_events,
     }
@@ -264,6 +303,12 @@ def import_modules(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_vadinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.vadinfo memory region inventory."""
     _print_inventory(source, observed_at, "vadinfo")
+
+
+@app.command("import-threads")
+def import_threads(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.threads inventory."""
+    _print_inventory(source, observed_at, "threads")
 
 
 @app.command("inspect-dump")
