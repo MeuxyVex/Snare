@@ -11,6 +11,7 @@ import typer
 
 from snare.config import SnareSettings, load_config
 from snare.external import run_tool
+from snare.lab_baseline import baseline_layout_issues
 from snare.vm_isolation import GUEST_NAME_PATTERN, device_issues, parse_domain_xml
 
 LOCAL_QEMU_URIS = {"qemu:///system", "qemu:///session"}
@@ -32,7 +33,9 @@ def _check_domain(domain: Element, expected_name: str) -> list[str]:
     return issues
 
 
-def inspect_guest(settings: SnareSettings) -> tuple[str, dict[str, list[str]]]:
+def inspect_guest(
+    settings: SnareSettings, *, check_layout: bool = False
+) -> tuple[str, dict[str, list[str]]]:
     uri, name, snapshot_name = (
         settings.libvirt.uri,
         settings.vm.name,
@@ -84,6 +87,8 @@ def inspect_guest(settings: SnareSettings) -> tuple[str, dict[str, list[str]]]:
     else:
         baseline_issues.extend(_check_domain(baseline, name))
     checks["clean_snapshot"] = baseline_issues
+    if check_layout:
+        checks["baseline_layout"] = baseline_layout_issues(saved, snapshot)
     return state, checks
 
 
@@ -91,11 +96,15 @@ def preflight(
     config: Annotated[
         Path, typer.Option("--config", "-c", help="Path to the Snare TOML file.")
     ] = Path("snare.toml"),
+    check_layout: Annotated[
+        bool,
+        typer.Option(help="Also check the documented single-disk baseline layout."),
+    ] = False,
 ) -> None:
     """Check saved and active VM configuration and the clean snapshot."""
     try:
         settings = load_config(config)
-        state, checks = inspect_guest(settings)
+        state, checks = inspect_guest(settings, check_layout=check_layout)
     except (OSError, ParseError, ValueError) as error:
         typer.echo(f"Unable to check the lab guest: {error}", err=True)
         raise typer.Exit(1) from error

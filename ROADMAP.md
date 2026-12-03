@@ -230,6 +230,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P1.10 Validate the disposable lab baseline layout
+
+- **Depends on:** P1.1, P1.9
+- **Deliverables:** Check saved domain and snapshot exports for the same local qcow2 system disk and the documented powered-off baseline layout.
+- **Acceptance:** Offline XML validation works without libvirt. It detects changed disk sources, attached media, and external snapshot metadata. Live preflight can run the same check using read-only queries.
+
+---
+
 ## Phase 2 — MVP analysis
 
 ### [ ] P2.1 Demo game and test cheats (ground truth)
@@ -758,11 +766,12 @@ runs/<run_id>/
 - **Acceptance:** Evidence stays scoped to each capture time and process identity. Reused or ambiguous PIDs cannot attach another process's observations.
 - **Done:** 2026-12-03, commit `2bdcd50`. Verified searchable views, linked evidence, and reused or ambiguous PID fixtures.
 
-### [~] P7.12 Verify packaged offline workflows across platforms
+### [x] P7.12 Verify packaged offline workflows across platforms
 
 - **Depends on:** P7.6, P7.9, P7.11
 - **Deliverables:** Run offline tests on Windows and Ubuntu in CI and smoke-test the installed wheel separately from the editable checkout.
 - **Acceptance:** A locally built wheel starts its CLI and loads packaged report and dashboard templates in a fresh environment. CI is configured to run the same wheel smoke tests on both platforms.
+- **Done:** 2026-12-03, commit `2a88c7a`. The installed wheel passed the smoke tests on Windows with Python 3.11 and 3.13. Hosted runs will start when the branch is pushed.
 
 ---
 
