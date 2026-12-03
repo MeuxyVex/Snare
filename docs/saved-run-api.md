@@ -43,3 +43,15 @@ the dashboard and provides read-only routes for local clients.
 
 The verification route reports evidence issues in the response with
 `"ok": false`. It returns HTTP 422 when a run file cannot be read or parsed.
+
+## Export response schemas
+
+Use `snare schema export --help` to see the available schema names. Export
+only the contracts your client uses by repeating `--kind`:
+
+```powershell
+uv run --locked snare schema export --kind timeline-page --kind process-page --kind indicator-export --output-dir schemas
+```
+
+The default export continues to provide the event, finding, and profile
+schemas.

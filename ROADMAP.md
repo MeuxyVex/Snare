@@ -490,6 +490,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P3.12 Export schemas for saved analysis responses
+
+- **Depends on:** P0.3, P6.7, P2.23, P7.11
+- **Deliverables:** Export JSON Schema for saved run metadata, preview results, and local API response types on demand.
+- **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
+
+---
+
 ## Phase 4 — Interactive desktop and deep network
 
 ### [ ] P4.1 noVNC / SPICE desktop
@@ -792,11 +800,12 @@ runs/<run_id>/
 - **Acceptance:** Pagination preserves original evidence indices, navigation keeps the filters, and a PID filter excludes nonnumeric or Boolean values.
 - **Done:** 2026-12-03, commit `eb084b0`. Verified shared filters, original indices, and next and previous links.
 
-### [~] P7.14 Download and check saved reports from the dashboard
+### [x] P7.14 Download and check saved reports from the dashboard
 
 - **Depends on:** P2.23, P7.9
 - **Deliverables:** Provide standalone HTML downloads and show saved run verification results in the dashboard.
 - **Acceptance:** HTML downloads contain their evidence without dashboard dependencies. The verification view lists unresolved references for a run without modifying files or disclosing external paths.
+- **Done:** 2026-12-03, commit `52e7245`. Verified standalone report download and dashboard evidence diagnostics.
 
 ---
 

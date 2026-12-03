@@ -89,3 +89,55 @@ def test_exported_schemas(tmp_path: Path, finding_payload: dict[str, object]) ->
         schema = json.loads(generated)
         Draft202012Validator.check_schema(schema)
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(payload)
+    assert {file.name for file in tmp_path.iterdir()} == {
+        "event.schema.json",
+        "finding.schema.json",
+        "profile.schema.json",
+    }
+
+
+def test_export_selected_schemas_matches_preview_payload(tmp_path: Path) -> None:
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "schema",
+            "export",
+            "--output-dir",
+            str(tmp_path),
+            "--kind",
+            "recording-preview",
+            "--kind",
+            "timeline-page",
+            "--kind",
+            "process-page",
+            "--kind",
+            "indicator-export",
+            "--kind",
+            "network-relations",
+            "--kind",
+            "run-verification",
+            "--kind",
+            "run",
+            "--kind",
+            "marker",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert len(result.stdout.splitlines()) == 8
+    for path in tmp_path.iterdir():
+        Draft202012Validator.check_schema(json.loads(path.read_bytes()))
+    preview = runner.invoke(
+        app,
+        [
+            "runs",
+            "import-recording",
+            str(PROJECT / "tests" / "fixtures" / "recorded-session.toml"),
+            "--check",
+        ],
+    )
+    assert preview.exit_code == 0, preview.output
+    generated = json.loads((tmp_path / "recording-preview.schema.json").read_bytes())
+    Draft202012Validator(generated, format_checker=FormatChecker()).validate(
+        json.loads(preview.stdout)
+    )
