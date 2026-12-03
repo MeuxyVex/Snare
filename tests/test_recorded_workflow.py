@@ -82,6 +82,13 @@ def recorded_timeline(root: Path, name: str) -> Path:
                 / ("observed.jsonl" if observed else "reference.jsonl")
             ),
         ],
+        [
+            "static",
+            "import-file-hashes",
+            str(memory / f"file-hashes-{name}.json"),
+            "--observed-at",
+            "2026-11-30T12:00:00.050000Z",
+        ],
     ]
     sources = []
     for index, spec in enumerate(input_specs):
@@ -115,6 +122,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         "module.version_new": "memory.module_version",
         "kernel.module_new": "kernel.module_snapshot",
         "memory.private_executable": "memory.vad_snapshot",
+        "file.hash_changed": "file.hash_snapshot",
         "network.suspicious_upload": "network.flow",
         "network.suricata_alert": "network.suricata_alert",
     }
@@ -145,6 +153,12 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert region["target"]["size"] == 8192
     assert region["target"]["start"] == "0x40000"
     assert "PAGE_EXECUTE_READWRITE|PAGE_GUARD" in html
+    changed_file = next(
+        item for item in findings if item["type"] == "file.hash_changed"
+    )
+    assert changed_file["target"]["path"] == "c:/demo/assets.dll"
+    assert changed_file["target"]["sha256"] == "c" * 64
+    assert "c:/demo/assets.dll" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
     assert network["dns_questions"][0]["query"] == "demo.example"
@@ -162,7 +176,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert preview["run_id"] == folder.name
     assert preview["observed"]["event_count"] == len(events)
     assert preview["observed"]["events_by_kind"]["network.tls"] == 2
-    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.040000Z"
+    assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.050000Z"
     assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
 
     imported = Path(run(*import_args).strip())

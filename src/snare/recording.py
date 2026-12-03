@@ -16,6 +16,7 @@ from pydantic import (
     model_validator,
 )
 
+from snare.acquisition.file_hashes import file_hash_events
 from snare.acquisition.volatility import snapshot_events
 from snare.event_io import rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
@@ -24,6 +25,11 @@ from snare.network.zeek import zeek_events
 from snare.profiles import Profile, load_profile
 from snare.runs import load_run
 from snare.timeline import ProfileOption, findings_with_events, save_comparison
+
+
+class FileHashesExport(Artifact):
+    path: NonEmptyStr
+    observed_at: AwareDatetime
 
 
 class Session(Artifact):
@@ -39,6 +45,7 @@ class Session(Artifact):
     ssl: NonEmptyStr | None = None
     http: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
+    file_hashes: FileHashesExport | None = None
 
     def events(self, directory: Path) -> Iterator[Event]:
         yield from snapshot_events(
@@ -68,6 +75,10 @@ class Session(Artifact):
         )
         if self.eve is not None:
             yield from eve_events(directory / self.eve)
+        if self.file_hashes is not None:
+            yield from file_hash_events(
+                directory / self.file_hashes.path, self.file_hashes.observed_at
+            )
 
 
 class Recording(Artifact):
@@ -87,6 +98,7 @@ class Recording(Artifact):
             "ssl",
             "http",
             "eve",
+            "file_hashes",
         ):
             if (getattr(self.baseline, field) is None) != (
                 getattr(self.observed, field) is None

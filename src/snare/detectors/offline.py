@@ -2,6 +2,7 @@
 
 from pydantic import JsonValue
 
+from snare.acquisition.file_hashes import file_hash_key
 from snare.detectors.inventory import inventory_key, version_key
 from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
@@ -56,6 +57,15 @@ def classify(index: int, event: Event) -> Finding | None:
     severity: Severity = "medium"
 
     match event.source, event.kind:
+        case "analyst", "file.hash_snapshot":
+            if file_hash_key(event) is None:
+                return None
+            finding_type, detector, severity = "file.hash_changed", "inventory", "info"
+            target = {
+                key: data[key]
+                for key in ("path", "sha256", "size_bytes")
+                if key in data
+            }
         case "memory", "memory.module_version":
             if version_key(event) is None:
                 return None

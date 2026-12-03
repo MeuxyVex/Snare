@@ -1,8 +1,8 @@
 # Analyze a recorded session offline
 
 Try the import from a Snare checkout on Windows using synthetic exports. The
-import reads existing Volatility JSON inventories, Zeek JSON logs, and
-Suricata EVE logs.
+import reads existing Volatility JSON inventories, Zeek JSON logs, Suricata
+EVE logs, and static file fingerprints.
 
 ```powershell
 $runs = Join-Path ([System.IO.Path]::GetTempPath()) ("snare-recorded-" + [guid]::NewGuid())
@@ -11,9 +11,8 @@ uv run --locked snare dashboard --runs-dir "$runs"
 ```
 
 Open the dashboard address printed by Snare and select the imported run. Its
-report shows seven findings covering an additional process, an additional
-process module, a different PE version, an additional kernel module, a private
-executable region, a large outbound flow, and an additional Suricata alert.
+report shows eight findings covering process and module differences, a private
+executable region, a changed file fingerprint, and network observations.
 Open the evidence links to see the corresponding timeline
 rows. See the [finding definitions](findings.md) when interpreting results from
 real sessions.
@@ -62,7 +61,8 @@ Invoke-Item -LiteralPath "$runs/report.html"
    optional export (`dlllist`, `modules`, `vadinfo`, `verinfo`, `dns`, `ssl`,
    `http`, `eve`) for both sessions or
    omit it from both. Point `eve` to the original alert-enabled Suricata logs
-   and use the same rules and configuration for both captures.
+   and use the same rules and configuration for both captures. Add
+   `file_hashes` to both sessions when comparing static inventories.
 5. Run `uv run --locked snare runs import-recording recording.toml --check` to
    see each session's time range, event counts, and the findings the import
    would save. This step reads the exports and leaves the runs directory
@@ -72,6 +72,28 @@ Invoke-Item -LiteralPath "$runs/report.html"
 
 Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
 to work with individual sources or normalized timelines.
+
+## Compare exported file fingerprints
+
+Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)
+with `path` and `sha256` on each row. `size_bytes` is optional. The path is an
+absolute Windows guest path and serves as the identity used in the comparison.
+
+```powershell
+uv run --locked snare static import-file-hashes files.json --observed-at 2026-11-30T12:00:00Z
+```
+
+For a saved comparison, add a table for each session as in the manifest:
+
+```toml
+[observed.file_hashes]
+path = "observed-files.json"
+observed_at = 2026-11-30T12:00:00Z
+```
+
+Supply the observed timestamp and the matching `[baseline.file_hashes]`
+export from the reference session. Snare reads the JSON inventory. Its
+`file.hash_changed` finding links a new digest to a path covered by the reference.
 
 ## Inspect recorded kernel modules
 

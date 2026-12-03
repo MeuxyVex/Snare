@@ -15,6 +15,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | `module.new` | One more occurrence of a named module was recorded for a process image. Comparison uses the process name, module name and recorded path. It does not identify how a module was loaded. |
 | `kernel.module_new` | One more occurrence of a named kernel module appeared in a recorded loaded-module inventory. Comparison uses the module name and recorded path. Review the observation with the capture configuration and other evidence. |
 | `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |
+| `file.hash_changed` | A captured Windows file path has a SHA-256 value absent from that path in the reference inventory. Path matching treats case and slash direction as equivalent. |
 
 Inventory findings are informational. Compare inventories taken at a similar
 point in equivalent sessions. If the reference timeline contains no named rows

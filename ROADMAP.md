@@ -230,11 +230,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P1.10 Validate the disposable lab baseline layout
+### [x] P1.10 Validate the disposable lab baseline layout
 
 - **Depends on:** P1.1, P1.9
 - **Deliverables:** Check saved domain and snapshot exports for the same local qcow2 system disk and the documented powered-off baseline layout.
 - **Acceptance:** Offline XML validation works without libvirt. It detects changed disk sources, attached media, and external snapshot metadata. Live preflight can run the same check using read-only queries.
+- **Done:** 2026-12-03, commit `08080aa`. Verified synthetic XML and read-only preflight with mocked libvirt.
 
 ---
 
@@ -683,6 +684,14 @@ runs/<run_id>/
 - **Deliverables:** Read-only, versioned JSON routes for saved run metadata, findings, and paginated timeline evidence on the local dashboard.
 - **Acceptance:** Requests can resolve a finding's timeline reference, missing or invalid artifacts return structured errors, and paths outside the saved runs directory cannot be read through the API.
 - **Done:** 2026-12-03, commit `9897a96`. Verified the JSON routes, timeline paging, and rejection of an external run linked into the runs directory over local HTTP.
+
+---
+
+### [~] P6.8 Compare exported file fingerprint inventories
+
+- **Depends on:** P2.20, P6.6
+- **Deliverables:** Compare previously collected SHA-256 and file metadata for the same recorded guest path across two sessions.
+- **Acceptance:** Equivalent path casing and separators match. A new digest for a path with reference coverage links to the observed inventory row. Import reads documented JSON metadata exclusively.
 
 ---
 

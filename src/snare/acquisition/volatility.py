@@ -18,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from snare.acquisition import CaptureOption, capture_time
 from snare.external import find_analysis_tool, run_tool
 from snare.models import Event, EventSource, NonEmptyStr
 
@@ -25,9 +26,6 @@ app = typer.Typer(help="Import recorded memory analysis metadata.")
 ProcessId = Annotated[int, Field(strict=True, ge=0)]
 VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
-CaptureOption = Annotated[
-    str, typer.Option(help="Capture time in ISO 8601 with an offset.")
-]
 Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal["pslist", "dlllist", "modules", "vadinfo", "verinfo"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
@@ -99,13 +97,6 @@ MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
 VAD_ROWS = TypeAdapter(list[VadRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
-
-
-def _capture_time(value: str) -> datetime:
-    captured = datetime.fromisoformat(value)
-    if captured.utcoffset() is None:
-        raise ValueError("--observed-at requires a UTC offset.")
-    return captured.astimezone(UTC)
 
 
 def _read_snapshot(source: Path, adapter: TypeAdapter[list[Row]]) -> list[Row]:
@@ -238,7 +229,7 @@ def snapshot_events(
 
 def _print_inventory(source: Path, observed_at: str, plugin: InventoryPlugin) -> None:
     try:
-        for event in snapshot_events(source, _capture_time(observed_at), plugin):
+        for event in snapshot_events(source, capture_time(observed_at), plugin):
             typer.echo(event.model_dump_json())
     except (OSError, OverflowError, ValueError) as error:
         typer.echo(f"Unable to import snapshot inventory: {error}", err=True)
@@ -287,7 +278,7 @@ def inspect_dump(
 ) -> None:
     """Run an offline Volatility inventory against an existing lab capture."""
     try:
-        captured = _capture_time(observed_at)
+        captured = capture_time(observed_at)
         source = dump.resolve(strict=True)
         if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
             raise ValueError(

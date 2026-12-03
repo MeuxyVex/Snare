@@ -1,0 +1,6 @@
+[
+  {"path":"c:/demo/assets.dll","sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size_bytes":4096},
+  {"path":"C:\\DEMO\\ASSETS.DLL","sha256":"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"},
+  {"path":"C:/DEMO/Display.dll","sha256":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"},
+  {"path":"C:/Demo/Extra.dll","sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
+]
