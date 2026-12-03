@@ -45,7 +45,7 @@ def _fingerprint(value: JsonValue, pattern: str) -> str | None:
     return None
 
 
-def _observations(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
+def indicator_values(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
     if event.data.get("direction") != "outbound":
         return
     destination = outbound_destination(event)
@@ -70,7 +70,7 @@ def _observations(event: Event) -> Iterator[tuple[IndicatorKind, str]]:
 def collect_indicators(run_id: str, events: Iterable[Event]) -> IndicatorExport:
     observed: dict[tuple[IndicatorKind, str], Indicator] = {}
     for index, event in enumerate(events):
-        for key in _observations(event):
+        for key in indicator_values(event):
             timestamp = event.wall_time.astimezone(UTC)
             record = observed.get(key)
             if record is None:

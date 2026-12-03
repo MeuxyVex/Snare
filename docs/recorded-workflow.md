@@ -121,8 +121,9 @@ uv run --locked snare network export-indicators "runs/<run_id>"
 ```
 
 The export groups outbound observations as `outbound_ip`, `dns_query`,
-`dns_answer_ip`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified as outbound when the capture was
-imported. DNS answer addresses come from recorded A and AAAA responses.
+`dns_answer_ip`, `tls_server_name`, `ja3`, or `ja4`. It uses events classified
+as outbound when the capture was imported. DNS answer addresses come from
+recorded A and AAAA responses.
 An outbound destination and a DNS answer can share the same address and have
 separate evidence. Each indicator includes the first and last observation
 times in UTC and the corresponding `timeline#N` references.
@@ -131,3 +132,7 @@ These values describe what the guest contacted, queried, or received in a
 DNS answer. Review the evidence before treating any value as an indicator
 of compromise. The same export is available through the
 [local JSON API](saved-run-api.md).
+
+Select two saved runs on the dashboard to compare their DNS and TLS
+indicators. Each link opens the first matching timeline row in that run.
+Use the individual indicator views to see the full lists.

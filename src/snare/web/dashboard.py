@@ -153,12 +153,24 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         left_timeline = _timeline(left_dir)
         right_timeline = _timeline(right_dir)
         destination_groups = None
+        indicator_groups = None
         if left_timeline is not None and right_timeline is not None:
             before, after = left_timeline.destinations, right_timeline.destinations
             destination_groups = [
                 ("Only in reference", sorted(before - after)),
                 ("Shared", sorted(before & after)),
                 ("Only in compared run", sorted(after - before)),
+            ]
+            left_values = {
+                key for key in left_timeline.indicators if key[0] != "outbound_ip"
+            }
+            right_values = {
+                key for key in right_timeline.indicators if key[0] != "outbound_ip"
+            }
+            indicator_groups = [
+                ("Only in reference", sorted(left_values - right_values)),
+                ("Shared", sorted(left_values & right_values)),
+                ("Only in compared run", sorted(right_values - left_values)),
             ]
         page = TEMPLATES.get_template("compare.html").render(
             left=left_run,
@@ -168,6 +180,9 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 ("Compared run", right_timeline),
             ],
             destination_groups=destination_groups,
+            indicator_groups=indicator_groups,
+            left_occurrences=left_timeline.indicators if left_timeline else {},
+            right_occurrences=right_timeline.indicators if right_timeline else {},
             groups=[
                 ("Added", changes.added),
                 ("Removed", changes.removed),

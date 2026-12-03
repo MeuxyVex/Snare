@@ -1,4 +1,5 @@
 {% extends "runs.html" %}
+{% from "indicator_label.html" import indicator_label %}
 {% block title %}Compare runs{% endblock %}
 {% block heading %}Compare runs{% endblock %}
 {% block intro %}<p><a href="/">← Saved runs</a></p>{% endblock %}
@@ -9,6 +10,10 @@
       <strong>{{ label }}</strong>
       <p><a class="run-id" href="/runs/{{ run.run_id }}">{{ run.run_id }}</a></p>
       <p class="muted">{{ run.profile }} · {{ run.started_at.isoformat() }}</p>
+      <nav class="links" aria-label="{{ label }} views">
+        <a href="/runs/{{ run.run_id }}/timeline">Timeline</a>
+        <a href="/runs/{{ run.run_id }}/indicators">Network indicators</a>
+      </nav>
     </div>
   {% endfor %}
   </section>
@@ -74,4 +79,39 @@
       </div>
     {% endif %}
   </section>
+  {% if indicator_groups is not none %}
+  <section aria-labelledby="indicator-comparison">
+    <h2 id="indicator-comparison">DNS and TLS indicators</h2>
+    <div class="destinations">
+    {% for label, indicators in indicator_groups %}
+      <div class="panel empty">
+        <strong>{{ label }} ({{ indicators | length }})</strong>
+        {% if indicators %}
+          <ul>
+            {% for key in indicators[:20] %}
+              <li>
+                <small class="muted">{{ indicator_label(key[0]) }}</small><br>
+                <code>{{ key[1] }}</code>
+                <div class="links">
+                  {% if key in left_occurrences %}
+                    {% set index = left_occurrences[key] %}
+                    <a href="/runs/{{ left.run_id }}/timeline?offset={{ index }}#event-{{ index }}">Reference #{{ index }}</a>
+                  {% endif %}
+                  {% if key in right_occurrences %}
+                    {% set index = right_occurrences[key] %}
+                    <a href="/runs/{{ right.run_id }}/timeline?offset={{ index }}#event-{{ index }}">Compared #{{ index }}</a>
+                  {% endif %}
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+          {% if indicators | length > 20 %}<p class="muted">Showing 20. Open either run’s indicator view for the full list.</p>{% endif %}
+        {% else %}
+          <p class="muted">No indicators in this group.</p>
+        {% endif %}
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 {% endblock %}

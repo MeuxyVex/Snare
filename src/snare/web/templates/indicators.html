@@ -1,4 +1,5 @@
 {% extends "runs.html" %}
+{% from "indicator_label.html" import indicator_label %}
 {% block title %}Network indicators{% endblock %}
 {% block heading %}Network indicators{% endblock %}
 {% block intro %}
@@ -12,10 +13,9 @@
 {% block content %}
   <p class="muted">{{ total }} {{ "indicator" if total == 1 else "indicators" }}</p>
   {% include "pagination.html" %}
-  {% set labels = {"outbound_ip": "Outbound IP", "dns_query": "DNS query", "dns_answer_ip": "DNS answer IP", "tls_server_name": "TLS server name", "ja3": "JA3", "ja4": "JA4"} %}
   {% for indicator in rows %}
     <article class="panel record">
-      <h2>{{ labels[indicator.kind] }} · <code>{{ indicator.value }}</code></h2>
+      <h2>{{ indicator_label(indicator.kind) }} · <code>{{ indicator.value }}</code></h2>
       <p class="muted">
         {{ indicator.first_seen.isoformat() }}
         {% if indicator.first_seen != indicator.last_seen %} to {{ indicator.last_seen.isoformat() }}{% endif %}
