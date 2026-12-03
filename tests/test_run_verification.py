@@ -43,6 +43,10 @@ def test_verify_saved_run_counts_artifacts_without_writing(tmp_path: Path) -> No
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == summary.model_dump(mode="json")
+        page = client.get(f"/runs/{run.name}/verification")
+        assert page.status_code == 200
+        assert "all finding references resolve" in page.text
+        assert "5 events" in page.text
         unknown = client.get("/api/v1/runs/invalid/verification")
         assert unknown.status_code == 404
 
@@ -63,6 +67,13 @@ def test_verify_reports_unresolved_references_and_duplicate_ids(tmp_path: Path) 
     }
     assert any(issue.reference == "network/absent.json" for issue in summary.issues)
     assert any(len(issue.reference or "") > 5000 for issue in summary.issues)
+
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        page = client.get(f"/runs/{run.name}/verification")
+        assert page.status_code == 200
+        assert "Duplicate finding ID" in page.text
+        assert "network/absent.json" in page.text
+        assert str(tmp_path) not in page.text
 
     (run / "timeline.jsonl").write_text("invalid\n", encoding="utf-8")
     result = CliRunner().invoke(app, ["runs", "verify", str(run)])

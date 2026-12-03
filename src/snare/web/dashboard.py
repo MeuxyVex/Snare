@@ -20,6 +20,7 @@ from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
 from snare.process_inventory import process_page
 from snare.report.html import render_saved_run
+from snare.run_verification import verify_saved_run
 from snare.runs import (
     list_runs,
     load_findings,
@@ -77,8 +78,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         page = TEMPLATES.get_template("runs.html").render(runs=runs)
         return HTMLResponse(page, headers=HEADERS)
 
-    @app.get("/runs/{run_id}", response_class=HTMLResponse)
-    def report(run_id: str) -> HTMLResponse:
+    def saved_report(run_id: str, *, attachment: bool) -> HTMLResponse:
         try:
             directory = local_run_directory(
                 root,
@@ -90,11 +90,40 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         except (OSError, RuntimeError, ValueError):
             return message("The saved run contains an unavailable artifact.", 422)
         try:
-            page = render_saved_run(directory, show_dashboard_link=True)
+            page = render_saved_run(directory, show_dashboard_link=not attachment)
         except (OSError, RuntimeError, ValueError):
             return message(
                 "Could not open this run. Check its saved analysis files.", 422
             )
+        headers = dict(HEADERS)
+        if attachment:
+            headers["Content-Disposition"] = (
+                f'attachment; filename="snare-{run_id}.html"'
+            )
+        return HTMLResponse(page, headers=headers)
+
+    @app.get("/runs/{run_id}", response_class=HTMLResponse)
+    def report(run_id: str) -> HTMLResponse:
+        return saved_report(run_id, attachment=False)
+
+    @app.get("/runs/{run_id}/report.html", response_class=HTMLResponse)
+    def download_report(run_id: str) -> HTMLResponse:
+        return saved_report(run_id, attachment=True)
+
+    @app.get("/runs/{run_id}/verification", response_class=HTMLResponse)
+    def verification(run_id: str) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(
+                root, run_id, "timeline.jsonl", "findings.json"
+            )
+            result = verify_saved_run(directory, run_id)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved run files.", 422)
+        page = TEMPLATES.get_template("verification.html").render(
+            run=run, result=result
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/timeline", response_class=HTMLResponse)

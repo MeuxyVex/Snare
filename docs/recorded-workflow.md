@@ -34,8 +34,10 @@ The verification reads the metadata, timeline, findings, and any marker file.
 It checks for the presence of other referenced files without reading them.
 The command exits with status 1 if it encounters an issue.
 
-To save the report directly, capture the directory printed by
-`snare runs import-recording` and pass it to `snare report run`:
+Choose **Verify evidence** in the dashboard report to see unresolved references.
+Choose **Download HTML** to keep a standalone report with its timeline evidence.
+From the CLI, pass the directory printed by `snare runs import-recording`
+to `snare report run`:
 
 ```powershell
 $run = Get-ChildItem -LiteralPath "$runs" -Directory | Select-Object -First 1

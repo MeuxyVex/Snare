@@ -785,11 +785,18 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.13 Filter saved timeline evidence by event fields
+### [x] P7.13 Filter saved timeline evidence by event fields
 
 - **Depends on:** P6.7, P7.9, P7.11
 - **Deliverables:** Filter saved timeline pages by source, event kind, and process ID in the dashboard and local API.
 - **Acceptance:** Pagination preserves original evidence indices, navigation keeps the filters, and a PID filter excludes nonnumeric or Boolean values.
+- **Done:** 2026-12-03, commit `eb084b0`. Verified shared filters, original indices, and next and previous links.
+
+### [~] P7.14 Download and check saved reports from the dashboard
+
+- **Depends on:** P2.23, P7.9
+- **Deliverables:** Provide standalone HTML downloads and show saved run verification results in the dashboard.
+- **Acceptance:** HTML downloads contain their evidence without dashboard dependencies. The verification view lists unresolved references for a run without modifying files or disclosing external paths.
 
 ---
 

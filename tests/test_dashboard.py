@@ -38,12 +38,23 @@ def test_dashboard_lists_run_and_opens_report(tmp_path: Path) -> None:
         assert "3 findings" in report.text
         assert f'href="/runs/{directory.name}/timeline"' in report.text
         assert f'href="/runs/{directory.name}/indicators"' in report.text
+        assert f'href="/runs/{directory.name}/verification"' in report.text
+        assert f'href="/runs/{directory.name}/report.html"' in report.text
+        download = client.get(f"/runs/{directory.name}/report.html")
+        assert download.status_code == 200
+        assert download.headers["content-disposition"] == (
+            f'attachment; filename="snare-{directory.name}.html"'
+        )
+        assert 'href="#timeline-4"' in download.text
+        assert f"/runs/{directory.name}/" not in download.text
+        assert "<script>" not in download.text
 
 
 def test_empty_dashboard_and_invalid_requests(tmp_path: Path) -> None:
     with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
         assert "No saved runs yet." in client.get("/").text
         assert client.get("/runs/missing").status_code == 404
+        assert client.get("/runs/missing/report.html").status_code == 404
         assert client.get("/runs/20261120-120000-cheat-a1b2c3d4").status_code == 404
         assert client.get("/docs").status_code == 404
         assert client.post("/").status_code == 405
