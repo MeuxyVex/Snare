@@ -49,7 +49,10 @@ def outbound_destination(event: Event) -> str | None:
     return None
 
 
-def _query_name(value: JsonValue) -> str | None:
+def dns_query(event: Event) -> str | None:
+    if (event.source, event.kind) != ("network", "network.dns"):
+        return None
+    value = event.data.get("query")
     if isinstance(value, str):
         name = value.removesuffix(".").lower()
         labels = name.split(".")
@@ -58,6 +61,13 @@ def _query_name(value: JsonValue) -> str | None:
         ):
             return name
     return None
+
+
+def dns_answer_ips(event: Event) -> set[str]:
+    values = event.data.get("answers")
+    if event.data.get("query_type") in ("A", "AAAA") and isinstance(values, list):
+        return {address for value in values if (address := _ip(value)) is not None}
+    return set()
 
 
 def summarize_network(events: Iterable[Event]) -> NetworkSummary:
@@ -76,17 +86,11 @@ def summarize_network(events: Iterable[Event]) -> NetworkSummary:
                 measured[destination] += 1
                 bytes_sent[destination] += size
 
-        if (event.source, event.kind) != ("network", "network.dns"):
-            continue
-        query = _query_name(event.data.get("query"))
+        query = dns_query(event)
         if query is None:
             continue
         dns_counts[query] += 1
-        values = event.data.get("answers")
-        if event.data.get("query_type") in ("A", "AAAA") and isinstance(values, list):
-            answers[query].update(
-                address for value in values if (address := _ip(value)) is not None
-            )
+        answers[query].update(dns_answer_ips(event))
 
     return NetworkSummary(
         outbound_destinations=[

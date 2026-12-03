@@ -9,6 +9,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs` | Saved run metadata, newest first |
 | `/api/v1/runs/{run_id}` | Metadata for one saved run |
 | `/api/v1/runs/{run_id}/findings` | The run's findings and their evidence references |
+| `/api/v1/runs/{run_id}/indicators` | [Observed network indicators](recorded-workflow.md#export-observed-network-indicators) with their timeline references |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 
 For example, use PowerShell to read the run list and then inspect the findings

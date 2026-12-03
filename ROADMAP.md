@@ -416,6 +416,7 @@ runs/<run_id>/
 - **Goal:** Produce reusable indicators from one run.
 - **Deliverables:** `src/snare/report/indicators.py`: dump each injected/manually-mapped region to `extracted/`, generate a YARA rule per region (hash + two most distinctive 32-byte sequences chosen by entropy), a `iocs.json` with network IOCs (domains, IPs, JA3/JA4 hashes) and file IOCs (SHA-256 of samples dropped on disk). `snare export <run_id> --yara --iocs`.
 - **Acceptance:** YARA rules compile with `yara -c`; running them against the extracted region matches, against a baseline dump does not.
+- **Progress:** P3.11 provides the offline DNS and IP export from saved runs.
 
 ### [ ] P3.7 JSON findings schema freeze v1
 - **Depends on:** P3.1, P3.2, P3.6
@@ -443,6 +444,15 @@ runs/<run_id>/
 - **Deliverables:** `snare timeline merge-recorded` and a worked example using the existing importers.
 - **Acceptance:** Merge by UTC wall time with deterministic ordering for ties, rebase elapsed time, and reject invalid input without emitting partial output.
 - **Done:** 2026-11-30, commit 434a0a1. Verified UTC rebasing, error handling and stable order.
+
+---
+
+### [x] P3.11 Export recorded network indicators
+
+- **Depends on:** P4.7, P6.7
+- **Deliverables:** Export observed DNS names, DNS answer addresses, and outbound destinations from a saved run as JSON through the CLI and local API.
+- **Acceptance:** Equivalent values are deduplicated by observation type. Each result has timestamps and resolvable timeline evidence. Invalid timelines cannot produce a partial export.
+- **Done:** 2026-12-03, commit `393bb04`. Verified CLI and API parity and timeline links on Python 3.11 and 3.13.
 
 ---
 
