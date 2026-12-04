@@ -708,6 +708,7 @@ runs/<run_id>/
 - **Deliverables:** Report section "Network": flow table, DNS queries, HTTP(S) targets with JA3/JA4, Suricata alerts, suspicious uploads; each row links to the right offset in the PCAP via `rawshark` filter.
 - **Acceptance:** The demo report's network section is non-empty for a cheat run, empty for a cut-mode baseline.
 - **Progress:** P4.17 adds outbound indicators and recorded alerts to the standalone report with links to the normalized timeline. P4.15 adds exact frame filters for alerts with packet numbers. P4.18 adds conversation filters for events with complete TCP or UDP tuples.
+- **Flow volumes:** P4.19 shows the outbound bytes reported for each displayed destination and how many flows contributed to the total.
 
 ### [x] P4.6 Import recorded Zeek telemetry
 - **Depends on:** P0.3, P2.10
@@ -814,11 +815,12 @@ runs/<run_id>/
 - **Acceptance:** The filter matches the recorded tuple in both directions. Alerts with a frame number keep their exact frame filter. Incomplete tuples do not produce a conversation filter.
 - **Done:** 2026-12-04, commit `1b781e1`. Verified with synthetic IPv4 UDP and IPv6 TCP captures in TShark 4.6.9 and with the report and dashboard tests.
 
-### [~] P4.19 Report measured outbound flow volumes
+### [x] P4.19 Report measured outbound flow volumes
 
 - **Depends on:** P4.17, P4.18
 - **Deliverables:** Include reported bytes sent per displayed destination, coverage of the recorded flows, and links to a representative flow and the first flow with a byte measurement.
 - **Acceptance:** Zero-byte and unmeasured flows are distinguishable, and invalid counts do not contribute to totals. The totals agree with the existing network summary for displayed destinations.
+- **Done:** 2026-12-04, commit `157b9ca`. Verified offline with synthetic timelines and on Python 3.11 and 3.13.
 
 ---
 
