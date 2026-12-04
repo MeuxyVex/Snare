@@ -1181,6 +1181,7 @@ runs/<run_id>/
 - **Goal:** A studio's catalogue of what hit them, searchable across runs.
 - **Deliverables:** `signatures/` table in the workspace SQLite index: YARA rules, byte patterns, network IOCs, each with a source run and a notes field; `/signatures` UI page with search and tag filters; `snare match <run_id>` re-runs the local signature set against a new run.
 - **Acceptance:** A YARA rule emitted from run A matches the same region in a replay of run A and in a slightly mutated run A'; the UI lists both hits.
+- **Progress:** P8.10 matches exported file and network indicators against another run's saved timeline.
 
 ### [ ] P8.9 Reproducible lab image
 - **Depends on:** P1.1, P8.3, P8.2
@@ -1190,11 +1191,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P8.10 Match exported indicators against a saved run
+### [x] P8.10 Match exported indicators against a saved run
 
 - **Depends on:** P3.13
 - **Deliverables:** Compare the JSON indicator export of one run with the recorded file, DNS, HTTP and TLS observations of another run. Return matching values and evidence references from both sides.
 - **Acceptance:** Matching values preserve their original timeline indices and deduplicate repeated indicators. Corrupt inputs prevent partial output. The match records the exact indicator export's SHA-256.
+- **Done:** 2026-12-04, commit `4f80bca`. Verified replay across two synthetic runs, deduplication, typed schema export and corrupt input handling.
 
 ---
 
