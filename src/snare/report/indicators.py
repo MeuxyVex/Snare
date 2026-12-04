@@ -7,11 +7,16 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import typer
+from pydantic import Field
 
-from snare.acquisition.file_hashes import file_fingerprint_key, file_hash_key
+from snare.acquisition.file_hashes import (
+    SHA256_PATTERN,
+    file_fingerprint_key,
+    file_hash_key,
+)
 from snare.acquisition.pe_inspections import pe_inspection_key
 from snare.event_io import read_events
-from snare.models import Artifact, Event, EvidenceRef, Finding
+from snare.models import RUN_ID_PATTERN, Artifact, Event, EvidenceRef, Finding
 from snare.network.indicators import Indicator, collect_indicators
 from snare.runs import load_findings, load_run
 
@@ -20,14 +25,14 @@ EMPTY_SHA256 = sha256(b"").hexdigest()
 
 
 class FileIndicator(Artifact):
-    sha256: str
+    sha256: Annotated[str, Field(pattern=f"^{SHA256_PATTERN}$")]
     paths: list[str]
     evidence: list[EvidenceRef]
     finding_ids: list[str]
 
 
 class RunIndicators(Artifact):
-    run_id: str
+    run_id: Annotated[str, Field(pattern=RUN_ID_PATTERN)]
     files: list[FileIndicator]
     network: list[Indicator]
 

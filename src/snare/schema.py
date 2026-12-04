@@ -11,12 +11,14 @@ from pydantic import BaseModel
 from snare.event_io import TimelinePage
 from snare.file_correlation import FileMatches
 from snare.file_inventory import FilePage
+from snare.indicator_match import IndicatorMatches
 from snare.models import Event, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations
 from snare.network.indicators import IndicatorExport
 from snare.process_inventory import ProcessDetails, ProcessPage, RangeThreadStarts
 from snare.profiles import Profile
 from snare.recording import RecordingPreview
+from snare.report.indicators import RunIndicators
 from snare.run_fingerprint import FingerprintChanges, RunFingerprint
 from snare.run_verification import RunVerification
 
@@ -32,6 +34,8 @@ class SchemaName(StrEnum):
     TIMELINE_PAGE = "timeline-page"
     NETWORK_RELATIONS = "network-relations"
     INDICATOR_EXPORT = "indicator-export"
+    RUN_INDICATORS = "run-indicators"
+    INDICATOR_MATCHES = "indicator-matches"
     PROCESS_PAGE = "process-page"
     PROCESS_DETAILS = "process-details"
     RANGE_THREAD_STARTS = "range-thread-starts"
@@ -53,6 +57,8 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.TIMELINE_PAGE: TimelinePage,
     SchemaName.NETWORK_RELATIONS: NetworkRelations,
     SchemaName.INDICATOR_EXPORT: IndicatorExport,
+    SchemaName.RUN_INDICATORS: RunIndicators,
+    SchemaName.INDICATOR_MATCHES: IndicatorMatches,
     SchemaName.PROCESS_PAGE: ProcessPage,
     SchemaName.PROCESS_DETAILS: ProcessDetails,
     SchemaName.RANGE_THREAD_STARTS: RangeThreadStarts,

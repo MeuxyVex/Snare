@@ -1190,6 +1190,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P8.10 Match exported indicators against a saved run
+
+- **Depends on:** P3.13
+- **Deliverables:** Compare the JSON indicator export of one run with the recorded file, DNS, HTTP and TLS observations of another run. Return matching values and evidence references from both sides.
+- **Acceptance:** Matching values preserve their original timeline indices and deduplicate repeated indicators. Corrupt inputs prevent partial output. The match records the exact indicator export's SHA-256.
+
+---
+
 ## Appendix A — Cross-cutting checklists
 
 **Every new detector must ship with:**

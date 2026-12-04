@@ -387,6 +387,20 @@ The YARA export uses whole-file hashes for exact file matching. Run the rules
 against authorized files in the analysis environment with a YARA build
 that includes the [hash module](https://yara.readthedocs.io/en/latest/modules/hash.html).
 
+Search a different saved timeline using the JSON export:
+
+```powershell
+uv run --locked snare match "runs/<observed_run_id>" --indicators iocs.json
+```
+
+The result gives the source and observed run IDs, the SHA-256 of the exact
+JSON input, and the evidence references on both sides of each match. Source
+references come from the export. Observed references resolve in the run being
+searched. File hashes match across saved inventory, PE, and network file
+observations regardless of filename. Network observations match on kind and
+normalized value. The schemas are available through `snare schema export
+--kind run-indicators --kind indicator-matches`.
+
 ## Inspect and compare PE files
 
 Run these commands in the isolated analysis environment on project-owned or

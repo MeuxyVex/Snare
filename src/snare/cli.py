@@ -10,6 +10,7 @@ from snare.acquisition.pe_inspections import import_pe_inspection
 from snare.acquisition.volatility import app as memory_app
 from snare.compare import compare_runs
 from snare.config import app as config_app
+from snare.indicator_match import match_run_indicators
 from snare.markers import app as marker_app
 from snare.network import app as network_app
 from snare.pe import compare_command as compare_pe_command
@@ -71,6 +72,7 @@ app.add_typer(vm_app, name="vm")
 app.command("dashboard")(serve_dashboard)
 app.command("compare")(compare_runs)
 app.command("export")(export_run_indicators)
+app.command("match")(match_run_indicators)
 
 
 def main() -> None:
