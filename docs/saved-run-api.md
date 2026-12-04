@@ -80,3 +80,35 @@ uv run --locked snare schema export --kind timeline-page --kind process-page --k
 
 The default export continues to provide the event, finding, and profile
 schemas.
+## Read saved results through MCP
+
+Configure a local MCP client to launch Snare as a stdio subprocess. From a
+checkout with uv, use `uv` as the executable and the following arguments
+(replace the paths with your checkout and saved-run directory):
+
+```json
+[
+  "--directory", "D:/snare",
+  "run", "--locked", "--extra", "mcp",
+  "snare", "mcp", "serve", "--runs-dir", "D:/snare/runs"
+]
+```
+
+With the wheel, install the `mcp` extra and launch the installed `snare`
+executable with arguments `mcp serve --runs-dir <absolute-runs-directory>`.
+Once the extra is installed, the server runs offline over stdin and stdout.
+Select a directory containing only the recorded analyses you want that client
+to read.
+
+| Tool | Result |
+| --- | --- |
+| `list_runs` | Run metadata in newest-first order |
+| `get_run` | Validated metadata for a run ID |
+| `list_findings` | Findings in saved order, including their evidence references |
+| `read_timeline` | Timeline rows with absolute indices and optional source and kind filters |
+
+Pageable tools return `items` and `next_offset`. Pass that offset back with
+the same filters to continue. Page sizes range from 1 to 100, with a default
+of 25. For evidence `timeline#42`, call `read_timeline` with the same run ID,
+`offset: 42` and `limit: 1`. The tool returns saved structured evidence and
+leaves the run files intact.

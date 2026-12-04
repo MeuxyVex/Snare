@@ -13,6 +13,7 @@ from snare.config import app as config_app
 from snare.doctor import doctor
 from snare.indicator_match import match_run_indicators
 from snare.markers import app as marker_app
+from snare.mcp import app as mcp_app
 from snare.network import app as network_app
 from snare.pdb import public_symbols_command
 from snare.pdb import verify_command as verify_pdb_command
@@ -58,6 +59,7 @@ app = typer.Typer(add_completion=False)
 app.callback(invoke_without_command=True)(root)
 app.add_typer(config_app, name="config")
 app.add_typer(marker_app, name="marker")
+app.add_typer(mcp_app, name="mcp")
 app.add_typer(memory_app, name="memory")
 app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")
