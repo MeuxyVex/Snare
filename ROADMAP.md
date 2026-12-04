@@ -987,6 +987,7 @@ runs/<run_id>/
 - **Goal:** Expose Snare to AI assistants over MCP.
 - **Deliverables:** `src/snare/mcp/server.py` exposing tools: `list_runs`, `get_run`, `list_findings`, `read_timeline`, `read_memory(run, addr, size)`, `read_pcap(run, filter)`, `disassemble(run, addr, size)`, `decompile(run, finding_id)`, `search_strings(run, regex)`. Write tools (`add_marker`, `trigger_dump`, `start_run`) gated behind a `--allow-write` flag; every tool call logged to `mcp.jsonl` under the run directory.
 - **Acceptance:** A canned Claude transcript in `tests/mcp/test_demo_session.py` resolves the demo's cheat behaviour using only MCP tools; `--allow-write` is required to add a marker.
+- **Progress:** P6.13 provides local read-only access to saved runs, findings and timeline rows over MCP stdio, tested with the official Python client.
 
 ### [ ] P6.5 Explain engine
 - **Depends on:** P6.4, P3.2
@@ -1048,6 +1049,13 @@ runs/<run_id>/
 - **Deliverables:** Compare saved PE inspections for the same guest path, PE format and machine. Include section changes and both file hashes in a finding linked to the observed event.
 - **Acceptance:** Report one finding per changed file revision with an unambiguous reference. Suppress findings for ambiguous references, repeat observations and changes confined to non-executable sections.
 - **Done:** 2026-12-04, commit `6379cfe`. Verified manifest replay, the linked HTML report and synthetic reference coverage cases on Python 3.11 and 3.13.
+
+### [x] P6.13 Expose saved run evidence over local MCP
+
+- **Depends on:** P6.7
+- **Deliverables:** Serve saved runs, findings and timeline pages through local MCP stdio using the validated saved-run readers.
+- **Acceptance:** An MCP client can follow a finding's evidence reference to the matching timeline row. Reads are scoped to the configured run root, preserve indices, and require no server-side changes to archived files.
+- **Done:** 2026-12-04, commit `485b599`. Official SDK client followed synthetic finding evidence over stdio and verified filtered pagination, input rejection and unchanged run files, including from an installed wheel.
 
 ---
 
