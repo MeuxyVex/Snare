@@ -85,6 +85,7 @@ class Session(Artifact):
     dns: NonEmptyStr | None = None
     ssl: NonEmptyStr | None = None
     http: NonEmptyStr | None = None
+    files: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
     file_hashes: FileHashesExport | None = None
     memory_dump: MemoryDump | None = None
@@ -116,7 +117,7 @@ class Session(Artifact):
         """Identify the files this session asks its analyzers to read."""
         for plugin, path in self.memory_exports().items():
             yield f"{side}.{plugin}", directory / path
-        for name in ("pcap", "conn", "dns", "ssl", "http", "eve", "lifecycle"):
+        for name in ("pcap", "conn", "dns", "ssl", "http", "files", "eve", "lifecycle"):
             if isinstance(path := getattr(self, name), str):
                 yield f"{side}.{name}", directory / path
         if self.memory_dump is not None:
@@ -169,11 +170,13 @@ class Session(Artifact):
             if not self.guest_ips:
                 raise ValueError("Provide guest_ips when importing network evidence.")
         elif any(
-            value is not None for value in (self.dns, self.ssl, self.http, self.eve)
+            value is not None
+            for value in (self.dns, self.ssl, self.http, self.files, self.eve)
         ):
             raise ValueError("Additional network logs require conn or pcap.")
         if self.pcap is not None and any(
-            value is not None for value in (self.conn, self.dns, self.ssl, self.http)
+            value is not None
+            for value in (self.conn, self.dns, self.ssl, self.http, self.files)
         ):
             raise ValueError("Choose one Zeek source: pcap or Zeek JSON logs.")
         return self
@@ -245,8 +248,14 @@ class Session(Artifact):
             dns = directory / self.dns if self.dns is not None else None
             ssl = directory / self.ssl if self.ssl is not None else None
             http = directory / self.http if self.http is not None else None
+            files = directory / self.files if self.files is not None else None
             yield from zeek_events(
-                directory / self.conn, dns, set(self.guest_ips), ssl=ssl, http=http
+                directory / self.conn,
+                dns,
+                set(self.guest_ips),
+                ssl=ssl,
+                http=http,
+                files=files,
             )
         if self.eve is not None:
             yield from eve_events(directory / self.eve)
@@ -278,6 +287,7 @@ class Recording(Artifact):
             "dns",
             "ssl",
             "http",
+            "files",
             "eve",
             "file_hashes",
             "lifecycle",

@@ -84,3 +84,25 @@ def test_overlapping_flow_ids_do_not_bridge_multiple_zeek_connections(
     result = related_network_events(run / "timeline.jsonl", 0)
     assert result is not None
     assert [entry.row.index for entry in result.related] == [1, 2]
+
+
+def test_file_with_multiple_uids_links_each_flow_without_merging_them(
+    tmp_path: Path,
+) -> None:
+    run = save_run(
+        tmp_path,
+        load_run(METADATA),
+        [
+            _event("network.flow", 0, uid="conn-a"),
+            _event("network.flow", 1, uid="conn-b"),
+            _event("network.file", 2, connection_uids=["conn-a", "conn-b"]),
+        ],
+        [],
+    )
+    timeline = run / "timeline.jsonl"
+    result = related_network_events(timeline, 0)
+    assert result is not None
+    assert [entry.row.index for entry in result.related] == [2]
+    file = related_network_events(timeline, 2)
+    assert file is not None
+    assert [entry.row.index for entry in file.related] == [0, 1]

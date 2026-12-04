@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.event_io import read_events
+from snare.network.correlation import related_network_events
 
 FIXTURE = Path(__file__).parent / "fixtures"
 TIME = "2026-11-30T12:00:00Z"
@@ -77,6 +78,8 @@ def recorded_timeline(root: Path, name: str) -> Path:
             str(network / "ssl.log"),
             "--http",
             str(network / "http.log"),
+            "--files",
+            str(network / "files.log"),
             "--guest-ip",
             "192.0.2.10",
         ],
@@ -184,6 +187,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert preview["run_id"] == folder.name
     assert preview["observed"]["event_count"] == len(events)
     assert preview["observed"]["events_by_kind"]["network.tls"] == 2
+    assert preview["observed"]["events_by_kind"]["network.file"] == 2
     assert preview["observed"]["events_by_kind"]["memory.thread_snapshot"] == 3
     assert preview["observed"]["last_event_at"] == "2026-11-30T12:00:00.050000Z"
     assert preview["findings_by_type"] == Counter(item["type"] for item in findings)
@@ -191,6 +195,14 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     imported = Path(run(*import_args).strip())
     for name in ("timeline.jsonl", "findings.json", "metadata.json"):
         assert (imported / name).read_bytes() == (folder / name).read_bytes()
+    file_index = next(
+        index
+        for index, event in enumerate(events)
+        if event.data.get("fuid") == "F-fixture-1"
+    )
+    related = related_network_events(imported / "timeline.jsonl", file_index)
+    assert related is not None
+    assert [entry.row.event.kind for entry in related.related] == ["network.http"]
     indicators = json.loads(run("network", "export-indicators", str(imported)))
     tls = {
         item["kind"]: item
@@ -215,10 +227,14 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         (
             'ssl = "network/zeek/ssl.log"\n'
             'http = "network/zeek/http.log"\n'
+            'files = "network/zeek/files.log"\n'
             'eve = "network/suricata/reference.jsonl"',
-            'http = "network/zeek/http.log"\neve = "network/suricata/reference.jsonl"',
+            'http = "network/zeek/http.log"\n'
+            'files = "network/zeek/files.log"\n'
+            'eve = "network/suricata/reference.jsonl"',
             "ssl must be provided for both sessions",
         ),
+        ('files = "network/zeek/files.log"', 'files = "network/zeek/conn.log"', "fuid"),
         (
             'eve = "network/suricata/observed.jsonl"',
             'eve = "network/zeek/conn.log"',
@@ -246,6 +262,7 @@ def test_import_rejects_invalid_recordings_without_publishing(
 ) -> None:
     manifest = tmp_path / "recording.toml"
     fixture = (FIXTURE / "recorded-session.toml").read_text(encoding="utf-8")
+    assert original in fixture
     fixture_dir = FIXTURE.resolve().as_posix()
     manifest.write_text(
         fixture.replace(original, replacement)

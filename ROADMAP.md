@@ -656,6 +656,7 @@ runs/<run_id>/
 - **Goal:** Structured protocol logs out of every PCAP.
 - **Deliverables:** `src/snare/network/zeek.py`: run Zeek offline against `network/capture.pcapng`, parse `conn.log`, `dns.log`, `http.log`, `ssl.log`, `files.log` into Events (`source=network`); emit findings for suspicious uploads (`network.suspicious_upload`: outbound bytes > 1 MB to a non-CDN destination within 60 s of process start).
 - **Acceptance:** Sample PCAPs in `tests/fixtures/network/` produce the recorded Events; the upload rule matches the staged fixture, not the baseline browsing fixture.
+- **Progress:** Imports cover connection, DNS, HTTP, TLS and file logs. P4.16 links file observations to their recorded connections. Validation with a real Zeek replay remains open.
 
 ### [~] P4.3 Suricata integration
 - **Depends on:** P4.2
@@ -760,6 +761,14 @@ runs/<run_id>/
 - **Deliverables:** Show a Wireshark display filter for the packet number recorded by an alert from the original capture.
 - **Acceptance:** Saved HTML and dashboard views show the same filter. Events without a valid packet number show no filter.
 - **Done:** 2026-12-04, commit `48548b1`. Verified the report and dashboard and checked the second frame of a generated capture with Suricata 8.0.8.
+
+---
+
+### [~] P4.16 Import recorded Zeek file observations
+
+- **Depends on:** P4.8, P4.12, P4.13
+- **Deliverables:** Import `files.log` from exports and packet capture replay. Preserve file metadata, reported digests and connection references without extracting file contents.
+- **Acceptance:** Older and newer Zeek connection references link to their saved flow evidence. Malformed metadata prevents publication.
 
 ---
 

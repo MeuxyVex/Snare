@@ -14,7 +14,13 @@ from snare.network.suricata import ALERT_KIND
 
 WINDOW_SECONDS = 120
 MAX_RELATED = 100
-ZEEK_KINDS = {"network.flow", "network.dns", "network.tls", "network.http"}
+ZEEK_KINDS = {
+    "network.flow",
+    "network.dns",
+    "network.tls",
+    "network.http",
+    "network.file",
+}
 COMMUNITY_ID_V1 = re.compile(r"1:[A-Za-z0-9+/]{27}=")
 Identifier = Literal["zeek_uid", "community_id"]
 CorrelationKey = tuple[Identifier, str]
@@ -41,6 +47,14 @@ def network_keys(event: Event) -> set[CorrelationKey]:
     uid = event.data.get("uid")
     if event.kind in ZEEK_KINDS and isinstance(uid, str) and uid.strip():
         keys.add(("zeek_uid", uid))
+    if event.kind == "network.file":
+        uids = event.data.get("connection_uids")
+        if isinstance(uids, list):
+            keys.update(
+                ("zeek_uid", value)
+                for value in uids
+                if isinstance(value, str) and value.strip()
+            )
     community = event.data.get("community_id")
     if isinstance(community, str) and COMMUNITY_ID_V1.fullmatch(community):
         keys.add(("community_id", community))
@@ -73,11 +87,13 @@ def related_network_events(path: Path, index: int) -> NetworkRelations | None:
     center = event.wall_time.astimezone(UTC)
     expanded = initial.copy()
     if len(initial) == 1:
+        ((initial_kind, _),) = initial
         bridged = {
             key
             for _, _, keys in _nearby(path, index, center)
             if initial & keys
-            for key in keys - initial
+            for key in keys
+            if key[0] != initial_kind
         }
         if len(bridged) == 1:
             expanded.update(bridged)

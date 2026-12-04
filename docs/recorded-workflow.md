@@ -98,7 +98,7 @@ to work with individual sources or normalized timelines.
 For recorded memory dumps, replace the Volatility JSON paths with a
 `memory_dump` table. Use the same inventory plugins on both sides. For
 packet replay, use `pcap` on both sides in place of `conn`, `dns`, `ssl`,
-and `http`. The existing JSON export format continues to work.
+`http`, and `files`. The existing JSON export format continues to work.
 
 ```toml
 [baseline]
@@ -290,6 +290,24 @@ With `--expect-inputs`, Snare reads all the fingerprinted files before and
 after replay, including large dumps. A difference stops preview or publication
 and identifies the affected input. Preserve the fingerprint independently
 from the files it verifies.
+
+## Inspect files observed on the network
+
+Use `--files` to import the structured metadata from a Zeek
+[`files.log`](https://docs.zeek.org/en/current/reference/logs/files.html):
+
+```text
+uv run --locked snare network import-zeek --conn conn.log --files files.log
+```
+
+For a saved comparison, add a `files` path under both `[baseline]` and
+`[observed]` alongside their Zeek exports. For a PCAP, Snare imports any
+`files.log` Zeek produces during replay.
+
+A `network.file` event includes the Zeek file ID, connection UIDs, MIME
+type, byte counts and SHA-256 when reported. Use **Related network events**
+in the timeline to follow the recorded connection IDs. Snare imports
+metadata and leaves file contents out of the timeline.
 
 ## Compare exported file fingerprints
 

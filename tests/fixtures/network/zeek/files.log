@@ -1,0 +1,2 @@
+{"ts":1796040000.041,"fuid":"F-fixture-1","uid":"C-http-1","source":"HTTP","mime_type":"application/octet-stream","seen_bytes":4096,"total_bytes":4096,"missing_bytes":0,"overflow_bytes":0,"timedout":false,"sha256":"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB","filename":"private-filename","extracted":"private-local-path"}
+{"ts":1796040000.042,"fuid":"F-fixture-2","conn_uids":["C-fixture-1","C-fixture-2","C-fixture-1"],"source":"FTP_DATA","seen_bytes":5,"missing_bytes":3,"timedout":true}
