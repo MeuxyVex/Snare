@@ -1001,11 +1001,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.18 Navigate saved memory series by capture
+### [x] P7.18 Navigate saved memory series by capture
 
 - **Depends on:** P2.35, P7.13
 - **Deliverables:** Filter timeline pages by the one-based memory capture number and link to that view from timeline entries and reports.
 - **Acceptance:** The dashboard and JSON API keep original evidence indices and retain the capture filter across pagination.
+- **Done:** 2026-12-04, commit `100f8e2`. Verified pagination, combined filters, and links from the dashboard and saved HTML report.
 
 ---
 
