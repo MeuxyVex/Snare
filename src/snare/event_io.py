@@ -80,15 +80,22 @@ def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]
     return select_referenced_events(read_events(path), references)
 
 
+def timeline_reference_index(ref: str) -> str | None:
+    """Return the canonical row number of a timeline reference."""
+    prefix, _, index = ref.partition("#")
+    if prefix == "timeline" and index.isascii() and index.isdecimal():
+        return index.lstrip("0") or "0"
+    return None
+
+
 def select_referenced_events(
     events: Iterable[Event], references: Iterable[str]
 ) -> dict[str, Event]:
     """Select references by absolute row index from an event stream."""
     by_index: dict[str, list[str]] = {}
     for ref in sorted(set(references)):
-        prefix, _, index = ref.partition("#")
-        if prefix == "timeline" and index.isascii() and index.isdecimal():
-            by_index.setdefault(index.lstrip("0") or "0", []).append(ref)
+        if (index := timeline_reference_index(ref)) is not None:
+            by_index.setdefault(index, []).append(ref)
 
     return {
         ref: event

@@ -1,10 +1,11 @@
 """Export validated file indicators and recorded network observations."""
 
+from codecs import BOM_UTF8
 from collections.abc import Iterable, Iterator
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import typer
 from pydantic import Field
@@ -15,7 +16,7 @@ from snare.acquisition.file_hashes import (
     file_hash_key,
 )
 from snare.acquisition.pe_inspections import pe_inspection_key
-from snare.event_io import read_events
+from snare.event_io import read_events, timeline_reference_index
 from snare.models import RUN_ID_PATTERN, Artifact, Event, EvidenceRef, Finding
 from snare.network.indicators import Indicator, collect_indicators
 from snare.runs import load_findings, load_run
@@ -36,12 +37,9 @@ class RunIndicators(Artifact):
     files: list[FileIndicator]
     network: list[Indicator]
 
-
-def _reference_index(ref: str) -> str | None:
-    if not ref.startswith("timeline#"):
-        return None
-    index = ref[9:]
-    return (index.lstrip("0") or "0") if index.isascii() and index.isdecimal() else None
+    @classmethod
+    def from_bytes(cls, data: bytes) -> Self:
+        return cls.model_validate_json(data.removeprefix(BOM_UTF8))
 
 
 def _file_evidence(
@@ -64,7 +62,7 @@ def _file_indicators(
         references = {
             index
             for ref in finding.evidence
-            if (index := _reference_index(ref)) is not None
+            if (index := timeline_reference_index(ref)) is not None
         }
         supporting = []
         for index in references:
@@ -129,7 +127,7 @@ def export_run_indicators(
             index
             for finding in findings
             for ref in finding.evidence
-            if (index := _reference_index(ref)) is not None
+            if (index := timeline_reference_index(ref)) is not None
         }
         selected: dict[str, Event] = {}
         network: list[Indicator] = []

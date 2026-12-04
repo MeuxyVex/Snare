@@ -1,6 +1,8 @@
 """Serve a read-only local dashboard for saved analyses."""
 
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Annotated, get_args
 from urllib.parse import urlencode
@@ -13,7 +15,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from snare.acquisition.file_hashes import file_path_key
+from snare.acquisition.file_hashes import SHA256_PATTERN, file_path_key
 from snare.acquisition.pe_inspections import (
     PE_INSPECTION_KIND,
     pe_inspection_key,
@@ -25,9 +27,11 @@ from snare.event_io import (
     read_events,
     read_timeline_page,
     recorded_capture_index,
+    timeline_reference_index,
 )
 from snare.file_correlation import matching_file_evidence, recorded_file_digest
 from snare.file_inventory import FileKind, compare_file_revisions, file_page
+from snare.indicator_match import match_indicators
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
@@ -40,6 +44,7 @@ from snare.process_inventory import (
     range_thread_starts,
 )
 from snare.report.html import render_saved_run
+from snare.report.indicators import RunIndicators
 from snare.run_verification import verify_saved_run
 from snare.runs import (
     list_runs,
@@ -47,6 +52,12 @@ from snare.runs import (
     load_run,
     local_run_directory,
     open_local_run,
+)
+from snare.signature_catalog import (
+    DEFAULT_CATALOG,
+    CatalogOption,
+    catalog_exports,
+    load_catalog_export,
 )
 from snare.web.api import saved_run_api
 from snare.web.timeline_filters import TimelineFilterQuery, filter_query
@@ -77,8 +88,9 @@ def _timeline(directory: Path) -> TimelineSummary | None:
     return None
 
 
-def create_dashboard(runs_dir: Path) -> FastAPI:
+def create_dashboard(runs_dir: Path, *, catalog: Path = DEFAULT_CATALOG) -> FastAPI:
     root = runs_dir.resolve()
+    catalog = catalog.absolute()
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.include_router(saved_run_api(root))
@@ -96,6 +108,62 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 "Could not read saved run metadata. Check the runs folder.", 422
             )
         page = TEMPLATES.get_template("runs.html").render(runs=runs)
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/signatures", response_class=HTMLResponse)
+    def signatures(
+        q: Annotated[str, Query(max_length=256)] = "", offset: PageOffset = 0
+    ) -> HTMLResponse:
+        try:
+            entries = catalog_exports(catalog, q)
+        except (OSError, sqlite3.Error, ValueError):
+            return message("Could not read the signature catalogue.", 422)
+        page = TEMPLATES.get_template("signatures.html").render(
+            entries=entries[offset : offset + PAGE_SIZE],
+            total=len(entries),
+            search=q,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE
+            if offset + PAGE_SIZE < len(entries)
+            else None,
+            pagination_query=urlencode({"q": q}) if q else "",
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/signatures/{digest}", response_class=HTMLResponse)
+    def signature(
+        digest: Annotated[str, UrlPath(pattern=f"^{SHA256_PATTERN}$")],
+        run_id: Annotated[str, Query(max_length=40)] = "",
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            reference = RunIndicators.from_bytes(load_catalog_export(catalog, digest))
+            runs = list_runs(root)
+            matches = None
+            if run_id:
+                directory, _ = open_local_run(root, run_id, "timeline.jsonl")
+                with closing(read_events(directory / "timeline.jsonl")) as events:
+                    matches = match_indicators(reference, events)
+        except FileNotFoundError:
+            return message("Signature export or saved run not found.", 404)
+        except (OSError, RuntimeError, sqlite3.Error, ValueError):
+            return message("Could not read the signature export or saved run.", 422)
+        total = len(matches) if matches is not None else 0
+        page = TEMPLATES.get_template("signature_matches.html").render(
+            digest=digest,
+            reference=reference,
+            runs=runs,
+            run_id=run_id,
+            reference_available=any(run.run_id == reference.run_id for run in runs),
+            matches=matches[offset : offset + PAGE_SIZE]
+            if matches is not None
+            else None,
+            total=total,
+            timeline_reference_index=timeline_reference_index,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE if offset + PAGE_SIZE < total else None,
+            pagination_query=urlencode({"run_id": run_id}),
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     def saved_report(run_id: str, *, attachment: bool) -> HTMLResponse:
@@ -474,8 +542,12 @@ def serve_dashboard(
         Path, typer.Option(file_okay=False, help="Root directory of saved runs.")
     ] = Path("runs"),
     port: Annotated[int, typer.Option(min=1, max=65535)] = 8765,
+    catalog: CatalogOption = DEFAULT_CATALOG,
 ) -> None:
     """Open a local web dashboard for saved analysis reports."""
     uvicorn.run(
-        create_dashboard(runs_dir), host="127.0.0.1", port=port, proxy_headers=False
+        create_dashboard(runs_dir, catalog=catalog),
+        host="127.0.0.1",
+        port=port,
+        proxy_headers=False,
     )

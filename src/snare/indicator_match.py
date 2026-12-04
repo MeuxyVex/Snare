@@ -1,7 +1,6 @@
 """Find prior indicators in the recorded evidence of another saved run."""
 
 import sqlite3
-from codecs import BOM_UTF8
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from contextlib import closing
@@ -87,7 +86,7 @@ def match_run_indicators(
             raw = load_catalog_export(catalog, signature)
         else:
             raise ValueError("Provide exactly one of --indicators or --signature.")
-        reference = RunIndicators.model_validate_json(raw.removeprefix(BOM_UTF8))
+        reference = RunIndicators.from_bytes(raw)
         metadata = load_run(run / "metadata.json", expected_id=run.resolve().name)
         with closing(read_events(run / "timeline.jsonl")) as events:
             matches = match_indicators(reference, events)

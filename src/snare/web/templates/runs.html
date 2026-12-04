@@ -59,6 +59,7 @@
   <p class="brand">SNARE</p>
   <h1>{% block heading %}Saved runs{% endblock %}</h1>
   {% block intro %}
+    <nav class="links" aria-label="Tools"><a href="/signatures">Signature catalogue</a></nav>
     {% if runs %}<p class="muted">{{ runs | length }} saved {{ "analysis" if runs | length == 1 else "analyses" }}</p>{% endif %}
   {% endblock %}
 </header>

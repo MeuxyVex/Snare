@@ -1205,6 +1205,12 @@ runs/<run_id>/
 - **Acceptance:** Repeated imports do not duplicate entries. The original export is recoverable byte for byte. Rebuilding the run index preserves the catalogue.
 - **Done:** 2026-12-04, commit `1f2ffbd`. Verified exact byte recovery, note updates, matching from the catalogue, and independence from the rebuildable run index on Python 3.11 and 3.13.
 
+### [~] P8.12 Browse the indicator catalogue and matches in the dashboard
+
+- **Depends on:** P8.11, P7.6
+- **Deliverables:** Search the saved indicator exports, select a recorded session, and display exact file and network matches with evidence links.
+- **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
+
 ---
 
 ## Appendix A — Cross-cutting checklists

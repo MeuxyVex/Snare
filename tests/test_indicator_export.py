@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from snare.cli import app
@@ -13,7 +14,8 @@ from snare.indicator_match import IndicatorMatches
 from snare.models import Event
 from snare.report.indicators import RunIndicators
 from snare.runs import load_run, save_run
-from snare.signature_catalog import SignatureEntry
+from snare.signature_catalog import SignatureEntry, save_catalog_export
+from snare.web.dashboard import create_dashboard
 
 FIXTURE = Path(__file__).parent / "fixtures" / "memory" / "recorded-run.json"
 PAYLOAD = b"Owned synthetic test file for exact hash matching.\n"
@@ -237,3 +239,51 @@ def test_catalog_preserves_exact_bytes_and_survives_run_reindex(tmp_path: Path) 
         app, ["signatures", "list", "--catalog", str(tmp_path / "index.sqlite")]
     )
     assert wrong.exit_code == 1 and "not a Snare signature catalogue" in wrong.stderr
+
+
+def test_catalog_dashboard_paginates_matches_and_links_observed_evidence(
+    tmp_path: Path,
+) -> None:
+    metadata = load_run(FIXTURE)
+    dns_events = [
+        Event(
+            source="network",
+            kind="network.dns",
+            t_ns=index,
+            wall_time=TIME,
+            data={"direction": "outbound", "query": f"demo-{index:02d}.example"},
+        )
+        for index in range(31)
+    ]
+    reference = save_run(tmp_path / "ref", metadata, dns_events, [])
+    output = CliRunner().invoke(app, ["export", str(reference)])
+    assert output.exit_code == 0, output.output
+    run_id = "20261130-120001-cheat-c0ffee00"
+    runs = tmp_path / "observed"
+    save_run(runs, metadata.model_copy(update={"run_id": run_id}), dns_events, [])
+    catalog = tmp_path / "signatures.sqlite"
+    with TestClient(
+        create_dashboard(runs, catalog=catalog), base_url="http://127.0.0.1"
+    ) as client:
+        assert 'href="/signatures"' in client.get("/").text
+        assert "No matching indicator exports." in client.get("/signatures").text
+        assert not catalog.exists()
+        stored = save_catalog_export(catalog, output.stdout_bytes, "Review <synthetic>")
+        route = f"/signatures/{stored.sha256}"
+        assert client.get(route).status_code == 200
+        search = client.get("/signatures", params={"q": "synthetic"})
+        assert search.status_code == 200
+        assert f'href="{route}"' in search.text and "&lt;synthetic&gt;" in search.text
+        first = client.get(route, params={"run_id": run_id})
+        assert first.status_code == 200
+        assert "31 matching indicators" in first.text
+        assert f"offset=30&amp;run_id={run_id}" in first.text
+        assert f"/runs/{run_id}/timeline?offset=0#event-0" in first.text
+        assert f"/runs/{reference.name}/timeline" not in first.text
+        assert "<code>timeline#0</code>" in first.text
+        second = client.get(route, params={"run_id": run_id, "offset": 30})
+        assert second.status_code == 200
+        assert f"/runs/{run_id}/timeline?offset=30#event-30" in second.text
+        assert "/timeline?offset=0#event-0" not in second.text
+        assert client.get(route, params={"run_id": "missing"}).status_code == 404
+        assert client.get(f"/signatures/{'a' * 64}").status_code == 404

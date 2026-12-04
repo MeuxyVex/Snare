@@ -1,0 +1,24 @@
+{% extends "runs.html" %}
+{% block title %}Signature catalogue{% endblock %}
+{% block heading %}Signature catalogue{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Dashboard"><a href="/">← Saved runs</a></nav>
+{% endblock %}
+{% block content %}
+  <form class="jump" method="get" action="/signatures" role="search">
+    <label>SHA-256, source run or note <input name="q" type="search" maxlength="256" value="{{ search }}"></label>
+    <button type="submit">Search</button>
+  </form>
+  {% include "pagination.html" %}
+  {% for entry in entries %}
+    <article class="panel record">
+      <h2><a href="/signatures/{{ entry.sha256 }}">{{ entry.notes or entry.reference_run_id }}</a></h2>
+      <p><code>{{ entry.sha256 }}</code></p>
+      <p class="muted">{% if entry.notes %}{{ entry.reference_run_id }} · {% endif %}{{ entry.imported_at.isoformat() }}</p>
+    </article>
+  {% else %}
+    <p class="muted">{{ "No exports on this page." if total else "No matching indicator exports." }}</p>
+    {% if not total and not search %}<p>Register an export with <code>snare signatures add</code>.</p>{% endif %}
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

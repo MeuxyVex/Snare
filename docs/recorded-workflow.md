@@ -416,6 +416,11 @@ output. The catalogue lives in `snare-signatures.sqlite` in the current
 directory. Use `--catalog` to select a different local database. The
 catalogue is independent of the run index rebuilt by `snare runs reindex`.
 
+In the dashboard, open **Signature catalogue**, choose an export, and select
+a saved run to search. Match results link to observed timeline entries.
+References from the export are still listed when its source run is absent.
+Launch `snare dashboard --catalog <path>` to browse a different catalogue.
+
 ## Inspect and compare PE files
 
 Run these commands in the isolated analysis environment on project-owned or

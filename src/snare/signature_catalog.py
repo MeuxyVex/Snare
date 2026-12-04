@@ -2,7 +2,6 @@
 
 import re
 import sqlite3
-from codecs import BOM_UTF8
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -80,7 +79,7 @@ def _entry(row: tuple[str, str, str, str | None]) -> SignatureEntry:
 
 
 def save_catalog_export(path: Path, raw: bytes, notes: str | None) -> SignatureEntry:
-    export = RunIndicators.model_validate_json(raw.removeprefix(BOM_UTF8))
+    export = RunIndicators.from_bytes(raw)
     digest = sha256(raw).hexdigest()
     with _catalog_db(path, writable=True) as db:
         db.execute(
@@ -116,12 +115,14 @@ def load_catalog_export(path: Path, digest: str) -> bytes:
     if re.fullmatch(SHA256_PATTERN, digest) is None:
         raise ValueError("Expected a complete export SHA-256.")
     digest = digest.lower()
+    if not _catalog_path(path).exists():
+        raise FileNotFoundError("Signature catalogue not found.")
     with _catalog_db(path) as db:
         result = db.execute(
             "SELECT export FROM signatures WHERE sha256 = ?", (digest,)
         ).fetchone()
     if result is None:
-        raise ValueError(f"Indicator export {digest} is not in the catalogue.")
+        raise FileNotFoundError(f"Indicator export {digest} is not in the catalogue.")
     raw = result[0]
     if not isinstance(raw, bytes) or sha256(raw).hexdigest() != digest:
         raise ValueError(f"Stored indicator export {digest} failed its SHA-256 check.")
