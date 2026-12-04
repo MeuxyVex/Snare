@@ -954,11 +954,12 @@ runs/<run_id>/
 - **Acceptance:** An inspection can be replayed with just its JSON export. Its timeline row links to matching evidence in both directions. Malformed exports prevent run publication.
 - **Done:** 2026-12-04, commit `913a737`. Verified replay after removing the synthetic input binary, import fingerprints, bidirectional evidence and rejection of a malformed export.
 
-### [~] P6.12 Compare recorded PE sections in saved findings
+### [x] P6.12 Compare recorded PE sections in saved findings
 
 - **Depends on:** P6.10, P6.11
 - **Deliverables:** Compare saved PE inspections for the same guest path, PE format and machine. Include section changes and both file hashes in a finding linked to the observed event.
 - **Acceptance:** Report one finding per changed file revision with an unambiguous reference. Suppress findings for ambiguous references, repeat observations and changes confined to non-executable sections.
+- **Done:** 2026-12-04, commit `6379cfe`. Verified manifest replay, the linked HTML report and synthetic reference coverage cases on Python 3.11 and 3.13.
 
 ---
 
