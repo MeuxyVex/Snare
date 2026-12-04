@@ -1,10 +1,12 @@
 """Import a comparison of two recorded lab sessions."""
 
 import tomllib
+from codecs import BOM_UTF8
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC
+from hashlib import file_digest, sha256
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -28,6 +30,7 @@ from snare.models import Artifact, Event, NonEmptyStr
 from snare.network.suricata import eve_events, suricata_pcap_events
 from snare.network.zeek import pcap_events, zeek_events
 from snare.profiles import Profile, load_profile
+from snare.run_fingerprint import Digest
 from snare.runs import load_run
 from snare.timeline import ProfileOption, findings_with_events, save_comparison
 
@@ -94,6 +97,18 @@ class Session(Artifact):
         if self.memory_dump is not None:
             return set(self.memory_dump.plugins)
         return set(self.memory_exports())
+
+    def input_files(self, directory: Path, side: str) -> Iterator[tuple[str, Path]]:
+        """Identify the files this session asks its analyzers to read."""
+        for plugin, path in self.memory_exports().items():
+            yield f"{side}.{plugin}", directory / path
+        for name in ("pcap", "conn", "dns", "ssl", "http", "eve"):
+            if isinstance(path := getattr(self, name), str):
+                yield f"{side}.{name}", directory / path
+        if self.memory_dump is not None:
+            yield f"{side}.memory_dump", directory / self.memory_dump.path
+        if self.file_hashes is not None:
+            yield f"{side}.file_hashes", directory / self.file_hashes.path
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
@@ -239,6 +254,66 @@ class RecordingPreview(Artifact):
     findings_by_type: dict[str, int]
 
 
+class RecordingFingerprint(Artifact):
+    version: Literal[1]
+    files: dict[str, Digest] = Field(min_length=1)
+
+
+def _recording_inputs(
+    recording: Recording,
+    manifest: Path,
+    *,
+    profile: Path | None,
+    config: Path | None,
+    suricata: SuricataReplay | None,
+) -> dict[str, Path]:
+    folder = manifest.parent
+    paths = {
+        "manifest": manifest,
+        "metadata": folder / recording.metadata,
+        **dict(recording.baseline.input_files(folder, "baseline")),
+        **dict(recording.observed.input_files(folder, "observed")),
+    }
+    if profile is not None:
+        paths["profile"] = profile
+    if config is not None:
+        paths["config"] = config
+    if suricata is not None:
+        paths["suricata.config"] = suricata.engine_config
+        paths["suricata.rules"] = suricata.rules
+    return paths
+
+
+def _fingerprint_inputs(
+    paths: dict[str, Path], *, manifest_bytes: bytes | None = None
+) -> RecordingFingerprint:
+    files: dict[str, str] = {}
+    for name, path in sorted(paths.items()):
+        if name == "manifest" and manifest_bytes is not None:
+            files[name] = sha256(manifest_bytes).hexdigest()
+            continue
+        try:
+            if not path.is_file():
+                raise ValueError("Expected a regular file.")
+            with path.open("rb") as stream:
+                files[name] = file_digest(stream, "sha256").hexdigest()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Unable to fingerprint {name}: {error}") from error
+    return RecordingFingerprint(version=1, files=files)
+
+
+def _compare_inputs(
+    expected: RecordingFingerprint, actual: RecordingFingerprint, *, message: str
+) -> None:
+    changed = sorted(
+        name
+        for name in expected.files.keys() | actual.files.keys()
+        if expected.files.get(name) != actual.files.get(name)
+    )
+    if changed:
+        raise ValueError(f"{message}: {', '.join(changed)}")
+
+
 def _preview(
     run_id: str, baseline: list[Event], observed: list[Event], profile: Profile | None
 ) -> RecordingPreview:
@@ -278,8 +353,22 @@ def import_recording(
             exists=True, dir_okay=False, help="Local Suricata rules for both PCAPs."
         ),
     ] = None,
+    fingerprint_inputs: Annotated[
+        bool,
+        typer.Option(help="Print input SHA-256 hashes without replaying captures."),
+    ] = False,
+    expect_inputs: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True, dir_okay=False, help="Enforce a saved input fingerprint."
+        ),
+    ] = None,
 ) -> None:
     """Compare recorded memory and network exports and save the observed run."""
+    if fingerprint_inputs and (check or expect_inputs is not None):
+        raise typer.BadParameter(
+            "Use --fingerprint-inputs separately from --check and --expect-inputs."
+        )
     if (suricata_config is None) != (suricata_rules is None):
         raise typer.BadParameter(
             "Pass --suricata-config and --suricata-rules together."
@@ -290,14 +379,32 @@ def import_recording(
         else None
     )
     try:
-        with manifest.open("rb") as stream:
-            recording = Recording.model_validate(tomllib.load(stream))
+        manifest = manifest.absolute()
+        manifest_bytes = manifest.read_bytes()
+        recording = Recording.model_validate(
+            tomllib.loads(manifest_bytes.decode("utf-8"))
+        )
         if suricata is not None:
             if recording.baseline.pcap is None:
                 raise ValueError("Suricata replay requires pcap for both sessions.")
             if recording.baseline.eve is not None:
                 raise ValueError("Choose one Suricata source: replay or EVE logs.")
-        folder = manifest.absolute().parent
+        folder = manifest.parent
+        if fingerprint_inputs or expect_inputs is not None:
+            paths = _recording_inputs(
+                recording, manifest, profile=profile, config=config, suricata=suricata
+            )
+            inputs = _fingerprint_inputs(paths, manifest_bytes=manifest_bytes)
+            if fingerprint_inputs:
+                typer.echo(inputs.model_dump_json(indent=2))
+                return
+            assert expect_inputs is not None
+            expected = RecordingFingerprint.model_validate_json(
+                expect_inputs.read_bytes().removeprefix(BOM_UTF8)
+            )
+            _compare_inputs(
+                expected, inputs, message="Recording input fingerprint differs"
+            )
         metadata = load_run(folder / recording.metadata)
         rules = load_profile(profile) if profile is not None else None
         baseline = _timeline(
@@ -316,6 +423,12 @@ def import_recording(
             timeout=timeout,
             suricata=suricata,
         )
+        if expect_inputs is not None:
+            _compare_inputs(
+                expected,
+                _fingerprint_inputs(paths),
+                message="Recording inputs changed during replay",
+            )
         if check:
             preview = _preview(metadata.run_id, baseline, observed, rules)
             typer.echo(preview.model_dump_json(indent=2))

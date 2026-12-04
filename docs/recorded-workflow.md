@@ -131,6 +131,29 @@ to write alerts to an unthreaded `eve.json` in its default log directory.
 Snare enables Zeek Community ID logging for this replay. Enable Community ID
 in Suricata with seed `0` to match Zeek's default and link alerts to flows.
 
+### Verify comparison inputs
+
+Create a fingerprint before copying a recording to another host. Snare prints
+SHA-256 digests by input role and skips the analysis tools.
+
+```powershell
+uv run --locked snare runs import-recording captures.toml --fingerprint-inputs |
+  Set-Content -Encoding utf8 recording-inputs.json
+uv run --locked snare runs import-recording captures.toml --expect-inputs recording-inputs.json
+```
+
+Pass the same input files to both commands if using `--config`, `--profile`,
+`--suricata-config`, or `--suricata-rules`. The fingerprint covers the exact
+manifest bytes and the files explicitly selected for the comparison. It
+contains no file paths. Relative paths in the manifest still need to point to
+the copied files. Tool binaries, symbol caches, and files loaded indirectly
+by a tool are outside this check.
+
+With `--expect-inputs`, Snare reads all the fingerprinted files before and
+after replay, including large dumps. A difference stops preview or publication
+and identifies the affected input. Preserve the fingerprint independently
+from the files it verifies.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

@@ -268,6 +268,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Capture an on-demand memory-only ELF dump from the isolated Linux lab guest. The capture command is covered by simulated libvirt tests.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
+  - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.
@@ -289,7 +290,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
   - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.
   - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
-  - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. The offline PCAP replay wrapper was tested with simulated Suricata output.
+  - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. Offline PCAP replay was tested with Suricata 8.0.8 on synthetic traffic.
   - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.
   - [x] Import HTTP transaction metadata from Zeek and include outbound hosts in saved network indicators.
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.

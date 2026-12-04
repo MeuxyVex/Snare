@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
 from typing import Literal
@@ -243,3 +244,90 @@ def test_suricata_replay_rejects_invalid_inputs(
     result = CliRunner().invoke(app, args)
     assert result.exit_code != 0
     assert diagnostic in result.stderr
+
+
+@pytest.mark.parametrize("change", ["none", "rules", "during-replay"])
+def test_recording_can_verify_input_fingerprint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    original = tmp_path / "original"
+    original.mkdir()
+    manifest = _manifest(original)
+    engine = original / "suricata.yaml"
+    rules = original / "local.rules"
+    engine.write_bytes(b"test settings")
+    rules.write_bytes(b"test rules")
+    calls: list[str] = []
+
+    def replay(*args: object, **kwargs: object) -> str:
+        raise AssertionError("Fingerprinting must not launch a tool")
+
+    monkeypatch.setattr("snare.network.zeek.run_tool", replay)
+    runner = CliRunner()
+    command = ["runs", "import-recording"]
+    result = runner.invoke(
+        app,
+        [
+            *command,
+            str(manifest),
+            "--suricata-config",
+            str(engine),
+            "--suricata-rules",
+            str(rules),
+            "--fingerprint-inputs",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    document = json.loads(result.stdout)
+    assert document["files"] == {
+        "baseline.memory_dump": sha256(b"").hexdigest(),
+        "baseline.pcap": sha256(bytes.fromhex("0a0d0d0a")).hexdigest(),
+        "manifest": sha256(manifest.read_bytes()).hexdigest(),
+        "metadata": sha256((original / "metadata.json").read_bytes()).hexdigest(),
+        "observed.memory_dump": sha256(b"").hexdigest(),
+        "observed.pcap": sha256(bytes.fromhex("0a0d0d0a")).hexdigest(),
+        "suricata.config": sha256(engine.read_bytes()).hexdigest(),
+        "suricata.rules": sha256(rules.read_bytes()).hexdigest(),
+    }
+    receipt = tmp_path / "fingerprint.json"
+    receipt.write_text(result.stdout, encoding="utf-8-sig")
+    moved = tmp_path / "another-host"
+    original.rename(moved)
+    target = moved / "runs"
+    if change == "rules":
+        (moved / rules.name).write_bytes(b"different rules")
+
+    def timeline(
+        session: object, directory: Path, label: str, **kwargs: object
+    ) -> list[object]:
+        calls.append(label)
+        if label == "Observed" and change == "during-replay":
+            (directory / "observed.pcapng").write_bytes(b"updated capture")
+        return []
+
+    monkeypatch.setattr("snare.recording._timeline", timeline)
+    reply = runner.invoke(
+        app,
+        [
+            *command,
+            str(moved / manifest.name),
+            "--suricata-config",
+            str(moved / engine.name),
+            "--suricata-rules",
+            str(moved / rules.name),
+            "--expect-inputs",
+            str(receipt),
+            "--runs-dir",
+            str(target),
+        ],
+    )
+    if change == "none":
+        assert reply.exit_code == 0, reply.output
+        assert (Path(reply.stdout.strip()) / "metadata.json").is_file()
+    else:
+        assert reply.exit_code == 1
+        assert not target.exists()
+        assert (
+            "suricata.rules" if change == "rules" else "observed.pcap"
+        ) in reply.stderr
+    assert calls == ([] if change == "rules" else ["Baseline", "Observed"])
