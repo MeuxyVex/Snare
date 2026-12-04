@@ -108,3 +108,35 @@ jobs:
             ${{ env.SNARE_DIST }}/*.tar.gz
             ${{ env.SNARE_DIST }}/SHA256SUMS
           if-no-files-found: error
+      - name: Build OCI archive and load the same image for testing
+        shell: bash
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt \
+            --output-file "$SNARE_DIST/runtime-requirements.txt"
+          docker buildx create --name snare-release --driver docker-container --use
+          docker buildx build --platform linux/amd64 --file Containerfile --tag snare:ci \
+            --load --output "type=oci,dest=$SNARE_DIST/snare-linux-amd64.oci.tar" .
+      - name: Test container with synthetic evidence and network disabled
+        shell: bash
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,mode=1777 \
+            --mount "type=bind,source=$PWD/tests/fixtures,target=/fixtures,readonly" \
+            --entrypoint /bin/sh snare:ci -ec '
+              test "$(id -u)" -ne 0
+              snare --version
+              snare doctor
+              run=$(snare runs import-recording /fixtures/recorded-session.toml --runs-dir /tmp/runs)
+              snare report run "$run" > /tmp/report.html
+              grep -F "Network observations" /tmp/report.html
+            '
+          cd "$SNARE_DIST"
+          sha256sum snare-linux-amd64.oci.tar > snare-linux-amd64.oci.tar.sha256
+      - name: Upload verified offline container
+        uses: actions/upload-artifact@v7
+        with:
+          name: snare-oci-image
+          path: |
+            ${{ env.SNARE_DIST }}/snare-linux-amd64.oci.tar
+            ${{ env.SNARE_DIST }}/snare-linux-amd64.oci.tar.sha256
+          if-no-files-found: error

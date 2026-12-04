@@ -377,6 +377,9 @@ To browse saved analyses in a local dashboard, run `uv run snare dashboard`
 and open **http://127.0.0.1:8765** in your browser. The dashboard reads the
 `runs/` directory by default. Pass `--runs-dir PATH` to use another location.
 
+The offline CLI has a non-root container build.
+See the [container build and report commands](./CONTRIBUTING.md#run-the-offline-cli-in-a-container).
+
 ## Requirements (target)
 
 The full analysis lab targets Linux. See the [lab setup guide](./docs/lab-setup.md)

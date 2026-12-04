@@ -35,3 +35,25 @@ version. A tag or a manual CI run makes the verified files available in the
 The source archive contains Snare's Python package and build metadata.
 Keep a checkout for the development test suite and the lab configuration
 examples.
+
+## Run the offline CLI in a container
+
+Build the Python distributions first. Export the locked runtime dependencies,
+then build the non-root image:
+
+```sh
+uv export --locked --no-dev --no-emit-project --output-file dist/runtime-requirements.txt
+docker build --file Containerfile --tag snare:offline .
+docker run --rm --network none --read-only snare:offline doctor
+```
+
+To render a report from a saved session, set `run_id` to its directory name:
+
+```sh
+docker run --rm --network none --read-only --mount "type=bind,source=$(pwd)/runs,target=/evidence,readonly" snare:offline report run "/evidence/$run_id" > report.html
+```
+
+The image contains the Python CLI. Acquisition tools and libvirt stay on the
+analysis host. CI is configured to build a Linux x86-64 OCI archive and check
+a recorded replay with networking disabled. A successful run makes the
+archive and its checksum available in the `snare-oci-image` workflow artifact.
