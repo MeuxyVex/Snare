@@ -391,6 +391,29 @@ type and whole-file hashes identify the inputs. Differences in hashes or
 layout alone do not establish a change in runtime behavior.
 [Microsoft PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
 
+To add the inspection to a session, copy the JSON export to the analysis host.
+For a standalone timeline event, run:
+
+```text
+uv run --locked snare static import-pe inspection.json --guest-path C:/Demo/app.exe --observed-at 2026-12-04T12:00:00Z
+```
+
+To include the same export when replaying a recording, add:
+
+```toml
+[[observed.pe_inspections]]
+path = "inspection.json"
+guest_path = "C:/Demo/app.exe"
+observed_at = 2026-12-04T12:00:00Z
+```
+
+Repeat the table for each file. Use `[[baseline.pe_inspections]]` for reference
+session exports. Input fingerprints cover each inspection JSON. The recorded
+guest path is metadata. Snare reads the JSON export without opening the
+guest path. In the dashboard timeline, use **Matching file fingerprints**
+to navigate between a PE inspection, a guest inventory entry, and a network
+file observation with the same SHA-256 and compatible reported sizes.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

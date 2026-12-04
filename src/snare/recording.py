@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from snare.acquisition.file_hashes import file_hash_events
+from snare.acquisition.pe_inspections import pe_inspection_event
 from snare.acquisition.volatility import (
     InventoryPlugin,
     memory_dump_events,
@@ -68,6 +69,12 @@ class FileHashesExport(Artifact):
     observed_at: AwareDatetime
 
 
+class PeInspectionExport(Artifact):
+    path: NonEmptyStr
+    guest_path: NonEmptyStr
+    observed_at: AwareDatetime
+
+
 @dataclass(frozen=True)
 class SuricataReplay:
     engine_config: Path
@@ -92,6 +99,7 @@ class Session(Artifact):
     files: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
     file_hashes: FileHashesExport | None = None
+    pe_inspections: tuple[PeInspectionExport, ...] = ()
     memory_dump: MemoryDump | None = None
     memory_series: (
         Annotated[tuple[TimedMemoryDump, ...], Field(min_length=1)] | None
@@ -130,6 +138,8 @@ class Session(Artifact):
             yield f"{side}.memory_series.{index}", directory / capture.path
         if self.file_hashes is not None:
             yield f"{side}.file_hashes", directory / self.file_hashes.path
+        for index, inspection in enumerate(self.pe_inspections, start=1):
+            yield f"{side}.pe_inspections.{index}", directory / inspection.path
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
@@ -266,6 +276,12 @@ class Session(Artifact):
         if self.file_hashes is not None:
             yield from file_hash_events(
                 directory / self.file_hashes.path, self.file_hashes.observed_at
+            )
+        for inspection in self.pe_inspections:
+            yield pe_inspection_event(
+                directory / inspection.path,
+                inspection.guest_path,
+                inspection.observed_at,
             )
 
 

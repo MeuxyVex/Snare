@@ -1,3 +1,4 @@
+import json
 from hashlib import sha256
 from pathlib import Path
 from struct import pack_into
@@ -6,7 +7,13 @@ import pytest
 from typer.testing import CliRunner
 
 from snare.cli import app
+from snare.event_io import read_events
+from snare.file_correlation import matching_file_evidence
+from snare.models import Event
 from snare.pe import PeComparison, PeImage
+from snare.recording import RecordingFingerprint
+
+FIXTURE = Path(__file__).parent / "fixtures"
 
 
 def _image(bits: int, sections: list[tuple[bytes, int, int, bytes]]) -> bytearray:
@@ -137,3 +144,96 @@ def test_inspect_pe_rejects_malformed_ranges(tmp_path: Path, corruption: str) ->
     assert result.exit_code == 1
     assert result.stdout == ""
     assert "Unable to inspect" in result.stderr
+
+
+def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
+    runner = CliRunner()
+    owned = tmp_path / "owned.exe"
+    owned.write_bytes(
+        _image(64, [(b".text", 4096, 0x60000020, b"owned data")]).ljust(4096, b"\0")
+    )
+    inspected = runner.invoke(app, ["static", "inspect-pe", str(owned)])
+    assert inspected.exit_code == 0, inspected.output
+    owned.unlink()
+    export = tmp_path / "inspection.json"
+    export.write_text(inspected.stdout, encoding="utf-8-sig")
+    report = PeImage.model_validate_json(inspected.stdout)
+    guest_path = "C:/Demo/owned.exe"
+    standalone = runner.invoke(
+        app,
+        [
+            "static",
+            "import-pe",
+            str(export),
+            "--guest-path",
+            guest_path,
+            "--observed-at",
+            "2026-11-30T12:00:00.060000Z",
+        ],
+    )
+    assert standalone.exit_code == 0, standalone.output
+    assert Event.model_validate_json(standalone.stdout).data["size_bytes"] == 4096
+
+    files = (FIXTURE / "network" / "zeek" / "files.log").read_text(encoding="utf-8")
+    (tmp_path / "files.log").write_text(
+        files.replace("AB" * 32, report.image.sha256), encoding="utf-8"
+    )
+    (tmp_path / "inventory.json").write_text(
+        json.dumps(
+            [{"path": guest_path, "sha256": report.image.sha256, "size_bytes": 4096}]
+        ),
+        encoding="utf-8",
+    )
+    fixture_dir = FIXTURE.resolve().as_posix()
+    raw_manifest = (FIXTURE / "recorded-session.toml").read_text(encoding="utf-8")
+    manifest = tmp_path / "session.toml"
+    manifest.write_text(
+        raw_manifest.replace('"memory/', f'"{fixture_dir}/memory/')
+        .replace('"network/', f'"{fixture_dir}/network/')
+        .replace(
+            f'"{fixture_dir}/memory/file-hashes-observed.json"', '"inventory.json"'
+        )
+        .replace(
+            f'files = "{fixture_dir}/network/zeek/files.log"', 'files = "files.log"'
+        )
+        + f'''
+[[observed.pe_inspections]]
+path = "inspection.json"
+guest_path = "{guest_path}"
+observed_at = 2026-11-30T12:00:00.060000Z
+''',
+        encoding="utf-8",
+    )
+    args = ["runs", "import-recording", str(manifest)]
+    inputs = runner.invoke(app, [*args, "--fingerprint-inputs"])
+    assert inputs.exit_code == 0, inputs.output
+    fingerprint = RecordingFingerprint.model_validate_json(inputs.stdout)
+    assert (
+        fingerprint.files["observed.pe_inspections.1"]
+        == sha256(export.read_bytes()).hexdigest()
+    )
+    output = tmp_path / "runs"
+    saved = runner.invoke(app, [*args, "--runs-dir", str(output)])
+    assert saved.exit_code == 0, saved.output
+    timeline = Path(saved.stdout.strip()) / "timeline.jsonl"
+    events = list(read_events(timeline))
+    index = next(
+        i for i, event in enumerate(events) if event.kind == "file.pe_inspection"
+    )
+    assert events[index].data == Event.model_validate_json(standalone.stdout).data
+    matches = matching_file_evidence(timeline, index, offset=0, limit=20)
+    assert matches is not None
+    assert {row.event.kind for row in matches.matches} == {
+        "network.file",
+        "file.hash_snapshot",
+    }
+    for row in matches.matches:
+        reverse = matching_file_evidence(timeline, row.index, offset=0, limit=20)
+        assert reverse is not None
+        assert index in {match.index for match in reverse.matches}
+
+    export.write_text(inspected.stdout.replace(report.image.sha256, "invalid"))
+    output = tmp_path / "invalid-runs"
+    invalid = runner.invoke(app, [*args, "--runs-dir", str(output)])
+    assert invalid.exit_code == 1 and "image.sha256" in invalid.stderr
+    assert not output.exists()

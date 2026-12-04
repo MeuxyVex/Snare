@@ -6,9 +6,10 @@ from os import fstat
 from pathlib import Path
 from stat import S_ISREG
 from struct import Struct
-from typing import Annotated, BinaryIO, Literal
+from typing import Annotated, BinaryIO, Literal, Self
 
 import typer
+from pydantic import Field, model_validator
 
 from snare.models import Artifact
 
@@ -17,30 +18,59 @@ SECTION = Struct("<8sIIII12xI")
 U32 = Struct("<I")
 IMAGE_SCN_MEM_EXECUTE = 0x20000000
 CHUNK_SIZE = 1024 * 1024
+PE_SECTION_LIMIT = 96
+UInt32 = Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class PeSection(Artifact):
-    name: str
-    name_hex: str
-    rva: int
-    virtual_size: int
-    raw_offset: int
-    raw_size: int
-    characteristics: int
-    executable: bool
-    raw_sha256: str | None = None
+    name: Annotated[str, Field(max_length=32)]
+    name_hex: Annotated[str, Field(pattern=r"^([0-9a-f]{2}){0,8}$")]
+    rva: UInt32
+    virtual_size: UInt32
+    raw_offset: UInt32
+    raw_size: UInt32
+    characteristics: UInt32
+    executable: Annotated[bool, Field(strict=True)]
+    raw_sha256: Sha256 | None = None
+
+    @model_validator(mode="after")
+    def consistent_header(self) -> Self:
+        if self.name != bytes.fromhex(self.name_hex).decode(
+            "utf-8", errors="backslashreplace"
+        ):
+            raise ValueError("Section name and encoded name differ.")
+        if self.executable != bool(self.characteristics & IMAGE_SCN_MEM_EXECUTE):
+            raise ValueError("Executable flag and section characteristics differ.")
+        return self
 
 
 class PeIdentity(Artifact):
-    sha256: str
+    sha256: Sha256
     format: Literal["PE32", "PE32+"]
-    machine: int
-    entry_point_rva: int
+    machine: Annotated[int, Field(strict=True, ge=0, le=0xFFFF)]
+    entry_point_rva: UInt32
 
 
 class PeImage(Artifact):
     image: PeIdentity
-    sections: list[PeSection]
+    sections: Annotated[
+        list[PeSection], Field(min_length=1, max_length=PE_SECTION_LIMIT)
+    ]
+    size_bytes: Annotated[int, Field(strict=True, ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def consistent_sections(self) -> Self:
+        for section in self.sections:
+            if bool(section.raw_size) != (section.raw_sha256 is not None):
+                raise ValueError("Section data size and digest are inconsistent.")
+            if (
+                section.raw_size
+                and self.size_bytes is not None
+                and section.raw_offset + section.raw_size > self.size_bytes
+            ):
+                raise ValueError("Section data extends past the reported file size.")
+        return self
 
 
 class PeSectionChange(Artifact):
@@ -118,7 +148,7 @@ def inspect_pe(path: Path) -> PeImage:
         machine, count, _, _, _, optional_size, _ = COFF.unpack(
             _read(stream, COFF.size, "COFF header")
         )
-        if not 1 <= count <= 96:
+        if not 1 <= count <= PE_SECTION_LIMIT:
             raise ValueError("Invalid PE section count.")
         optional = _read(stream, optional_size, "optional header")
         format_name: Literal["PE32", "PE32+"]
@@ -153,6 +183,7 @@ def inspect_pe(path: Path) -> PeImage:
             entry_point_rva=entry_point,
         ),
         sections=sections,
+        size_bytes=stats.st_size,
     )
 
 

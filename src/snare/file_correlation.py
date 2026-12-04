@@ -3,7 +3,12 @@
 import re
 from pathlib import Path
 
-from snare.acquisition.file_hashes import SHA256_PATTERN, file_hash_key
+from snare.acquisition.file_hashes import (
+    SHA256_PATTERN,
+    file_fingerprint_key,
+    file_hash_key,
+)
+from snare.acquisition.pe_inspections import PE_INSPECTION_KIND
 from snare.event_io import TimelineRow, read_events, read_timeline_page
 from snare.models import Artifact, Event
 
@@ -24,6 +29,9 @@ def _byte_count(event: Event, key: str) -> int | None:
 def recorded_file_digest(event: Event) -> str | None:
     if (key := file_hash_key(event)) is not None:
         return key[1]
+    if (event.source, event.kind) == ("analyst", PE_INSPECTION_KIND):
+        key = file_fingerprint_key(event.data.get("path"), event.data.get("sha256"))
+        return key[1] if key is not None else None
     if (event.source, event.kind) != ("network", "network.file"):
         return None
     if (
@@ -67,10 +75,7 @@ def matching_file_evidence(
     total = 0
     selected_size = _file_size(selected.event)
     for position, event in enumerate(read_events(path)):
-        if (
-            event.source == selected.event.source
-            or recorded_file_digest(event) != digest
-        ):
+        if event.kind == selected.event.kind or recorded_file_digest(event) != digest:
             continue
         other_size = _file_size(event)
         if (

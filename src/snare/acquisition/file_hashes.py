@@ -9,7 +9,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Annotated
 
 import typer
-from pydantic import Field, TypeAdapter, ValidationError, field_validator
+from pydantic import Field, JsonValue, TypeAdapter, ValidationError, field_validator
 
 from snare.acquisition import CaptureOption, capture_time
 from snare.models import Artifact, Event
@@ -72,7 +72,12 @@ def file_hash_events(path: Path, captured: datetime) -> Iterator[Event]:
 def file_hash_key(event: Event) -> tuple[tuple[str], str] | None:
     if (event.source, event.kind) != ("analyst", FILE_HASH_KIND):
         return None
-    path, digest = event.data.get("path"), event.data.get("sha256")
+    return file_fingerprint_key(event.data.get("path"), event.data.get("sha256"))
+
+
+def file_fingerprint_key(
+    path: JsonValue, digest: JsonValue
+) -> tuple[tuple[str], str] | None:
     if not isinstance(path, str) or not isinstance(digest, str):
         return None
     key = file_path_key(path)

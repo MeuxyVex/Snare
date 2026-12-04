@@ -6,6 +6,7 @@ import typer
 
 from snare import __version__
 from snare.acquisition.file_hashes import app as static_app
+from snare.acquisition.pe_inspections import import_pe_inspection
 from snare.acquisition.volatility import app as memory_app
 from snare.compare import compare_runs
 from snare.config import app as config_app
@@ -61,6 +62,7 @@ runs_app.command("verify")(verify_command)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
 static_app.command("inspect-pe")(inspect_pe_command)
+static_app.command("import-pe")(import_pe_inspection)
 static_app.command("compare-pe")(compare_pe_command)
 app.add_typer(static_app, name="static")
 app.add_typer(timeline_app, name="timeline")
