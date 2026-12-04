@@ -308,6 +308,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.
   - [x] Import HTTP transaction metadata from Zeek and include outbound hosts in saved network indicators.
   - [x] Import Zeek file observations and navigate to their recorded connections.
+  - [x] Include outbound indicators and Suricata alerts in standalone HTML reports with links to timeline evidence.
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.
 - [ ] **Phase 4 · Live introspection**
   - [x] Compare recorded Windows kernel module inventories with linked evidence.

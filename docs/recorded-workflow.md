@@ -52,6 +52,14 @@ original run.
 
 Choose **Verify evidence** in the dashboard report to see unresolved references.
 Choose **Download HTML** to keep a standalone report with its timeline evidence.
+**Network observations** lists outbound destination IPs, DNS questions and
+answer IPs, HTTP hosts, TLS names and fingerprints, and recorded Suricata
+alerts when those values are present. Each table shows the first 20 distinct
+values in timeline order, the observation count for each value shown, and a
+link to its first event. Use the dashboard or indicator export to inspect more
+values. The report can show observations even when the comparison found no
+differences.
+
 From the CLI, pass the directory printed by `snare runs import-recording`
 to `snare report run`:
 

@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.event_io import read_events
+from snare.models import Event
 from snare.network.correlation import related_network_events
 
 FIXTURE = Path(__file__).parent / "fixtures"
@@ -151,6 +152,21 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert alert["target"]["category"] == "Synthetic test"
     assert "Synthetic observed traffic" in html
     assert "<code>frame.number == 42</code>" in html
+    assert '<h2 id="network-observations">Network observations</h2>' in html
+    for value in (
+        "demo.example",
+        "updates.demo.example",
+        "assets.demo.example",
+        "abcdef0123456789abcdef0123456789",
+        "t13d1516h2_0123456789ab_cdef01234567",
+    ):
+        assert f"<code>{value}</code>" in html
+    http_index = next(
+        i for i, event in enumerate(events) if event.kind == "network.http"
+    )
+    assert f'href="#timeline-{http_index}"' in html
+    assert f'id="timeline-{http_index}"' in html
+    assert "synthetic-password" not in html
     kernel = next(item for item in findings if item["type"] == "kernel.module_new")
     assert kernel["severity"] == "info"
     assert kernel["target"]["module"] == "DemoFilter.sys"
@@ -217,6 +233,40 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
         assert events[position].kind == "network.tls"
     hosts = [item for item in indicators["indicators"] if item["kind"] == "http_host"]
     assert [host["value"] for host in hosts] == ["assets.demo.example"]
+
+
+def test_report_bounds_network_evidence_even_without_findings(tmp_path: Path) -> None:
+    findings = tmp_path / "findings.json"
+    findings.write_text("[]", encoding="utf-8")
+    timeline = tmp_path / "timeline.jsonl"
+    timeline.touch()
+    args = ("report", "render", str(findings), "--timeline", str(timeline))
+    assert 'id="network-observations"' not in run(*args)
+
+    addresses = [f"198.51.100.{i}" for i in range(1, 23)]
+    addresses.extend([addresses[0], addresses[-1]])
+    with timeline.open("w", encoding="utf-8") as stream:
+        for index, address in enumerate(addresses):
+            event = Event.model_validate(
+                {
+                    "t_ns": index,
+                    "wall_time": TIME,
+                    "source": "network",
+                    "kind": "network.flow",
+                    "data": {"direction": "outbound", "destination_ip": address},
+                }
+            )
+            stream.write(event.model_dump_json() + "\n")
+
+    html = run(*args)
+    assert "No findings in this report." in html
+    assert "3 observations of other values omitted." in html
+    assert "<code>198.51.100.20</code>" in html
+    assert "<code>198.51.100.21</code>" not in html
+    assert "<td>2</td>" in html
+    assert 'href="#timeline-0"' in html
+    assert 'id="timeline-19"' in html
+    assert 'id="timeline-20"' not in html
 
 
 @pytest.mark.parametrize(

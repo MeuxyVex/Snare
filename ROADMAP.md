@@ -800,6 +800,12 @@ runs/<run_id>/
 - **Acceptance:** Older and newer Zeek connection references link to their saved flow evidence. Malformed metadata prevents publication.
 - **Done:** 2026-12-04, commit `7dabca6`. Verified synthetic file logs, simulated PCAP replay, manifest import and connection navigation.
 
+### [~] P4.17 Summarize recorded network evidence in HTML
+
+- **Depends on:** P4.11, P4.12, P4.14, P4.15
+- **Deliverables:** Show outbound destinations, DNS, HTTP and TLS indicators and recorded Suricata alerts in standalone reports with timeline evidence.
+- **Acceptance:** A report shows observations independently of findings, bounds the rendered evidence, and omits the section when there are no observations to display.
+
 ---
 
 ## Phase 5 — Agentless introspection

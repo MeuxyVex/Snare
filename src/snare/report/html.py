@@ -1,5 +1,8 @@
 """Render validated findings as a self-contained HTML report."""
 
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -7,12 +10,13 @@ import typer
 from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import ValidationError
 
-from snare.event_io import recorded_capture_index, referenced_events
+from snare.event_io import read_events, recorded_capture_index, select_referenced_events
 from snare.file_correlation import recorded_file_digest
 from snare.markers import read_markers
 from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
-from snare.network.suricata import alert_packet_filter
+from snare.network.indicators import indicator_values
+from snare.network.suricata import ALERT_KIND, alert_packet_filter
 from snare.runs import load_findings, load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
@@ -21,6 +25,59 @@ TEMPLATES = Environment(
     loader=PackageLoader("snare.report"),
     autoescape=select_autoescape(("html",)),
 )
+NETWORK_LABELS = {
+    "outbound_ip": "Outbound destination IP",
+    "dns_query": "DNS query",
+    "dns_answer_ip": "DNS answer IP",
+    "http_host": "HTTP host",
+    "tls_server_name": "TLS server name",
+    "ja3": "JA3",
+    "ja4": "JA4",
+    "suricata": "Suricata alert",
+}
+NETWORK_LIMIT = 20
+
+
+@dataclass
+class NetworkObservation:
+    reference: str
+    count: int = 1
+
+
+@dataclass
+class NetworkGroup:
+    rows: dict[str, NetworkObservation] = field(default_factory=dict)
+    omitted: int = 0
+
+
+def network_values(event: Event) -> Iterator[tuple[str, str]]:
+    yield from indicator_values(event)
+    if (event.source, event.kind) == ("network", ALERT_KIND):
+        signature = event.data.get("signature")
+        if isinstance(signature, str) and signature:
+            gid = event.data.get("gid")
+            sid = event.data.get("signature_id")
+            yield "suricata", f"[{gid}:{sid}] {signature}" if gid and sid else signature
+
+
+def observe_network(
+    events: Iterable[Event],
+    groups: defaultdict[str, NetworkGroup],
+    evidence: dict[str, Event],
+) -> Iterator[Event]:
+    for index, event in enumerate(events):
+        if event.source == "network":
+            for kind, value in network_values(event):
+                group = groups[kind]
+                if row := group.rows.get(value):
+                    row.count += 1
+                elif len(group.rows) < NETWORK_LIMIT:
+                    ref = f"timeline#{index}"
+                    group.rows[value] = NetworkObservation(ref)
+                    evidence[ref] = event
+                else:
+                    group.omitted += 1
+        yield event
 
 
 def render_html(
@@ -28,6 +85,7 @@ def render_html(
     run: Run | None = None,
     *,
     evidence: dict[str, Event] | None = None,
+    network: dict[str, NetworkGroup] | None = None,
     markers: tuple[Marker, ...] = (),
     show_dashboard_link: bool = False,
 ) -> str:
@@ -45,6 +103,12 @@ def render_html(
         ],
         run=run,
         evidence=evidence,
+        network=[
+            (label, network[kind])
+            for kind, label in NETWORK_LABELS.items()
+            if network and kind in network
+        ],
+        network_limit=NETWORK_LIMIT,
         markers=markers,
         show_dashboard_link=show_dashboard_link,
         recorded_memory_range=recorded_memory_range,
@@ -126,10 +190,14 @@ def render_report_files(
             current = metadata
             run = load_run(metadata, expected_id=expected_run_id)
         evidence = None
+        network: defaultdict[str, NetworkGroup] = defaultdict(NetworkGroup)
         if timeline is not None:
-            evidence = referenced_events(
-                timeline, (ref for entry in entries for ref in entry.evidence)
+            network_evidence: dict[str, Event] = {}
+            events = observe_network(read_events(timeline), network, network_evidence)
+            evidence = select_referenced_events(
+                events, (ref for entry in entries for ref in entry.evidence)
             )
+            evidence.update(network_evidence)
         markers = tuple(read_markers(marker_file)) if marker_file is not None else ()
     except ValidationError as error:
         diagnostics = []
@@ -141,6 +209,7 @@ def render_report_files(
         entries,
         run,
         evidence=evidence,
+        network=network,
         markers=markers,
         show_dashboard_link=show_dashboard_link,
     )

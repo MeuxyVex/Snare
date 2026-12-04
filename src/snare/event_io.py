@@ -77,6 +77,13 @@ def read_events(path: Path) -> Generator[Event, None, None]:
 
 def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]:
     """Load only referenced rows, while validating the timeline in its entirety."""
+    return select_referenced_events(read_events(path), references)
+
+
+def select_referenced_events(
+    events: Iterable[Event], references: Iterable[str]
+) -> dict[str, Event]:
+    """Select references by absolute row index from an event stream."""
     by_index: dict[str, list[str]] = {}
     for ref in sorted(set(references)):
         prefix, _, index = ref.partition("#")
@@ -85,7 +92,7 @@ def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]
 
     return {
         ref: event
-        for index, event in enumerate(read_events(path))
+        for index, event in enumerate(events)
         for ref in by_index.get(str(index), ())
     }
 

@@ -108,6 +108,32 @@
 {% else %}
   <p>No findings in this report.</p>
 {% endfor %}
+{% if network %}
+  <section aria-labelledby="network-observations">
+    <h2 id="network-observations">Network observations</h2>
+    <p class="muted">Outbound indicators and recorded alerts, with links to their first timeline events.</p>
+    {% for label, group in network %}
+      <h3>{{ label }}</h3>
+      <div class="table">
+        <table aria-label="{{ label }}">
+          <thead><tr><th scope="col">Value</th><th scope="col">Observations</th><th scope="col">First evidence</th></tr></thead>
+          <tbody>
+          {% for value, row in group.rows.items() %}
+            <tr>
+              <th scope="row"><code>{{ value }}</code></th>
+              <td>{{ row.count }}</td>
+              <td><a href="#{{ row.reference | replace('#', '-') }}"><code>{{ row.reference }}</code></a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if group.omitted %}
+        <p class="muted">Showing the first {{ network_limit }} distinct values. {{ group.omitted }} observations of other values omitted.</p>
+      {% endif %}
+    {% endfor %}
+  </section>
+{% endif %}
 {% if evidence %}
   <section aria-labelledby="timeline-evidence">
     <h2 id="timeline-evidence">Timeline evidence</h2>
