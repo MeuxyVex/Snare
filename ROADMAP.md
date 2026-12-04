@@ -1212,6 +1212,12 @@ runs/<run_id>/
 - **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
 - **Done:** 2026-12-04, commit `a478db9`. Verified search, pagination, and evidence links across saved sessions on Python 3.11 and 3.13 and checked both templates in the wheel.
 
+### [~] P7.22 Prepare checksummed Python distribution artifacts
+
+- **Depends on:** P7.12
+- **Deliverables:** Build the Snare source archive and its wheel, check metadata and release tags, and produce SHA-256 checksums. Expose verified files as workflow artifacts for tagged and manually started CI runs.
+- **Acceptance:** The wheel built from the source archive installs into a separate environment and passes the recorded workflow tests. Local reports, catalogues and run data are excluded from the source archive.
+
 ---
 
 ## Appendix A — Cross-cutting checklists

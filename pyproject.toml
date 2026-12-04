@@ -40,6 +40,9 @@ path = "src/snare/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/snare"]
 
+[tool.hatch.build.targets.sdist]
+include = ["/src/snare", "/pyproject.toml", "/README.md", "/LICENSE"]
+
 [tool.uv]
 link-mode = "copy"
 

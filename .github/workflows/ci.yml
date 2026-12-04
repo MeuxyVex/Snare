@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -54,6 +55,8 @@ jobs:
             'tests/test_file_inventory.py'
             'tests/test_correlation.py'
             'tests/test_run_fingerprint.py'
+            'tests/test_pe.py'
+            'tests/test_indicator_export.py'
           )
           uv run --no-sync pytest -q @smokeTests
       - name: Test offline replay with Suricata
@@ -66,3 +69,42 @@ jobs:
           export SNARE_TEST_SURICATA
           suricata -V
           uv run --locked pytest -q tests/test_suricata_engine.py
+
+  package:
+    needs: python
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      SNARE_DIST: dist
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build wheel from the source archive
+        run: uv build --python 3.13 --out-dir "$SNARE_DIST"
+      - name: Check distribution metadata and hashes
+        shell: bash
+        run: |
+          args=("$SNARE_DIST")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--tag "$GITHUB_REF_NAME")
+          fi
+          uv run --no-project --python 3.13 python scripts/check_distribution.py "${args[@]}"
+      - name: Exercise the distribution wheel
+        shell: bash
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/snare-release-wheel
+        run: |
+          uv sync --locked --no-install-project --python 3.13
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps "$SNARE_DIST"/*.whl
+          uv run --no-sync snare --version
+          uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
+          uv run --no-sync pytest -q tests/test_recorded_workflow.py tests/test_pe.py tests/test_indicator_export.py
+      - name: Upload verified Python distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: snare-python-dist
+          path: |
+            ${{ env.SNARE_DIST }}/*.whl
+            ${{ env.SNARE_DIST }}/*.tar.gz
+            ${{ env.SNARE_DIST }}/SHA256SUMS
+          if-no-files-found: error

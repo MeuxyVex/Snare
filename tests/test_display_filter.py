@@ -49,7 +49,7 @@ def test_ipv6_filter_preserves_address_and_port_pairs_in_both_directions() -> No
     ],
 )
 def test_filter_requires_a_valid_complete_tuple(override: dict[str, JsonValue]) -> None:
-    assert capture_display_filter(_event(**override)) is None
+    assert capture_display_filter(_event("network.flow", **override)) is None
 
 
 def test_alert_frame_has_priority_over_conversation_filter() -> None:

@@ -78,7 +78,7 @@ def test_export_validates_evidence_and_deduplicates_file_hashes(tmp_path: Path) 
     assert f'hash.sha256(0, filesize) == "{digest}"' in rules.stdout
     assert "filesize == 0" in rules.stdout
     assert "Unrelated.exe" not in rules.stdout
-    assert unrelated.data["sha256"] not in rules.stdout
+    assert sha256(b"not selected").hexdigest() not in rules.stdout
     (tmp_path / "rules.yara").write_text(rules.stdout, encoding="utf-8")
     (tmp_path / "observed.exe").write_bytes(PAYLOAD)
     (tmp_path / "different.exe").write_bytes(b"different")
