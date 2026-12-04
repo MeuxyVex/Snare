@@ -34,6 +34,105 @@ CORE = (
 
 
 @pytest.mark.parametrize(
+    ("problem", "pairs", "dumps", "diagnostic"),
+    [
+        ("", 3, 3, ""),
+        ("uuid-change", 1, 1, "UUID changed"),
+        ("dump-failure", 1, 1, "Simulated dump failure"),
+        ("receipt-conflict", 1, 2, "could not publish its receipt"),
+        ("directory-exists", 0, 0, "Unable to prepare the capture series"),
+    ],
+)
+def test_capture_series_retains_completed_pairs_and_waits_between_dumps(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    problem: str,
+    pairs: int,
+    dumps: int,
+    diagnostic: str,
+) -> None:
+    output = tmp_path / "series"
+    order: list[str] = []
+    if problem == "directory-exists":
+        output.mkdir()
+        (output / "keep.txt").write_text("keep", encoding="utf-8")
+
+    def query(executable: str, uri: str, *command: str) -> str:
+        assert executable == "virsh" and uri == "qemu:///system"
+        if command[0] == "domstate":
+            return "running"
+        xml = BASELINE if command[0] == "snapshot-dumpxml" else DOMAIN
+        if problem == "uuid-change" and "wait" in order:
+            return xml.replace(UUID, "e170a6cc-c1fb-48f9-9d4e-fe0f474404ce")
+        return xml
+
+    def wait(seconds: float) -> None:
+        assert seconds == 12 and order[-1] == "dump"
+        completed = order.count("dump")
+        assert (output / f"capture-{completed:04d}.json").is_file()
+        order.append("wait")
+
+    def dump(args: list[str], *, label: str, timeout: int) -> str:
+        assert args[:5] == ["virsh", "--connect", "qemu:///system", "dump", UUID]
+        assert label == "virsh memory dump" and timeout == 47
+        order.append("dump")
+        if order.count("dump") == 2:
+            if problem == "dump-failure":
+                raise ValueError("Simulated dump failure")
+            if problem == "receipt-conflict":
+                (output / "capture-0002.json").write_bytes(b"existing")
+        Path(args[5]).write_bytes(CORE)
+        return ""
+
+    monkeypatch.setattr("snare.lab_preflight.shutil.which", lambda _: "virsh")
+    monkeypatch.setattr("snare.lab_preflight._query", query)
+    monkeypatch.setattr("snare.acquisition.dump.sleep", wait)
+    monkeypatch.setattr("snare.acquisition.dump.run_tool", dump)
+    result = CliRunner().invoke(
+        app,
+        [
+            "vm",
+            "capture-series",
+            str(output),
+            "--config",
+            str(CONFIG),
+            "--count",
+            "3",
+            "--interval",
+            "12",
+            "--timeout",
+            "47",
+        ],
+    )
+    if diagnostic:
+        assert result.exit_code == 1 and diagnostic in result.stderr
+    else:
+        assert result.exit_code == 0, result.output
+        assert order == ["dump", "wait", "dump", "wait", "dump"]
+
+    assert not list(output.glob(".snare-*"))
+    assert sorted(path.name for path in output.glob("*.elf")) == [
+        f"capture-{index:04d}.elf" for index in range(1, dumps + 1)
+    ]
+    events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
+    assert len(events) == pairs
+    for index, event in enumerate(events, start=1):
+        path = output / f"capture-{index:04d}.elf"
+        receipt = MemoryCapture.model_validate_json(
+            path.with_suffix(".json").read_bytes()
+        )
+        assert Path(receipt.path) == path and path.read_bytes() == CORE
+        assert event.kind == "vm.capture_memory" and event.data["file"] == path.name
+        assert (
+            event.wall_time == receipt.completed_at and event.data["guest_uuid"] == UUID
+        )
+    if problem == "receipt-conflict":
+        assert (output / "capture-0002.json").read_bytes() == b"existing"
+    if problem == "directory-exists":
+        assert (output / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize(
     ("problem", "message"),
     [
         ("", ""),

@@ -289,6 +289,25 @@ To compare two dumps while the lab guest is disconnected, follow the
 [memory-only comparison procedure](recorded-workflow.md#compare-two-snapshots-from-a-disconnected-guest).
 It requires Volatility and local Windows symbols on the analysis host.
 
+### Collect recurring memory snapshots
+
+```sh
+uv run --locked snare vm capture-series /path/to/lab/series --count 3 --interval 60 \
+    --config snare.toml > /path/to/lab/series-events.jsonl
+```
+
+Choose a new output directory with capacity for all dumps. The first capture
+starts immediately. Snare waits the requested interval after committing a
+completed dump and receipt, then rechecks the guest and its UUID before
+capturing again. This interval excludes the dump time.
+
+The directory contains numbered `capture-0001.elf` and `capture-0001.json`
+pairs. Use the JSON receipts with `runs prepare-memory-recording`. The stream
+on standard output contains `vm.capture_memory` events that can be included
+as [lifecycle evidence](recorded-workflow.md#include-vm-lifecycle-events).
+If a capture fails, the series stops and keeps the completed pairs. Check
+the guest state and libvirt job before starting another series.
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),

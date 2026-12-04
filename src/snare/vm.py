@@ -7,7 +7,7 @@ from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
 import typer
 
-from snare.acquisition.dump import capture_memory_command
+from snare.acquisition.dump import capture_memory_command, capture_series_command
 from snare.lab_baseline import check_baseline
 from snare.lab_lifecycle import (
     pause_guest,
@@ -30,6 +30,7 @@ app.command("resume")(resume_guest)
 app.command("revert")(revert_guest)
 app.command("check-baseline")(check_baseline)
 app.command("capture-memory")(capture_memory_command)
+app.command("capture-series")(capture_series_command)
 
 
 def host_path(value: str) -> str:

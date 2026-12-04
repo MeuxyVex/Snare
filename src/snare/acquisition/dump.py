@@ -5,7 +5,7 @@ import struct
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, monotonic_ns, sleep
 from typing import Annotated
 from xml.etree.ElementTree import ParseError
 
@@ -15,7 +15,7 @@ from pydantic import AwareDatetime
 from snare.config import SnareSettings, load_config
 from snare.external import run_tool
 from snare.lab_preflight import inspect_guest
-from snare.models import Artifact
+from snare.models import Artifact, Event
 
 PROGRAM_HEADER = struct.Struct("<II6Q")
 PT_LOAD = 1
@@ -90,7 +90,11 @@ def core_dump_size(path: Path) -> int:
 
 
 def capture_memory(
-    settings: SnareSettings, output: Path, *, timeout: int
+    settings: SnareSettings,
+    output: Path,
+    *,
+    timeout: int,
+    expected_uuid: str | None = None,
 ) -> MemoryCapture:
     if output.suffix.lower() != ".elf":
         raise ValueError("Choose a destination with an .elf extension.")
@@ -104,6 +108,8 @@ def capture_memory(
             f"The lab guest must be running before capture (state: {guest.state})."
         )
     domain_uuid = guest.verified_uuid()
+    if expected_uuid is not None and domain_uuid != expected_uuid:
+        raise ValueError("The verified guest UUID changed during the series.")
     if guest.current_state(domain_uuid) != "running":
         raise ValueError(
             "The guest is no longer running. Run preflight again before capture."
@@ -176,3 +182,70 @@ def capture_memory_command(
         typer.echo(f"Unable to capture guest memory: {error}", err=True)
         raise typer.Exit(1) from error
     typer.echo(result.model_dump_json(indent=2))
+
+
+def _publish_capture_receipt(receipt: Path, capture: MemoryCapture) -> None:
+    with TemporaryDirectory(prefix=".snare-receipt-", dir=receipt.parent) as temp:
+        stage = Path(temp) / receipt.name
+        stage.write_text(capture.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        os.link(stage, receipt)
+
+
+def capture_series_command(
+    output: Annotated[
+        Path, typer.Argument(help="New directory for dumps and receipts.")
+    ],
+    count: Annotated[int, typer.Option(min=1, help="Number of memory captures.")],
+    interval: Annotated[
+        int, typer.Option(min=1, help="Seconds to wait after each completed capture.")
+    ] = 30,
+    config: Annotated[Path, typer.Option("--config", "-c")] = Path("snare.toml"),
+    timeout: Annotated[
+        int, typer.Option(min=1, max=3600, help="Timeout per dump command.")
+    ] = 300,
+) -> None:
+    """Take a bounded series of dumps of the same disconnected lab guest."""
+    try:
+        settings = load_config(config)
+        directory = output.parent.resolve(strict=True) / output.name
+        directory.mkdir(mode=0o700)
+    except (OSError, ValueError) as error:
+        typer.echo(f"Unable to prepare the capture series: {error}", err=True)
+        raise typer.Exit(1) from error
+
+    guest_uuid = None
+    for index in range(1, count + 1):
+        if index > 1:
+            sleep(interval)
+        dump = directory / f"capture-{index:04d}.elf"
+        receipt = dump.with_suffix(".json")
+        try:
+            capture = capture_memory(
+                settings, dump, timeout=timeout, expected_uuid=guest_uuid
+            )
+        except (OSError, ParseError, ValueError) as error:
+            typer.echo(f"Capture {index}/{count} failed: {error}", err=True)
+            raise typer.Exit(1) from error
+        guest_uuid = capture.guest_uuid
+        try:
+            _publish_capture_receipt(receipt, capture)
+        except OSError as error:
+            typer.echo(
+                f"Saved {dump}, but could not publish its receipt: {error}", err=True
+            )
+            raise typer.Exit(1) from error
+        typer.echo(
+            Event(
+                t_ns=monotonic_ns(),
+                wall_time=capture.completed_at,
+                source="orchestrator",
+                kind="vm.capture_memory",
+                data={
+                    "guest": capture.guest,
+                    "guest_uuid": capture.guest_uuid,
+                    "file": dump.name,
+                    "size_bytes": capture.size_bytes,
+                    "duration_seconds": capture.duration_seconds,
+                },
+            ).model_dump_json()
+        )
