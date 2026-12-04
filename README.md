@@ -266,6 +266,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Replay a saved memory dump and packet capture directly from a comparison manifest using offline analysis tools.
   - [x] Compare Suricata alerts by replaying both captures with the same local rules.
   - [x] Capture an on-demand memory-only ELF dump from the isolated Linux lab guest. The capture command is covered by simulated libvirt tests.
+  - [x] Compare two memory captures from a disconnected guest without a network capture.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.
@@ -307,9 +308,10 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Add the MCP server and Ghidra integration.
 - [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
 
-**Next milestone.** Record one benign reference session on a dedicated Linux
-host, verify that the `clean` snapshot restores correctly, then feed its
-network and memory captures through the existing offline workflow.
+**Next milestone.** Record a benign reference session on a dedicated Linux
+host, verify that the `clean` snapshot restores correctly, and compare two
+dumps with the memory-only workflow. Validate host-side network capture on
+the isolated lab network when it is available.
 
 ---
 

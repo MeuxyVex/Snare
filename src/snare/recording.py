@@ -70,7 +70,7 @@ class SuricataReplay:
 
 class Session(Artifact):
     memory_observed_at: AwareDatetime
-    guest_ips: list[IPvAnyAddress] = Field(min_length=1)
+    guest_ips: list[IPvAnyAddress] = Field(default_factory=list)
     pslist: NonEmptyStr | None = None
     conn: NonEmptyStr | None = None
     dlllist: NonEmptyStr | None = None
@@ -98,6 +98,10 @@ class Session(Artifact):
             return set(self.memory_dump.plugins)
         return set(self.memory_exports())
 
+    @property
+    def has_network(self) -> bool:
+        return self.pcap is not None or self.conn is not None
+
     def input_files(self, directory: Path, side: str) -> Iterator[tuple[str, Path]]:
         """Identify the files this session asks its analyzers to read."""
         for plugin, path in self.memory_exports().items():
@@ -118,8 +122,13 @@ class Session(Artifact):
             raise ValueError(
                 "Choose one memory source: memory_dump or Volatility JSON exports."
             )
-        if self.pcap is None and self.conn is None:
-            raise ValueError("Provide conn or pcap.")
+        if self.has_network:
+            if not self.guest_ips:
+                raise ValueError("Provide guest_ips when importing network evidence.")
+        elif any(
+            value is not None for value in (self.dns, self.ssl, self.http, self.eve)
+        ):
+            raise ValueError("Additional network logs require conn or pcap.")
         if self.pcap is not None and any(
             value is not None for value in (self.conn, self.dns, self.ssl, self.http)
         ):
@@ -165,8 +174,7 @@ class Session(Artifact):
                     config=config,
                     timeout=timeout,
                 )
-        else:
-            assert self.conn is not None
+        elif self.conn is not None:
             dns = directory / self.dns if self.dns is not None else None
             ssl = directory / self.ssl if self.ssl is not None else None
             http = directory / self.http if self.http is not None else None
@@ -192,6 +200,7 @@ class Recording(Artifact):
         if self.baseline.memory_plugins() != self.observed.memory_plugins():
             raise ValueError("Provide the same memory inventories for both sessions.")
         for field in (
+            "conn",
             "pcap",
             "dns",
             "ssl",
@@ -390,6 +399,11 @@ def import_recording(
             if recording.baseline.eve is not None:
                 raise ValueError("Choose one Suricata source: replay or EVE logs.")
         folder = manifest.parent
+        metadata = load_run(folder / recording.metadata)
+        if not recording.baseline.has_network and metadata.network != "cut":
+            raise ValueError(
+                "Both sessions need network evidence unless the run uses cut mode."
+            )
         if fingerprint_inputs or expect_inputs is not None:
             paths = _recording_inputs(
                 recording, manifest, profile=profile, config=config, suricata=suricata
@@ -405,7 +419,6 @@ def import_recording(
             _compare_inputs(
                 expected, inputs, message="Recording input fingerprint differs"
             )
-        metadata = load_run(folder / recording.metadata)
         rules = load_profile(profile) if profile is not None else None
         baseline = _timeline(
             recording.baseline,

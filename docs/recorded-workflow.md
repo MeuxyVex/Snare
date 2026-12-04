@@ -131,6 +131,56 @@ to write alerts to an unthreaded `eve.json` in its default log directory.
 Snare enables Zeek Community ID logging for this replay. Enable Community ID
 in Suricata with seed `0` to match Zeek's default and link alerts to flows.
 
+### Compare two snapshots from a disconnected guest
+
+For a guest with no network adapter, capture the reference state and then an
+observed state after a benign change. For example, open Notepad before taking
+the observed dump. Use the `requested_at` timestamp from each
+[`vm capture-memory` result](lab-setup.md#capture-guest-memory-on-demand).
+Keep both dumps and the following files together outside the checkout.
+
+```toml
+version = 1
+metadata = "metadata.json"
+
+[baseline]
+memory_observed_at = 2026-12-04T08:00:00Z
+
+[baseline.memory_dump]
+path = "reference.elf"
+
+[observed]
+memory_observed_at = 2026-12-04T08:05:00Z
+
+[observed.memory_dump]
+path = "observed.elf"
+```
+
+Save the manifest as `captures.toml`. Create `metadata.json` with
+`"network": "cut"` and a unique ID for the observed session. Replace these
+example times and the Snare version with the values from your session.
+
+```json
+{
+  "run_id": "20261204-080500-baseline-3e2807c4",
+  "profile": "windows-reference",
+  "mode": "baseline",
+  "network": "cut",
+  "started_at": "2026-12-04T08:05:00Z",
+  "snare_version": "0.1.0"
+}
+```
+
+```sh
+uv run --locked snare runs import-recording /path/to/lab/captures.toml --config snare.toml --check
+uv run --locked snare runs import-recording /path/to/lab/captures.toml --config snare.toml
+```
+
+The default inventory is `pslist`. Windows symbols must already be available
+locally to Volatility. A new process appears in the comparison if it was present
+in the observed snapshot and absent from the reference. Both sessions must
+declare the same inventories and matching network input coverage.
+
 ### Verify comparison inputs
 
 Create a fingerprint before copying a recording to another host. Snare prints

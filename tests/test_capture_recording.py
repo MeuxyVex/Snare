@@ -209,6 +209,110 @@ def test_capture_manifest_rejects_asymmetric_plugin_coverage(tmp_path: Path) -> 
     assert "same memory inventories" in reply.stderr
 
 
+def test_cut_recording_replays_memory_without_network(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = _manifest(tmp_path)
+    contents = manifest.read_text(encoding="utf-8")
+    manifest.write_text(
+        "\n".join(
+            line
+            for line in contents.splitlines()
+            if not line.startswith(("guest_ips", "pcap"))
+        ),
+        encoding="utf-8",
+    )
+    metadata = tmp_path / "metadata.json"
+    data = json.loads(metadata.read_bytes())
+    data["mode"] = "baseline"
+    data["run_id"] = data["run_id"].replace("-cheat-", "-baseline-")
+    data["network"] = "cut"
+    metadata.write_text(json.dumps(data), encoding="utf-8")
+    for capture in tmp_path.glob("*.pcapng"):
+        capture.unlink()
+
+    calls: list[str] = []
+
+    def volatility(args: list[str], **kwargs: object) -> str:
+        source = Path(args[args.index("-f") + 1])
+        plugin = args[-1].removeprefix("windows.")
+        calls.append(plugin)
+        suffix = "" if source.stem == "baseline" else "-observed"
+        name = (
+            f"threads-{source.stem}.json"
+            if plugin == "threads"
+            else f"pslist{suffix}.json"
+        )
+        return (FIXTURE / "memory" / name).read_text(encoding="utf-8")
+
+    def unexpected_tool(*args: object, **kwargs: object) -> str:
+        raise AssertionError(
+            "No network analyzer should run for the disconnected guest"
+        )
+
+    monkeypatch.setattr(
+        "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
+    )
+    monkeypatch.setattr("snare.acquisition.volatility.run_tool", volatility)
+    monkeypatch.setattr("snare.network.zeek.find_analysis_tool", unexpected_tool)
+    monkeypatch.setattr("snare.network.suricata.find_analysis_tool", unexpected_tool)
+
+    runner = CliRunner()
+    root = tmp_path / "runs"
+    args = ["runs", "import-recording", str(manifest), "--runs-dir", str(root)]
+    preview = runner.invoke(app, [*args, "--check"])
+    assert preview.exit_code == 0, preview.output
+    assert not root.exists()
+    preview_data = json.loads(preview.stdout)
+    assert preview_data["observed"]["events_by_kind"] == {
+        "memory.thread_snapshot": 3,
+        "process.snapshot": 3,
+    }
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    run = Path(result.stdout.strip())
+    events = list(read_events(run / "timeline.jsonl"))
+    assert all(event.source != "network" for event in events)
+    findings = json.loads((run / "findings.json").read_bytes())
+    (finding,) = findings
+    assert finding["type"] == "process.new"
+    assert events[int(finding["evidence"][0].split("#")[1])].kind == "process.snapshot"
+    assert calls == ["pslist", "threads"] * 4
+
+
+@pytest.mark.parametrize(
+    ("variant", "diagnostic"),
+    [
+        ("one-pcap", "pcap must be provided for both sessions"),
+        ("one-conn", "conn must be provided for both sessions"),
+        ("sim-no-network", "Both sessions need network evidence"),
+        ("orphaned-dns", "Additional network logs require conn or pcap"),
+        ("pcap-no-guest-ip", "Provide guest_ips"),
+    ],
+)
+def test_recording_rejects_incomplete_network_coverage(
+    tmp_path: Path, variant: str, diagnostic: str
+) -> None:
+    manifest = _manifest(tmp_path)
+    text = manifest.read_text(encoding="utf-8")
+    text = text.replace('pcap = "baseline.pcapng"\n', "")
+    if variant != "one-pcap":
+        replacement = {
+            "one-conn": 'conn = "events.log"\n',
+            "orphaned-dns": 'dns = "dns.log"\n',
+            "pcap-no-guest-ip": 'pcap = "observed.pcapng"\n',
+        }.get(variant, "")
+        text = text.replace('pcap = "observed.pcapng"\n', replacement)
+    if variant == "pcap-no-guest-ip":
+        text = text.replace('guest_ips = ["192.0.2.10"]\n', "")
+    manifest.write_text(text, encoding="utf-8")
+    result = CliRunner().invoke(
+        app, ["runs", "import-recording", str(manifest), "--check"]
+    )
+    assert result.exit_code == 1
+    assert diagnostic in result.stderr
+
+
 @pytest.mark.parametrize(
     ("input_kind", "diagnostic"),
     [

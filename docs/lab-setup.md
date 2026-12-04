@@ -246,6 +246,10 @@ Measure guest downtime separately during lab validation. If the capture fails
 or times out, check the running state and libvirt job before retrying.
 [libvirt dump command](https://www.libvirt.org/manpages/virsh.html#dump)
 
+To compare two dumps while the lab guest is disconnected, follow the
+[memory-only comparison procedure](recorded-workflow.md#compare-two-snapshots-from-a-disconnected-guest).
+It requires Volatility and local Windows symbols on the analysis host.
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),
