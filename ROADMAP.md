@@ -1198,6 +1198,12 @@ runs/<run_id>/
 - **Acceptance:** Matching values preserve their original timeline indices and deduplicate repeated indicators. Corrupt inputs prevent partial output. The match records the exact indicator export's SHA-256.
 - **Done:** 2026-12-04, commit `4f80bca`. Verified replay across two synthetic runs, deduplication, typed schema export and corrupt input handling.
 
+### [~] P8.11 Catalogue exported indicators locally
+
+- **Depends on:** P8.10
+- **Deliverables:** Register, search and reuse indicator exports by SHA-256 in a local SQLite catalogue with source run IDs and analyst notes.
+- **Acceptance:** Repeated imports do not duplicate entries. The original export is recoverable byte for byte. Rebuilding the run index preserves the catalogue.
+
 ---
 
 ## Appendix A — Cross-cutting checklists

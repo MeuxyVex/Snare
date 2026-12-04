@@ -1,3 +1,6 @@
+import json
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +13,7 @@ from snare.indicator_match import IndicatorMatches
 from snare.models import Event
 from snare.report.indicators import RunIndicators
 from snare.runs import load_run, save_run
+from snare.signature_catalog import SignatureEntry
 
 FIXTURE = Path(__file__).parent / "fixtures" / "memory" / "recorded-run.json"
 PAYLOAD = b"Owned synthetic test file for exact hash matching.\n"
@@ -151,6 +155,26 @@ def test_match_indicator_export_in_another_run(tmp_path: Path) -> None:
     assert file_match.reference_evidence == ["timeline#0"]
     assert file_match.observed_evidence == ["timeline#1", "timeline#3"]
 
+    catalog = tmp_path / "saved-signatures.sqlite"
+    added = runner.invoke(
+        app, ["signatures", "add", str(document), "--catalog", str(catalog)]
+    )
+    assert added.exit_code == 0, added.output
+    registered = SignatureEntry.model_validate_json(added.stdout)
+    stored = runner.invoke(
+        app,
+        [
+            "match",
+            str(observed),
+            "--signature",
+            registered.sha256,
+            "--catalog",
+            str(catalog),
+        ],
+    )
+    assert stored.exit_code == 0, stored.output
+    assert IndicatorMatches.model_validate_json(stored.stdout) == report
+
     with (observed / "timeline.jsonl").open("ab") as timeline:
         timeline.write(b"{invalid}\n")
     result = runner.invoke(app, arguments)
@@ -161,3 +185,55 @@ def test_match_indicator_export_in_another_run(tmp_path: Path) -> None:
     )
     result = runner.invoke(app, arguments)
     assert result.exit_code == 1 and not result.stdout and "run_id" in result.stderr
+
+
+def test_catalog_preserves_exact_bytes_and_survives_run_reindex(tmp_path: Path) -> None:
+    runner = CliRunner()
+    catalog = tmp_path / "saved signatures.sqlite"
+    options = ["--catalog", str(catalog)]
+    listed = runner.invoke(app, ["signatures", "list", *options])
+    assert listed.exit_code == 0 and json.loads(listed.stdout) == []
+    assert not catalog.exists()
+
+    run = save_run(tmp_path, load_run(FIXTURE), [], [])
+    exported = runner.invoke(app, ["export", str(run)])
+    assert exported.exit_code == 0, exported.output
+    source = tmp_path / "reference.json"
+    source.write_text(exported.stdout, encoding="utf-8-sig")
+    raw = source.read_bytes()
+    add = ["signatures", "add", str(source), *options]
+    added = runner.invoke(app, [*add, "--notes", "Reference observation"])
+    assert added.exit_code == 0, added.output
+    first = SignatureEntry.model_validate_json(added.stdout)
+    assert first.sha256 == sha256(raw).hexdigest()
+    again = runner.invoke(app, add)
+    assert SignatureEntry.model_validate_json(again.stdout) == first
+    updated = runner.invoke(app, [*add, "--notes", "Updated observation"])
+    assert (
+        SignatureEntry.model_validate_json(updated.stdout).imported_at
+        == first.imported_at
+    )
+
+    rebuilt = runner.invoke(app, ["runs", "reindex", "--runs-dir", str(tmp_path)])
+    assert rebuilt.exit_code == 0, rebuilt.output
+    # The catalogue can outlive the original export file.
+    source.unlink()
+    restored = runner.invoke(app, ["signatures", "export", first.sha256, *options])
+    assert restored.exit_code == 0, restored.output
+    assert restored.stdout_bytes == raw
+    query = runner.invoke(app, ["signatures", "list", "--query", "updated", *options])
+    assert [entry["sha256"] for entry in json.loads(query.stdout)] == [first.sha256]
+
+    with closing(sqlite3.connect(catalog)) as db, db:
+        db.execute(
+            "UPDATE signatures SET export = ? WHERE sha256 = ?",
+            (b"invalid", first.sha256),
+        )
+    invalid = runner.invoke(app, ["signatures", "export", first.sha256, *options])
+    assert invalid.exit_code == 1 and "failed its SHA-256 check" in invalid.stderr
+    assert invalid.stdout_bytes == b""
+
+    wrong = runner.invoke(
+        app, ["signatures", "list", "--catalog", str(tmp_path / "index.sqlite")]
+    )
+    assert wrong.exit_code == 1 and "not a Snare signature catalogue" in wrong.stderr

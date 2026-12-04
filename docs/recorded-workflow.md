@@ -401,6 +401,21 @@ observations regardless of filename. Network observations match on kind and
 normalized value. The schemas are available through `snare schema export
 --kind run-indicators --kind indicator-matches`.
 
+Keep exports you want to reuse in the local signature catalogue:
+
+```powershell
+uv run --locked snare signatures add iocs.json --notes "Reference build"
+uv run --locked snare signatures list --query "Reference build"
+uv run --locked snare match "runs/<observed_run_id>" --signature "<sha256>"
+```
+
+Use the full SHA-256 returned by `signatures add`. Registering the same
+export preserves its import time. Pass `--notes` again to replace its note.
+`snare signatures export "<sha256>"` writes the original bytes to standard
+output. The catalogue lives in `snare-signatures.sqlite` in the current
+directory. Use `--catalog` to select a different local database. The
+catalogue is independent of the run index rebuilt by `snare runs reindex`.
+
 ## Inspect and compare PE files
 
 Run these commands in the isolated analysis environment on project-owned or

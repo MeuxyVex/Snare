@@ -324,6 +324,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Report executable section changes between recorded PE inspections of the same guest file.
   - [x] Export file-change SHA-256 indicators as JSON or exact-file YARA rules from saved runs.
   - [x] Search another saved run for exported file and network indicators, with evidence on both sides.
+  - [x] Store and reuse indicator exports with analyst notes in a local catalogue.
   - [x] Browse recorded PE section details from the dashboard timeline or from a loaded module's path.
   - [x] Locate a recorded thread start in a module and link to the candidate section in a saved PE inspection.
   - [x] Link recorded thread starts to candidate PE sections by module path and relative address.

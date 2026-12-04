@@ -24,6 +24,7 @@ from snare.run_fingerprint import fingerprint_command
 from snare.run_verification import verify_command
 from snare.runs import app as runs_app
 from snare.schema import app as schema_app
+from snare.signature_catalog import app as signature_app
 from snare.timeline import app as timeline_app
 from snare.vm import app as vm_app
 from snare.web.dashboard import serve_dashboard
@@ -63,6 +64,7 @@ runs_app.command("fingerprint")(fingerprint_command)
 runs_app.command("verify")(verify_command)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
+app.add_typer(signature_app, name="signatures")
 static_app.command("inspect-pe")(inspect_pe_command)
 static_app.command("import-pe")(import_pe_inspection)
 static_app.command("compare-pe")(compare_pe_command)

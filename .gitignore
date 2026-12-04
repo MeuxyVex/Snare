@@ -7,6 +7,8 @@ runs/
 *.pcap*
 *.vmem
 snare.toml
+snare-signatures.sqlite
+snare-signatures.sqlite-*
 .env
 .env.*
 !.env.example
