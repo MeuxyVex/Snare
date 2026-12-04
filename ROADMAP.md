@@ -623,7 +623,7 @@ runs/<run_id>/
 - **Goal:** Produce reusable indicators from one run.
 - **Deliverables:** `src/snare/report/indicators.py`: dump each injected/manually-mapped region to `extracted/`, generate a YARA rule per region (hash + two most distinctive 32-byte sequences chosen by entropy), a `iocs.json` with network IOCs (domains, IPs, JA3/JA4 hashes) and file IOCs (SHA-256 of samples dropped on disk). `snare export <run_id> --yara --iocs`.
 - **Acceptance:** YARA rules compile with `yara -c`; running them against the extracted region matches, against a baseline dump does not.
-- **Progress:** P3.11 provides the offline DNS and IP export from saved runs.
+- **Progress:** P3.11 exports recorded network indicators. P3.13 combines them with file-change SHA-256 evidence and provides exact-file YARA rules.
 
 ### [ ] P3.7 JSON findings schema freeze v1
 - **Depends on:** P3.1, P3.2, P3.6
@@ -670,11 +670,12 @@ runs/<run_id>/
 - **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
 - **Done:** 2026-12-03, commit `88125c9`. Verified default schema stability and the recorded preview response against the generated schema.
 
-### [~] P3.13 Export recorded file indicators and exact YARA rules
+### [x] P3.13 Export recorded file indicators and exact YARA rules
 
 - **Depends on:** P3.11, P6.8, P6.12
 - **Deliverables:** Export recorded network observations with SHA-256 indicators for evidenced file changes. Provide an exact-file YARA representation of the validated hashes.
 - **Acceptance:** File hashes are deduplicated and retain resolvable evidence. Broken file finding references prevent export. Rules match the observed file bytes and exclude a different file.
+- **Done:** 2026-12-04, commit `250756c`. Verified both output formats, evidence validation, and exact matching including an empty file with YARA 4.5.4.
 
 ---
 
