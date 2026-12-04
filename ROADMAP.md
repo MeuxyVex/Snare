@@ -557,11 +557,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.37 Record a complete disconnected reference session
+### [x] P2.37 Record a complete disconnected reference session
 
 - **Depends on:** P1.11, P1.13, P2.34, P2.36
 - **Deliverables:** Start the verified powered-off VM, capture a finite memory series, write lifecycle evidence and request a graceful shutdown.
 - **Acceptance:** A complete session produces replayable receipts and lifecycle events. Failed collection preserves completed captures and attempts an orderly shutdown only for the verified guest.
+- **Done:** 2026-12-04, commit `d8d2e9d`. Verified complete collection, partial capture, UUID drift, and shutdown failure with simulated libvirt.
 
 ---
 
