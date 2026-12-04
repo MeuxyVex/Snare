@@ -670,6 +670,12 @@ runs/<run_id>/
 - **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
 - **Done:** 2026-12-03, commit `88125c9`. Verified default schema stability and the recorded preview response against the generated schema.
 
+### [~] P3.13 Export recorded file indicators and exact YARA rules
+
+- **Depends on:** P3.11, P6.8, P6.12
+- **Deliverables:** Export recorded network observations with SHA-256 indicators for evidenced file changes. Provide an exact-file YARA representation of the validated hashes.
+- **Acceptance:** File hashes are deduplicated and retain resolvable evidence. Broken file finding references prevent export. Rules match the observed file bytes and exclude a different file.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

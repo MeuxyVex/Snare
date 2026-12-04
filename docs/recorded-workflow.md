@@ -369,6 +369,24 @@ The index is derived from each run's `metadata.json` and stores its SHA-256.
 The dashboard and `snare runs list` read the run directories, so copied
 runs are visible immediately.
 
+## Export indicators from a saved run
+
+```powershell
+uv run --locked snare export "runs/<run_id>" | Set-Content -Encoding utf8 iocs.json
+uv run --locked snare export "runs/<run_id>" --format yara |
+    Set-Content -Encoding ascii files.yara
+```
+
+The JSON includes recorded network observations and a separate list of
+SHA-256 values for file-change findings. Each file hash has a matching
+recorded path, a source finding ID, and a timeline reference. Snare stops the
+export if a file-change finding cannot be resolved to a matching
+observation. A hash identifies bytes from the observed revision.
+
+The YARA export uses whole-file hashes for exact file matching. Run the rules
+against authorized files in the analysis environment with a YARA build
+that includes the [hash module](https://yara.readthedocs.io/en/latest/modules/hash.html).
+
 ## Inspect and compare PE files
 
 Run these commands in the isolated analysis environment on project-owned or

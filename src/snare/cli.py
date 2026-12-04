@@ -18,6 +18,7 @@ from snare.prepare_recording import prepare_memory_recording
 from snare.profiles import app as profile_app
 from snare.recording import import_recording
 from snare.report.html import app as report_app
+from snare.report.indicators import export_run_indicators
 from snare.run_fingerprint import fingerprint_command
 from snare.run_verification import verify_command
 from snare.runs import app as runs_app
@@ -69,6 +70,7 @@ app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
 app.command("dashboard")(serve_dashboard)
 app.command("compare")(compare_runs)
+app.command("export")(export_run_indicators)
 
 
 def main() -> None:
