@@ -71,6 +71,30 @@ jobs:
           export SNARE_TEST_SURICATA
           suricata -V
           uv run --locked pytest -q tests/test_suricata_engine.py
+      - name: Test offline replay with Zeek
+        if: matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.13'
+        shell: bash
+        env:
+          SNARE_ZEEK_IMAGE: zeek/zeek@sha256:011228e1be80ff212c8805afb89aa5eaa553a846b25ee5c798752013ca28b0d3
+        run: |
+          docker pull "$SNARE_ZEEK_IMAGE"
+          docker run --rm --network none "$SNARE_ZEEK_IMAGE" zeek --version
+          export SNARE_TEST_ZEEK="$RUNNER_TEMP/snare-zeek"
+          cat > "$SNARE_TEST_ZEEK" <<'ZEEK_WRAPPER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          [[ $# -ge 2 && "$1" == -r ]]
+          capture=$2
+          shift 2
+          exec docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,mode=1777 \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$capture,target=/capture.pcap,readonly" \
+            --mount "type=bind,source=$PWD,target=/output" --workdir /output \
+            "$SNARE_ZEEK_IMAGE" zeek -r /capture.pcap "$@"
+          ZEEK_WRAPPER
+          chmod +x "$SNARE_TEST_ZEEK"
+          uv run --locked pytest -q tests/test_zeek_engine.py
 
   package:
     needs: python

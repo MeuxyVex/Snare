@@ -717,6 +717,12 @@ request URIs, and request or response contents. Set `http` in both manifest
 sections to include those observations in saved comparisons. Zeek replay
 also imports `http.log` when present.
 
+On a host with Zeek installed, set `SNARE_TEST_ZEEK` to its absolute executable
+path and run `uv run --locked pytest -q tests/test_zeek_engine.py`. The test
+generates a temporary capture and checks the DNS, HTTP, file and connection
+events produced by `snare network import-pcap`. Linux CI uses the official
+Zeek container with networking disabled during replay.
+
 ## Export observed network indicators
 
 Replace `runs/<run_id>` with the saved directory printed by
