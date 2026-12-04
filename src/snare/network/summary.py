@@ -49,12 +49,15 @@ def outbound_destination(event: Event) -> str | None:
     return None
 
 
-def reported_bytes_sent(event: Event) -> int | None:
+def reported_byte_count(value: JsonValue) -> int | None:
     """Read a recorded byte count, preserving zero and rejecting invalid values."""
-    value = event.data.get("bytes_sent")
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return None
+
+
+def reported_bytes_sent(event: Event) -> int | None:
+    return reported_byte_count(event.data.get("bytes_sent"))
 
 
 def dns_query(event: Event) -> str | None:

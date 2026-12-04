@@ -289,7 +289,10 @@ def test_report_bounds_network_evidence_even_without_findings(tmp_path: Path) ->
     assert "<td>2 of 3</td>" in html
     assert "<td>0</td>" in html
     assert "<td>1 of 2</td>" in html
-    unmeasured = html.split("<code>198.51.100.3</code>", 1)[1].split("</tr>", 1)[0]
+    destinations = html.split('<table aria-label="Outbound destination IP">', 1)[1]
+    unmeasured = destinations.split("<code>198.51.100.3</code>", 1)[1].split(
+        "</tr>", 1
+    )[0]
     assert "<td>Unavailable</td>" in unmeasured
     assert "<td>0 of 3</td>" in unmeasured
     assert 'href="#timeline-0"' in html

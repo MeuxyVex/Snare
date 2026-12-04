@@ -60,6 +60,13 @@ link to its first event. Use the dashboard or indicator export to inspect more
 values. The report can show observations even when the comparison found no
 differences.
 
+**Recorded flows** shows the first 20 flows in timeline order, including inbound
+and unclassified traffic. The table displays the originator and responder
+addresses, ports when available, and recorded byte counts for each endpoint.
+Follow a row's evidence link to its original timeline record and Wireshark
+filter when both endpoints and ports are available for TCP or UDP. In the
+dashboard report, **Browse flow events in the timeline** opens the full list.
+
 For each outbound destination shown, the report sums the recorded bytes sent
 and gives the number of flows with a byte count out of the total. The same
 destination can have measured and unmeasured flows. An unavailable total means

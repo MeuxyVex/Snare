@@ -1,11 +1,9 @@
 """Locate recorded network evidence in Wireshark."""
 
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv6Address, ip_address
-
-from pydantic import JsonValue
 
 from snare.models import Event
+from snare.network.endpoints import recorded_address, recorded_port
 from snare.network.suricata import alert_packet_filter
 
 
@@ -13,23 +11,6 @@ from snare.network.suricata import alert_packet_filter
 class DisplayFilter:
     label: str
     expression: str
-
-
-def _endpoint(
-    address: JsonValue, port: JsonValue
-) -> tuple[IPv4Address | IPv6Address, int] | None:
-    if (
-        not isinstance(address, str)
-        or "%" in address
-        or not isinstance(port, int)
-        or isinstance(port, bool)
-        or not 0 <= port <= 65535
-    ):
-        return None
-    try:
-        return ip_address(address), port
-    except ValueError:
-        return None
 
 
 def capture_display_filter(event: Event) -> DisplayFilter | None:
@@ -41,15 +22,17 @@ def capture_display_filter(event: Event) -> DisplayFilter | None:
     protocol = event.data.get("protocol")
     if protocol not in ("tcp", "udp"):
         return None
-    source = _endpoint(event.data.get("source_ip"), event.data.get("source_port"))
-    destination = _endpoint(
-        event.data.get("destination_ip"), event.data.get("destination_port")
-    )
-    if source is None or destination is None:
-        return None
-    src_ip, src_port = source
-    dst_ip, dst_port = destination
-    if src_ip.version != dst_ip.version:
+    src_ip = recorded_address(event.data.get("source_ip"))
+    dst_ip = recorded_address(event.data.get("destination_ip"))
+    src_port = recorded_port(event.data.get("source_port"))
+    dst_port = recorded_port(event.data.get("destination_port"))
+    if (
+        src_ip is None
+        or dst_ip is None
+        or src_port is None
+        or dst_port is None
+        or src_ip.version != dst_ip.version
+    ):
         return None
     field = "ip" if src_ip.version == 4 else "ipv6"
     forward = (

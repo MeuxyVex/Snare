@@ -1,9 +1,12 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
+from pydantic import JsonValue
 from typer.testing import CliRunner
 
 from snare.cli import app
+from snare.models import Event
 
 FIXTURE = (
     Path(__file__).parent / "fixtures" / "detectors" / "v1" / "expected-findings.json"
@@ -96,3 +99,84 @@ def test_report_rejects_invalid_timeline_without_partial_output(tmp_path: Path) 
     assert result.exit_code == 1
     assert not result.stdout
     assert f"{timeline}:1:" in result.stderr
+
+
+def test_report_lists_flows_with_counts_filters_and_original_indices(
+    tmp_path: Path,
+) -> None:
+    findings = tmp_path / "findings.json"
+    findings.write_text("[]", encoding="utf-8")
+    timestamp = datetime(2026, 11, 30, 12, tzinfo=UTC)
+
+    def flow(index: int, data: dict[str, JsonValue]) -> Event:
+        return Event(
+            t_ns=index,
+            wall_time=timestamp,
+            source="network",
+            kind="network.flow",
+            data=data,
+        )
+
+    marker = Event(
+        t_ns=0, wall_time=timestamp, source="analyst", kind="marker.note", data={}
+    )
+    events = [
+        marker,
+        flow(
+            1,
+            {
+                "direction": "inbound",
+                "protocol": "udp",
+                "source_ip": "2001:db8::20",
+                "source_port": 53,
+                "destination_ip": "2001:db8::10",
+                "destination_port": 42000,
+                "bytes_sent": 0,
+                "bytes_received": 1024,
+            },
+        ),
+        flow(
+            2,
+            {
+                "source_ip": "192.0.2.1",
+                "source_port": True,
+                "destination_ip": "unparsed",
+                "destination_port": 70000,
+                "bytes_sent": False,
+                "bytes_received": -1,
+            },
+        ),
+        *(flow(index, {}) for index in range(3, 24)),
+    ]
+    timeline = tmp_path / "timeline.jsonl"
+    timeline.write_text(
+        "\n".join(event.model_dump_json() for event in events), encoding="utf-8"
+    )
+    args = ["report", "render", str(findings), "--timeline", str(timeline)]
+    result = RUNNER.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    html = result.stdout
+    table = html.split('<table aria-labelledby="recorded-flows">')[1].split("</table>")[
+        0
+    ]
+    first, second, *_ = table.split("<tbody>")[1].split("</tr>")
+    assert "[2001:db8::20]:53" in first and "[2001:db8::10]:42000" in first
+    assert "<td>0</td>" in first and "<td>1,024</td>" in first
+    assert "inbound" in first and 'href="#timeline-1"' in first
+    assert 'class="flow-endpoint">192.0.2.1</code>' in second and "unknown" in second
+    assert second.count("Unavailable") == 3 and 'href="#timeline-2"' in second
+    assert '<article id="timeline-1">' in html
+    assert html.count("Wireshark conversation filter") == 1
+    assert (
+        "(ipv6.src == 2001:db8::20 and ipv6.dst == 2001:db8::10"
+        " and udp.srcport == 53 and udp.dstport == 42000)" in html
+    )
+    assert 'href="#timeline-20"' in table and 'href="#timeline-21"' not in table
+    assert "3 more flows in the timeline." in html
+    assert '<article id="timeline-21">' not in html
+    assert 'aria-label="Outbound destination IP"' not in html
+
+    timeline.write_text(marker.model_dump_json(), encoding="utf-8")
+    isolated = RUNNER.invoke(app, args)
+    assert isolated.exit_code == 0, isolated.output
+    assert 'id="network-observations"' not in isolated.stdout

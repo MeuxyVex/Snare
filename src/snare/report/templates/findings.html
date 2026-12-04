@@ -15,10 +15,12 @@
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem }
     dd { margin: 0; overflow-wrap: anywhere }
     .table { overflow-x: auto; border: 1px solid #41495a; border-radius: .35rem }
+    .table:focus-visible { outline: 2px solid #00e5b0; outline-offset: 2px }
     table { width: 100%; border-collapse: collapse; text-align: left; background: #1a202c }
     td, th { padding: .7rem; vertical-align: top; border-bottom: 1px solid #41495a }
     tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0 }
     code { white-space: normal; overflow-wrap: anywhere }
+    .flow-endpoint { white-space: nowrap }
     ul { margin: 0; padding-left: 1.25rem }
     .muted { color: #b7c2d0 }
     a { color: #73f7d7 }
@@ -108,10 +110,43 @@
 {% else %}
   <p>No findings in this report.</p>
 {% endfor %}
-{% if network %}
+{% if network or (network_flows and network_flows.rows) %}
   <section aria-labelledby="network-observations">
     <h2 id="network-observations">Network observations</h2>
-    <p class="muted">Outbound indicators and recorded alerts, with links to their first timeline events.</p>
+    {% if network_flows and network_flows.rows %}
+      <h3 id="recorded-flows">Recorded flows</h3>
+      {% if show_dashboard_link and run %}
+        <p><a href="/runs/{{ run.run_id }}/timeline?source=network&amp;kind=network.flow">Browse flow events in the timeline</a></p>
+      {% endif %}
+      <div class="table" role="region" aria-labelledby="recorded-flows" tabindex="0">
+        <table aria-labelledby="recorded-flows">
+          <thead><tr>
+            <th scope="col">Originator</th><th scope="col">Responder</th>
+            <th scope="col">Transport and direction</th>
+            <th scope="col">Originator bytes</th><th scope="col">Responder bytes</th>
+            <th scope="col">Evidence</th>
+          </tr></thead>
+          <tbody>
+          {% for flow in network_flows.rows %}
+            <tr>
+              <td><code class="flow-endpoint">{{ flow.originator or "Unavailable" }}</code></td>
+              <td><code class="flow-endpoint">{{ flow.responder or "Unavailable" }}</code></td>
+              <td>{{ flow.protocol or "Unknown" }}<br><small class="muted">{{ flow.direction }}</small></td>
+              <td>{{ "{:,}".format(flow.bytes_sent) if flow.bytes_sent is not none else "Unavailable" }}</td>
+              <td>{{ "{:,}".format(flow.bytes_received) if flow.bytes_received is not none else "Unavailable" }}</td>
+              <td>
+                <a href="#{{ flow.reference | replace('#', '-') }}"><code>{{ flow.reference }}</code></a>
+                <br><small class="muted">{{ flow.observed_at }}</small>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if network_flows.omitted %}
+        <p class="muted">Showing the first {{ network_limit }} flows in timeline order. {{ network_flows.omitted }} more {{ "flow" if network_flows.omitted == 1 else "flows" }} in the timeline.</p>
+      {% endif %}
+    {% endif %}
     {% for kind, label, group in network %}
       {% set outbound = kind == "outbound_ip" %}
       <h3>{{ label }}</h3>
