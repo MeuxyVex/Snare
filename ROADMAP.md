@@ -592,7 +592,7 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
-- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers for matching PE images to their PDBs.
+- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
@@ -714,6 +714,13 @@ runs/<run_id>/
 - **Deliverables:** Capture the GUID and age from PE CodeView RSDS records and show them in saved inspections.
 - **Acceptance:** PE32 and PE32+ inspections decode the expected GUID and age. Malformed or unsupported debug records do not create identities. Embedded filesystem paths are excluded.
 - **Done:** 2026-12-04, commit `5fdda62`. Verified synthetic PE32 and PE32+ images, compared two Windows executables against .NET PEReader, and checked saved inspection rendering.
+
+### [x] P3.19 Match a local PDB to a PE inspection
+
+- **Depends on:** P3.18
+- **Deliverables:** Read the GUID and age from a native MSF 7 PDB and compare both against a saved PE inspection.
+- **Acceptance:** Match independent of filename, distinguish GUID and age mismatches from unreadable or unsupported inputs, and handle a split stream directory.
+- **Done:** 2026-12-04, commit `388aec5`. Verified valid and unrelated native PDBs built with MSVC, plus synthetic split directories, malformed metadata and GUID or age mismatches.
 
 ---
 
