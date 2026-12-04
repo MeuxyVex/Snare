@@ -445,11 +445,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.28 Replay recorded captures directly from a comparison manifest
+### [x] P2.28 Replay recorded captures directly from a comparison manifest
 
 - **Depends on:** P2.18, P2.20, P4.8
 - **Deliverables:** Accept saved memory dumps and packet captures in a manifest and reuse the offline Volatility and Zeek adapters.
 - **Acceptance:** Both sessions declare equivalent analyzer coverage. The checked and saved results agree, and failed replay leaves no published run.
+- **Done:** 2026-12-04, commit `a3e2f0d`. Verified the full import workflow with simulated Volatility and Zeek replays and tested legacy manifests.
 
 ---
 
