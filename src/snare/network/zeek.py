@@ -4,7 +4,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from ipaddress import IPv4Address, IPv6Address, ip_address
+from ipaddress import ip_address
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
@@ -14,18 +14,14 @@ from pydantic import BaseModel, Field, IPvAnyAddress, JsonValue, ValidationError
 
 from snare.external import find_analysis_tool, run_tool
 from snare.models import Event, NonEmptyStr
+from snare.network.endpoints import Address, GuestIpOption, Port, direction
 from snare.network.pcap import packet_capture
 
 EpochSeconds = Annotated[Decimal, Field(ge=0, le=253402300799, allow_inf_nan=False)]
-Port = Annotated[int, Field(strict=True, ge=0, le=65535)]
 ByteCount = Annotated[int, Field(strict=True, ge=0)]
 LogType = Literal["conn", "dns", "ssl", "http", "files"]
-Address = IPv4Address | IPv6Address
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NANOSECONDS = 1_000_000_000
-GuestIpOption = Annotated[
-    list[str] | None, typer.Option(help="Guest address for classifying direction.")
-]
 
 
 class TimestampedRecord(BaseModel):
@@ -150,16 +146,6 @@ def _read_log(path: Path, kind: LogType) -> list[tuple[int, LogRecord]]:
 def _event(stamp: int, origin: int, row: LogRecord, guest_ips: set[Address]) -> Event:
     if isinstance(row, FileRecord):
         return row.to_event(stamp, origin)
-    start_local = row.origin in guest_ips
-    end_local = row.responder in guest_ips
-    direction = "unknown"
-    if start_local and not end_local:
-        direction = "outbound"
-    elif end_local and not start_local:
-        direction = "inbound"
-    elif start_local and end_local:
-        direction = "internal"
-
     data: dict[str, JsonValue] = {
         "uid": row.uid,
         "source_ip": str(row.origin),
@@ -168,7 +154,7 @@ def _event(stamp: int, origin: int, row: LogRecord, guest_ips: set[Address]) -> 
         "destination_port": row.responder_port,
         "protocol": row.proto,
         "community_id": row.community_id,
-        "direction": direction,
+        "direction": direction(row.origin, row.responder, guest_ips),
     }
     if isinstance(row, Connection):
         kind = "network.flow"

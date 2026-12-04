@@ -272,6 +272,7 @@ class Session(Artifact):
                     rules=suricata.rules,
                     config=config,
                     timeout=timeout,
+                    guest_ips=set(self.guest_ips),
                 )
         elif self.conn is not None:
             dns = directory / self.dns if self.dns is not None else None
@@ -287,7 +288,7 @@ class Session(Artifact):
                 files=files,
             )
         if self.eve is not None:
-            yield from eve_events(directory / self.eve)
+            yield from eve_events(directory / self.eve, set(self.guest_ips))
         if self.file_hashes is not None:
             yield from file_hash_events(
                 directory / self.file_hashes.path, self.file_hashes.observed_at

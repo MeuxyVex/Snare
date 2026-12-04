@@ -636,11 +636,11 @@ range** to find recorded start addresses covered by those bounds. The view
 requires a unique matching owner in the same snapshot. The dashboard report
 also links finding evidence for recorded ranges to their thread starts.
 
-## Inspect Suricata alerts separately
+## Inspect Suricata alerts and TLS evidence
 
 Read an existing [EVE JSON log](https://docs.suricata.io/en/suricata-8.0.8/output/eve/eve-json-format.html)
 with `uv run --locked snare network import-suricata eve.json`. The command
-prints normalized Event JSONL, including the packet number when Suricata
+prints normalized alerts and TLS observations as Event JSONL, including the packet number when Suricata
 recorded it.
 
 When an alert includes a packet number, the dashboard timeline and standalone
@@ -666,7 +666,7 @@ uv run --locked snare network inspect-suricata-pcap traffic.pcapng --engine-conf
 
 Configure EVE alerts as a regular, unthreaded `eve.json` in the engine's
 default log directory. Snare sets the log directory to a temporary location
-for the replay and prints normalized alerts. Use `--config snare.toml` to
+for the replay and prints normalized events. Use `--config snare.toml` to
 select a configured executable. The replay flags are described in the
 [Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).
 
@@ -690,6 +690,22 @@ a saved comparison. Offline Zeek replay also reads `ssl.log` when Zeek writes it
 Fingerprint values are imported when the upstream logger provides them.
 [Zeek JA3 fields](https://docs.zeek.org/en/v6.1.1/logs/ssl.html) and
 [Zeek JA4 plugin](https://github.com/FoxIO-LLC/ja4/tree/main/zeek).
+
+Suricata can also compute passive fingerprints while replaying a saved capture.
+In the Suricata YAML, enable `ja3-fingerprints` and `ja4-fingerprints` under
+`app-layer.protocols.tls`. In the EVE logger's `types`, add a `tls` entry with
+`custom: [sni, version, ja3, ja3s, ja4]`. Enable `community-id` in that logger
+to link related observations.
+[Suricata TLS log fields](https://docs.suricata.io/en/suricata-8.0.8/output/eve/eve-json-format.html#event-type-tls)
+
+```powershell
+uv run --locked snare network inspect-suricata-pcap traffic.pcap --engine-config suricata.yaml --rules suricata.rules --guest-ip 192.0.2.10
+uv run --locked snare network import-suricata eve.json --guest-ip 192.0.2.10
+```
+
+For a saved comparison, use `eve` or configure Suricata replay as usual and set
+`guest_ips` in the manifest. Outbound JA3, JA4 and server names appear in the
+network indicator export and HTML report. JA3S is retained in the timeline.
 
 ## Inspect recorded HTTP transactions
 
