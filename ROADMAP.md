@@ -285,6 +285,7 @@ runs/<run_id>/
 - **Goal:** One command produces one complete run directory.
 - **Deliverables:** `snare run --profile <yaml> [--sample <file>] --mode baseline|cheat --network cut|sim|vpn --duration <s>`; creates the run directory (section 2 contract), writes `metadata.json`, the timeline and the index entry; `snare runs list`.
 - **Acceptance:** A baseline run of the demo game produces a valid run directory; the index lists it.
+- **Progress:** P7.19 indexes published offline runs and rebuilds the index from disk. The live run command remains open.
 
 ### [ ] P2.3 Memory acquisition v0
 - **Depends on:** P2.2
@@ -1026,6 +1027,14 @@ runs/<run_id>/
 - **Deliverables:** Filter timeline pages by the one-based memory capture number and link to that view from timeline entries and reports.
 - **Acceptance:** The dashboard and JSON API keep original evidence indices and retain the capture filter across pagination.
 - **Done:** 2026-12-04, commit `100f8e2`. Verified pagination, combined filters, and links from the dashboard and saved HTML report.
+
+---
+
+### [~] P7.19 Maintain a rebuildable index of saved runs
+
+- **Depends on:** P2.20, P7.6
+- **Deliverables:** Index published run metadata in the local SQLite catalog and rebuild it from existing run directories on demand.
+- **Acceptance:** Run listing preserves disk metadata ordering and includes copied runs. Missing, modified or stale entries cannot hide runs. An interrupted save publishes no index entry.
 
 ---
 

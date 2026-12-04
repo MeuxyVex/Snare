@@ -315,6 +315,19 @@ same recorded SHA-256. The results link to both observations. Snare excludes
 known incomplete transfers and pairs with conflicting byte counts when both
 sizes are known.
 
+## Rebuild the saved-run index
+
+Snare updates `runs/index.sqlite` when it publishes a saved run. To rebuild
+the index after moving or copying analyses, run:
+
+```sh
+uv run --locked snare runs reindex --runs-dir runs
+```
+
+The index is derived from each run's `metadata.json` and stores its SHA-256.
+The dashboard and `snare runs list` read the run directories, so copied
+runs are visible immediately.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

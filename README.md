@@ -277,6 +277,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Generate a comparison manifest directly from two capture-series directories.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
+  - [x] Maintain a SQLite index of saved analyses and rebuild it from existing runs.
   - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
