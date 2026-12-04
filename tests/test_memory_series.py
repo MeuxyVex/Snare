@@ -2,10 +2,12 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.event_io import read_events
+from snare.web.dashboard import create_dashboard
 
 FIXTURE = Path(__file__).parent / "fixtures"
 
@@ -99,6 +101,13 @@ def test_series_matches_inventory_only_at_corresponding_capture_positions(
         ["timeline#0"],
         ["timeline#2"],
     ]
+    with TestClient(create_dashboard(runs), base_url="http://127.0.0.1") as client:
+        report = client.get(f"/runs/{saved.name}")
+        assert f'href="/runs/{saved.name}/timeline?capture=2"' in report.text
+        assert 'href="#timeline-2"' in report.text
+        standalone = client.get(f"/runs/{saved.name}/report.html")
+        assert "Memory capture 2" in standalone.text
+        assert "?capture=2" not in standalone.text
 
 
 @pytest.mark.parametrize(

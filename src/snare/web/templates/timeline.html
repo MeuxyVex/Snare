@@ -20,6 +20,7 @@
     </label>
     <label>Event kind <input name="kind" maxlength="96" value="{{ filters.kind }}" placeholder="memory.vad_snapshot"></label>
     <label>PID <input name="pid" inputmode="numeric" pattern="[0-9]{0,10}" value="{{ filters.pid if filters.pid is not none else '' }}"></label>
+    <label>Capture <input name="capture" inputmode="numeric" pattern="[1-9][0-9]{0,9}" value="{{ filters.capture if filters.capture is not none else '' }}"></label>
     <button type="submit">Filter</button>
   </form>
   {% if pagination_query %}<p><a href="/runs/{{ run.run_id }}/timeline">Clear filters</a></p>{% endif %}
@@ -27,6 +28,7 @@
     {% if filters.source %}<input name="source" type="hidden" value="{{ filters.source }}">{% endif %}
     {% if filters.kind %}<input name="kind" type="hidden" value="{{ filters.kind }}">{% endif %}
     {% if filters.pid is not none %}<input name="pid" type="hidden" value="{{ filters.pid }}">{% endif %}
+    {% if filters.capture is not none %}<input name="capture" type="hidden" value="{{ filters.capture }}">{% endif %}
     <label>Go to event index <input name="offset" type="number" min="0" step="1" value="{{ offset }}" required></label>
     <button type="submit">Go</button>
   </form>
@@ -35,6 +37,8 @@
     <article class="panel record" id="event-{{ row.index }}">
       <h2><a href="?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }}</a> · <code>{{ row.event.kind }}</code></h2>
       <p class="muted">{{ row.event.source }} · {{ row.event.wall_time.isoformat() }} · {{ row.event.t_ns }} ns</p>
+      {% set capture = recorded_capture_index(row.event) %}
+      {% if capture %}<p><a href="?capture={{ capture }}">Memory capture {{ capture }}</a></p>{% endif %}
       {% if has_network_keys(row.event) %}
         <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/related">Related network events</a></p>
       {% endif %}

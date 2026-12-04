@@ -15,7 +15,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.acquisition.file_hashes import file_path_key
 from snare.compare import compare_findings
-from snare.event_io import filter_timeline_page, read_events
+from snare.event_io import filter_timeline_page, read_events, recorded_capture_index
 from snare.file_inventory import compare_file_revisions, file_page
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
@@ -157,6 +157,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             has_network_keys=network_keys,
             recorded_memory_range=recorded_memory_range,
             alert_packet_filter=alert_packet_filter,
+            recorded_capture_index=recorded_capture_index,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),

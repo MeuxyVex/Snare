@@ -290,6 +290,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
   - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
   - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
+  - [x] Open the observations from one memory capture directly from the timeline or report.
   - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
   - [x] Browse the recorded modules and memory regions of an individual process snapshot.
   - [x] Browse recorded Windows threads under the process identified by their capture time and PID.

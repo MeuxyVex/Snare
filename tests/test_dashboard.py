@@ -121,7 +121,10 @@ def test_filter_timeline_preserves_positions_and_queries(tmp_path: Path) -> None
             kind="memory.vad_snapshot" if index % 2 else "process.snapshot",
             wall_time=timestamp,
             t_ns=index,
-            data={"pid": True if index == 1 else 1},
+            data={
+                "pid": True if index == 1 else 1,
+                "capture_index": 2 if index % 2 else True,
+            },
         )
         for index in range(66)
     ]
@@ -152,3 +155,20 @@ def test_filter_timeline_preserves_positions_and_queries(tmp_path: Path) -> None
         assert 'id="event-63"' in last.text
         assert f'?offset=3{suffix}" rel="prev"' in last.text
         assert 'rel="next"' not in last.text
+
+        combined = client.get(api_path, params={**filters, "capture": 2, "limit": 2})
+        assert [row["index"] for row in combined.json()["items"]] == [3, 5]
+        assert combined.json()["next_offset"] == 7
+        assert client.get(api_path, params={"capture": "0"}).status_code == 422
+        assert client.get(api_path, params={"capture": "true"}).status_code == 422
+        assert client.get(api_path, params={"capture": "1"}).json()["items"] == []
+        captured = client.get(html_path, params={**filters, "capture": 2})
+        assert captured.status_code == 200
+        assert f'?offset=63{suffix}&amp;capture=2" rel="next"' in captured.text
+        assert '<input name="capture" type="hidden" value="2">' in captured.text
+        assert '<a href="?capture=2">Memory capture 2</a>' in captured.text
+        last_capture = client.get(
+            html_path, params={**filters, "capture": 2, "offset": 63}
+        )
+        assert f'?offset=3{suffix}&amp;capture=2" rel="prev"' in last_capture.text
+        assert 'id="event-63"' in last_capture.text

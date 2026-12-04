@@ -115,12 +115,17 @@
       <article id="{{ ref | replace('#', '-') }}">
         <h3>{{ ref }} · {{ event.kind }}</h3>
         <p class="muted">{{ event.source }} · {{ event.wall_time.isoformat() }} · {{ event.t_ns }} ns</p>
+        {% set capture = recorded_capture_index(event) %}
+        {% if capture %}<p class="muted">Memory capture {{ capture }}</p>{% endif %}
         {% if show_dashboard_link and run and ref.startswith("timeline#") %}
           {% set raw_index = ref[9:] %}
           {% if raw_index.isascii() and raw_index.isdecimal() %}
             {% set index = raw_index.lstrip("0") or "0" %}
             <nav aria-label="Evidence navigation">
               <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">Open in timeline</a>
+              {% if capture %}
+                <a href="/runs/{{ run.run_id }}/timeline?capture={{ capture }}">View memory capture {{ capture }}</a>
+              {% endif %}
               {% if recorded_memory_range(event) %}
                 <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/thread-starts">Thread starts in this range</a>
               {% endif %}

@@ -36,7 +36,9 @@ A finding reference of `timeline#4` points to the event returned by
 to fetch the next page. A null offset indicates the end, and the page size can
 range from 1 to 500.
 
-The timeline route also accepts `source`, `kind`, and numeric `pid` filters.
+The timeline route also accepts `source`, `kind`, numeric `pid`, and
+`capture` filters. For a saved memory series, `capture=2` returns the
+observations from its second snapshot.
 An `offset` or `next_offset` always refers to the original timeline row.
 Keep the same filters when requesting the next page.
 For process detail, select `kind=modules`, `kind=regions`, or `kind=threads`. Its offsets count

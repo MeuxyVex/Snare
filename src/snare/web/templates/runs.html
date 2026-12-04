@@ -36,7 +36,7 @@
     .destinations li { display: block; padding: .4rem 0; overflow-wrap: anywhere }
     .links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .75rem 0 }
     .jump { grid-template-columns: minmax(0, 16rem) auto; justify-content: start }
-    .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) auto }
+    .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto }
     .record { padding: 1rem; margin-bottom: .75rem; overflow-wrap: anywhere }
     .record:target { outline: 2px solid #00e5b0 }
     .record summary { cursor: pointer }

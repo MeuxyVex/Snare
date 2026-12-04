@@ -24,16 +24,28 @@ class TimelinePage(Artifact):
     next_offset: int | None
 
 
+def recorded_capture_index(event: Event) -> int | None:
+    if event.source not in {"memory", "process", "kernel"}:
+        return None
+    value = event.data.get("capture_index")
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
 @dataclass(frozen=True)
 class TimelineFilter:
     source: str = ""
     kind: str = ""
     pid: int | None = None
+    capture: int | None = None
 
     def matches(self, event: Event) -> bool:
         if self.source and event.source != self.source:
             return False
         if self.kind and event.kind != self.kind:
+            return False
+        if self.capture is not None and recorded_capture_index(event) != self.capture:
             return False
         if self.pid is None:
             return True
@@ -95,7 +107,7 @@ def filter_timeline_page(
     path: Path, offset: int, limit: int, filters: TimelineFilter
 ) -> tuple[TimelinePage, int | None]:
     """Use absolute timeline indices for cursors, even when filtering rows."""
-    if not filters.source and not filters.kind and filters.pid is None:
+    if filters == TimelineFilter():
         return read_timeline_page(path, offset, limit), max(
             0, offset - limit
         ) if offset else None

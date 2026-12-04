@@ -240,6 +240,11 @@ the first observed snapshot with the first reference snapshot, the second
 with the second, and so on. The timeline records the one-based position as
 `capture_index`.
 
+In the dashboard timeline, enter a number in the **Capture** filter or
+follow **Memory capture** from a timeline entry or finding. The filter can
+be combined with process and event filters, and evidence links still use
+the original timeline indices.
+
 ### Include VM lifecycle events
 
 Add `--event` to `snare vm start`, `pause`, `resume`, `stop`, or `revert`

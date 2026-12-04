@@ -12,7 +12,7 @@ from snare.acquisition.file_hashes import file_hash_key
 from snare.detectors.inventory import inventory_key, version_key
 from snare.detectors.offline import classify, suricata_key, upload_key
 from snare.detectors.regions import private_executable_key, vad_image
-from snare.event_io import merge_recorded_events
+from snare.event_io import merge_recorded_events, recorded_capture_index
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding, Run
 from snare.profiles import Profile, label_finding, load_profile
@@ -53,21 +53,12 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
         yield event
 
 
-def _capture_index(event: Event) -> int | None:
-    value = event.data.get("capture_index")
-    return (
-        value
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0
-        else None
-    )
-
-
 def _recorded_revision(event: Event) -> tuple[RevisionIdentity, str] | None:
     revision = version_key(event) or file_hash_key(event)
     if revision is None:
         return None
     identity, value = revision
-    return (event.kind, _capture_index(event), identity), value
+    return (event.kind, recorded_capture_index(event), identity), value
 
 
 def findings_with_events(
@@ -80,7 +71,7 @@ def findings_with_events(
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
-            capture = _capture_index(event)
+            capture = recorded_capture_index(event)
             if inventory_key(event) is not None:
                 covered.add((event.kind, capture))
             if (image := vad_image(event)) is not None:
@@ -93,10 +84,18 @@ def findings_with_events(
     def analysis_signature(event: Event) -> tuple[str, str, str]:
         key = inventory_key(event)
         if key is not None:
-            return event.source, event.kind, json.dumps((_capture_index(event), key))
+            return (
+                event.source,
+                event.kind,
+                json.dumps((recorded_capture_index(event), key)),
+            )
         region = private_executable_key(event)
         if region is not None:
-            return event.source, event.kind, json.dumps((_capture_index(event), region))
+            return (
+                event.source,
+                event.kind,
+                json.dumps((recorded_capture_index(event), region)),
+            )
         flow = upload_key(event)
         if flow is not None:
             return event.source, event.kind, json.dumps(flow)
@@ -108,7 +107,7 @@ def findings_with_events(
     for index, event in indexed_additions(
         reference_events(), observed, signature_for=analysis_signature
     ):
-        capture = _capture_index(event)
+        capture = recorded_capture_index(event)
         if inventory_key(event) is not None and (event.kind, capture) not in covered:
             continue
         if (region := private_executable_key(event)) is not None and (
