@@ -414,6 +414,11 @@ guest path. In the dashboard timeline, use **Matching file fingerprints**
 to navigate between a PE inspection, a guest inventory entry, and a network
 file observation with the same SHA-256 and compatible reported sizes.
 
+Choose **PE inspections** in the dashboard file search to find a recorded
+inspection by path or SHA-256. From a module observation, **Find recorded PE
+inspections** preselects its path. The detail view shows the section table
+and raw section hashes, and links back to the original timeline index.
+
 If both sessions contain an inspection for the same Windows path, PE
 format and machine type, Snare compares the recorded executable sections.
 The finding lists the changes and both file hashes and links to the

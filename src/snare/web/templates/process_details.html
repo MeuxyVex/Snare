@@ -35,6 +35,7 @@
       {% if data.path %}<p><code>{{ data.path }}</code></p>{% endif %}
       {% if data.path is string and file_path_key(data.path) %}
         <p><a href="/runs/{{ run.run_id }}/files?path={{ data.path | urlencode }}">Find recorded file fingerprints</a></p>
+        <p><a href="/runs/{{ run.run_id }}/files?kind=pe&amp;path={{ data.path | urlencode }}">Find recorded PE inspections</a></p>
       {% endif %}
       {% if recorded_memory_range(row.event) %}
         <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/thread-starts">Thread starts in this range</a></p>

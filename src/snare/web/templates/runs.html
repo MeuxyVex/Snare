@@ -42,6 +42,11 @@
     .record summary { cursor: pointer }
     .record pre { white-space: pre-wrap }
     .record h2 { margin: 0; font-size: 1rem }
+    .pe-sections { overflow-x: auto }
+    .pe-sections table { width: 100%; border-collapse: collapse; text-align: left }
+    .pe-sections th, .pe-sections td { padding: .7rem; border-bottom: 1px solid #41495a }
+    .pe-sections code { overflow-wrap: anywhere }
+    .pe-sections tbody tr:last-child > * { border-bottom: 0 }
     @media (max-width: 36rem) {
       li, form, .filters, .comparison-meta, .destinations { grid-template-columns: minmax(0, 1fr); gap: .5rem }
       .mode { justify-self: start }

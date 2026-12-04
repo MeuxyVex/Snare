@@ -173,6 +173,9 @@
               {% if recorded_file_digest(event) %}
                 <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/file-matches">Matching file fingerprints</a>
               {% endif %}
+              {% if pe_inspection_key(event) %}
+                <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/pe">PE section details</a>
+              {% endif %}
             </nav>
           {% endif %}
         {% endif %}

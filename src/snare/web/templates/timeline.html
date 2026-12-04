@@ -48,6 +48,9 @@
       {% if recorded_file_digest(row.event) %}
         <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/file-matches">Matching file fingerprints</a></p>
       {% endif %}
+      {% if pe_inspection_key(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/pe">PE section details</a></p>
+      {% endif %}
       {% set packet_filter = capture_display_filter(row.event) %}
       {% if packet_filter %}
         <p>{{ packet_filter.label }} <code>{{ packet_filter.expression }}</code></p>

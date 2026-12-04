@@ -2,8 +2,7 @@
 
 from pydantic import ValidationError
 
-from snare.acquisition.file_hashes import file_path_key
-from snare.acquisition.pe_inspections import PE_INSPECTION_KIND
+from snare.acquisition.pe_inspections import pe_inspection_key, recorded_pe_image
 from snare.models import Event, Finding
 from snare.pe import PeImage, compare_pe
 
@@ -11,25 +10,13 @@ PeKey = tuple[str, str, int]
 
 
 def _observation(event: Event) -> tuple[str, PeImage] | None:
-    if (event.source, event.kind) != ("analyst", PE_INSPECTION_KIND):
-        return None
-    path = event.data.get("path")
-    if not isinstance(path, str) or (key := file_path_key(path)) is None:
+    if (key := pe_inspection_key(event)) is None:
         return None
     try:
-        inspection = PeImage.model_validate(
-            {
-                "image": {
-                    field: event.data.get(field)
-                    for field in ("sha256", "format", "machine", "entry_point_rva")
-                },
-                "sections": event.data.get("sections"),
-                "size_bytes": event.data.get("size_bytes"),
-            }
-        )
+        inspection = recorded_pe_image(event)
     except ValidationError:
         return None
-    return key, inspection
+    return key[0][0], inspection
 
 
 class RecordedPeComparison:

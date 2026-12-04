@@ -14,6 +14,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}/processes?q=demo&offset=0&limit=100` | Recorded process observations and their available parent and memory evidence indices |
 | `/api/v1/runs/{run_id}/processes/{index}?kind=modules&offset=0&limit=100` | Module or region observations for the process snapshot at the given timeline index |
 | `/api/v1/runs/{run_id}/files?q=assets.dll&offset=0&limit=100` | Recorded file paths, SHA-256 values, capture times, and original evidence indices |
+| `/api/v1/runs/{run_id}/files?kind=pe` | Recorded PE inspections with the same search, pagination and evidence indices |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 | `/api/v1/runs/{run_id}/timeline/{index}/related` | A selected timeline row and up to 100 nearby network events sharing recorded identifiers |
 | `/api/v1/runs/{run_id}/timeline/{index}/file-matches?offset=0&limit=100` | Matching SHA-256 observations from the other source, Zeek or static inventory, in the same run |

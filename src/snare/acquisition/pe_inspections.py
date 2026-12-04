@@ -9,11 +9,30 @@ import typer
 from pydantic import ValidationError
 
 from snare.acquisition import CaptureOption, capture_time
-from snare.acquisition.file_hashes import FileFingerprint
+from snare.acquisition.file_hashes import FileFingerprint, file_fingerprint_key
 from snare.models import Event
 from snare.pe import PeImage
 
 PE_INSPECTION_KIND = "file.pe_inspection"
+
+
+def pe_inspection_key(event: Event) -> tuple[tuple[str], str] | None:
+    if (event.source, event.kind) != ("analyst", PE_INSPECTION_KIND):
+        return None
+    return file_fingerprint_key(event.data.get("path"), event.data.get("sha256"))
+
+
+def recorded_pe_image(event: Event) -> PeImage:
+    return PeImage.model_validate(
+        {
+            "image": {
+                field: event.data.get(field)
+                for field in ("sha256", "format", "machine", "entry_point_rva")
+            },
+            "sections": event.data.get("sections"),
+            "size_bytes": event.data.get("size_bytes"),
+        }
+    )
 
 
 def pe_inspection_event(source: Path, guest_path: str, observed_at: datetime) -> Event:

@@ -14,10 +14,20 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from snare.acquisition.file_hashes import file_path_key
+from snare.acquisition.pe_inspections import (
+    PE_INSPECTION_KIND,
+    pe_inspection_key,
+    recorded_pe_image,
+)
 from snare.compare import compare_findings
-from snare.event_io import filter_timeline_page, read_events, recorded_capture_index
+from snare.event_io import (
+    filter_timeline_page,
+    read_events,
+    read_timeline_page,
+    recorded_capture_index,
+)
 from snare.file_correlation import matching_file_evidence, recorded_file_digest
-from snare.file_inventory import compare_file_revisions, file_page
+from snare.file_inventory import FileKind, compare_file_revisions, file_page
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
@@ -160,6 +170,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             capture_display_filter=capture_display_filter,
             recorded_capture_index=recorded_capture_index,
             recorded_file_digest=recorded_file_digest,
+            pe_inspection_key=pe_inspection_key,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),
@@ -233,8 +244,36 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         page = TEMPLATES.get_template("file_matches.html").render(
             run=run,
             result=result,
+            pe_inspection_key=pe_inspection_key,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=result.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline/{index}/pe", response_class=HTMLResponse)
+    def pe_inspection(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)]
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            timeline = read_timeline_page(directory / "timeline.jsonl", index, 1)
+            if not timeline.items:
+                return message("PE inspection not found.", 404)
+            event = timeline.items[0].event
+            if (event.source, event.kind) != ("analyst", PE_INSPECTION_KIND):
+                return message("PE inspection not found.", 404)
+            if pe_inspection_key(event) is None:
+                return message("Could not read the saved PE inspection.", 422)
+            inspection = recorded_pe_image(event)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved PE inspection.", 422)
+        page = TEMPLATES.get_template("pe_inspection.html").render(
+            run=run,
+            index=index,
+            event=event,
+            inspection=inspection,
         )
         return HTMLResponse(page, headers=HEADERS)
 
@@ -326,6 +365,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         offset: PageOffset = 0,
         q: Annotated[str, Query(max_length=256)] = "",
         path: Annotated[str, Query(max_length=2048)] = "",
+        kind: FileKind = "hash",
     ) -> HTMLResponse:
         try:
             directory, run = open_local_run(root, run_id, "timeline.jsonl")
@@ -333,6 +373,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 read_events(directory / "timeline.jsonl"),
                 query=q,
                 path=path,
+                kind=kind,
                 offset=offset,
                 limit=PAGE_SIZE,
             )
@@ -340,15 +381,17 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             return message("Run not found.", 404)
         except (OSError, RuntimeError, ValueError):
             return message("Could not read the saved file inventory.", 422)
-        query = urlencode(
-            {key: value for key, value in {"q": q, "path": path}.items() if value}
-        )
+        filters = {key: value for key, value in {"q": q, "path": path}.items() if value}
+        if kind == "pe":
+            filters["kind"] = kind
+        query = urlencode(filters)
         page = TEMPLATES.get_template("files.html").render(
             run=run,
             rows=data.items,
             total=data.total,
             search=q,
             exact_path=path,
+            kind=kind,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=data.next_offset,
             pagination_query=query,

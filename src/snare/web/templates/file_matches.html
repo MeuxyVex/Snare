@@ -20,6 +20,9 @@
     <article class="panel record">
       <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.event.data.get("path") or row.event.data.get("fuid") or row.event.kind }}</a></h2>
       <p class="muted">#{{ row.index }} · {{ row.event.kind }} · {{ row.event.wall_time.isoformat() }}</p>
+      {% if pe_inspection_key(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/pe">PE section details</a></p>
+      {% endif %}
     </article>
   {% endfor %}
   {% include "pagination.html" %}

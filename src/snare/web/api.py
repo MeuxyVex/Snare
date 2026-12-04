@@ -11,7 +11,7 @@ from fastapi import Path as UrlPath
 
 from snare.event_io import TimelinePage, filter_timeline_page, read_events
 from snare.file_correlation import FileMatches, matching_file_evidence
-from snare.file_inventory import FilePage, file_page
+from snare.file_inventory import FileKind, FilePage, file_page
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
@@ -107,6 +107,7 @@ def saved_run_api(root: Path) -> APIRouter:
         run_id: str,
         q: Annotated[str, Query(max_length=256)] = "",
         path: Annotated[str, Query(max_length=2048)] = "",
+        kind: FileKind = "hash",
         offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
         limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
     ) -> FilePage:
@@ -116,6 +117,7 @@ def saved_run_api(root: Path) -> APIRouter:
                 read_events(directory / "timeline.jsonl"),
                 query=q,
                 path=path,
+                kind=kind,
                 offset=offset,
                 limit=limit,
             )

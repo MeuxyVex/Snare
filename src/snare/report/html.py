@@ -10,6 +10,7 @@ import typer
 from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import ValidationError
 
+from snare.acquisition.pe_inspections import pe_inspection_key
 from snare.event_io import read_events, recorded_capture_index, select_referenced_events
 from snare.file_correlation import recorded_file_digest
 from snare.markers import read_markers
@@ -129,6 +130,7 @@ def render_html(
         capture_display_filter=capture_display_filter,
         recorded_capture_index=recorded_capture_index,
         recorded_file_digest=recorded_file_digest,
+        pe_inspection_key=pe_inspection_key,
     )
 
 

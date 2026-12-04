@@ -1109,6 +1109,12 @@ runs/<run_id>/
 - **Acceptance:** Run listing preserves disk metadata ordering and includes copied runs. Missing, modified or stale entries cannot hide runs. An interrupted save publishes no index entry.
 - **Done:** 2026-12-04, commit `80d15ee`. Verified automatic indexing, copied and edited metadata, interrupted saves, and transactional rebuild.
 
+### [~] P7.20 Browse recorded PE sections from the dashboard
+
+- **Depends on:** P7.16, P6.11, P6.12
+- **Deliverables:** Search and page through recorded PE inspections by guest path or digest, open them from the timeline and module view, and show section metadata and hashes by evidence index.
+- **Acceptance:** The detail view reads saved metadata, preserves original timeline indices and handles missing or malformed inspections. Existing fingerprint searches continue to return inventory observations by default.
+
 ---
 
 ## Phase 8 — Ongoing stealth, scale and hardening
