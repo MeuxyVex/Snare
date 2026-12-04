@@ -1,5 +1,6 @@
-"""Read pre-generated Windows snapshot inventories from Volatility JSON."""
+"""Read Windows snapshot inventories from Volatility JSON."""
 
+import re
 from codecs import BOM_UTF8
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
@@ -28,7 +29,7 @@ VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal[
-    "pslist", "dlllist", "modules", "threads", "vadinfo", "verinfo"
+    "pslist", "dlllist", "handles", "modules", "threads", "vadinfo", "verinfo"
 ]
 DumpPlugin = InventoryPlugin | Literal["info"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
@@ -67,6 +68,17 @@ class ProcessRow(SnapshotRow):
     image: NonEmptyStr = Field(alias="ImageFileName")
     created: AwareDatetime | None = Field(default=None, alias="CreateTime")
     exited: AwareDatetime | None = Field(default=None, alias="ExitTime")
+
+
+class HandleRow(SnapshotRow):
+    pid: ProcessId = Field(alias="PID")
+    image: NonEmptyStr = Field(alias="Process")
+    object_type: NonEmptyStr = Field(alias="Type")
+    access: Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)] = Field(
+        alias="GrantedAccess"
+    )
+    name: str | None = Field(default=None, alias="Name")
+    handle_value: VirtualAddress | None = Field(default=None, alias="HandleValue")
 
 
 class ModuleRow(SnapshotRow):
@@ -128,6 +140,7 @@ class ThreadRow(SnapshotRow):
 
 
 PROCESS_ROWS = TypeAdapter(list[ProcessRow])
+HANDLE_ROWS = TypeAdapter(list[HandleRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
 VAD_ROWS = TypeAdapter(list[VadRow])
@@ -183,6 +196,43 @@ def _module_events(source: Path, captured: datetime) -> Iterator[Event]:
             "memory.module_snapshot",
             {key: value for key, value in details.items() if value is not None},
         )
+
+
+def _handle_events(source: Path, captured: datetime) -> Iterator[Event]:
+    rows = _read_snapshot(source, HANDLE_ROWS)
+    yield _event(
+        captured, "process", "process.handle_inventory", {"row_count": len(rows)}
+    )
+    for row in rows:
+        if row.object_type != "Process" or row.name is None or row.pid == 0:
+            continue
+        target = re.fullmatch(r"(.+) Pid ([0-9]{1,10})", row.name)
+        if target is None or not target[1].strip():
+            continue
+        target_pid = int(target[2])
+        if not 0 < target_pid <= 0xFFFFFFFF:
+            continue
+        access: list[JsonValue] = [
+            name
+            for flag, name in (
+                (0x0008, "vm_operation"),
+                (0x0010, "vm_read"),
+                (0x0020, "vm_write"),
+            )
+            if row.access & flag
+        ]
+        data: dict[str, JsonValue] = {
+            "pid": row.pid,
+            "source_pid": row.pid,
+            "source_image": row.image,
+            "target_pid": target_pid,
+            "target_image": target[1],
+            "access": access,
+            "granted_access": hex(row.access),
+        }
+        if row.handle_value is not None:
+            data["handle_value"] = hex(row.handle_value)
+        yield _event(captured, "process", "process.handle_snapshot", data)
 
 
 def _version_events(source: Path, captured: datetime) -> Iterator[Event]:
@@ -279,6 +329,7 @@ def snapshot_events(
     readers = {
         "pslist": _process_events,
         "dlllist": _module_events,
+        "handles": _handle_events,
         "modules": _kernel_module_events,
         "threads": _thread_events,
         "vadinfo": _vad_events,
@@ -306,6 +357,12 @@ def import_pslist(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_dlllist(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.dlllist JSON inventory."""
     _print_inventory(source, observed_at, "dlllist")
+
+
+@app.command("import-handles")
+def import_handles(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert recorded process handles from Volatility windows.handles JSON."""
+    _print_inventory(source, observed_at, "handles")
 
 
 @app.command("import-verinfo")

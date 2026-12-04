@@ -49,6 +49,33 @@ def suricata_key(event: Event) -> tuple[JsonValue, ...] | None:
     )
 
 
+def recorded_handle_access(event: Event) -> tuple[str, str, set[str]] | None:
+    if (event.source, event.kind) != ("process", "process.handle_snapshot"):
+        return None
+    source_pid = _positive_int(event.data.get("source_pid"))
+    target_pid = _positive_int(event.data.get("target_pid"))
+    source = event.data.get("source_image")
+    target = event.data.get("target_image")
+    access = event.data.get("access")
+    if (
+        source_pid is None
+        or target_pid is None
+        or source_pid == target_pid
+        or not isinstance(source, str)
+        or not source.strip()
+        or not isinstance(target, str)
+        or not target.strip()
+        or not isinstance(access, list)
+    ):
+        return None
+    rights: set[str] = {right for right in ("vm_read", "vm_write") if right in access}
+    return (
+        (source.strip().casefold(), target.strip().casefold(), rights)
+        if rights
+        else None
+    )
+
+
 def classify(index: int, event: Event) -> Finding | None:
     """Describe the recorded observation without inferring malicious intent."""
     data = event.data
@@ -108,6 +135,18 @@ def classify(index: int, event: Event) -> Finding | None:
             finding_type, detector = "access.cross_process", "diff"
             target = {"pid": pid}
             destination = {"pid": actor}
+        case "process", "process.handle_snapshot":
+            handle = recorded_handle_access(event)
+            if handle is None:
+                return None
+            finding_type, detector, severity = "access.cross_process", "diff", "info"
+            rights: list[JsonValue] = [right for right in sorted(handle[2])]
+            target = {
+                "pid": data["target_pid"],
+                "image": data["target_image"],
+                "access": rights,
+            }
+            destination = {"pid": data["source_pid"], "image": data["source_image"]}
         case "memory", "memory.image_integrity":
             pid = _positive_int(data.get("pid"))
             module = data.get("module")

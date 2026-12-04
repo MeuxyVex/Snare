@@ -300,6 +300,7 @@ runs/<run_id>/
 - **Goal:** Normalised forensic data from each dump.
 - **Deliverables:** `src/snare/acquisition/volatility.py` running plugins `windows.pslist`, `windows.dlllist`, `windows.vadinfo`, `windows.malfind`, `windows.modules`, `windows.driverscan`, `windows.handles`, `windows.threads` with `-r json`, saved in `volatility/` and parsed into typed models.
 - **Acceptance:** Parsers tested against recorded JSON fixtures in `tests/fixtures/`.
+- **Progress:** The offline wrapper accepts process, module, thread, VAD, version and handle inventories. P2.38 adds `windows.handles` and linked access findings.
 
 ### [ ] P2.5 Differential engine
 - **Depends on:** P2.4
@@ -563,6 +564,14 @@ runs/<run_id>/
 - **Deliverables:** Start the verified powered-off VM, capture a finite memory series, write lifecycle evidence and request a graceful shutdown.
 - **Acceptance:** A complete session produces replayable receipts and lifecycle events. Failed collection preserves completed captures and attempts an orderly shutdown only for the verified guest.
 - **Done:** 2026-12-04, commit `d8d2e9d`. Verified complete collection, partial capture, UUID drift, and shutdown failure with simulated libvirt.
+
+---
+
+### [~] P2.38 Compare recorded Windows process handles
+
+- **Depends on:** P2.4, P2.28, P2.35
+- **Deliverables:** Normalize Volatility process handle inventories and identify additional read or write rights between processes.
+- **Acceptance:** Equivalent observed rights are suppressed despite PID changes. Self-handles and unresolvable targets produce no finding. New rights link to the recorded handle and require corresponding baseline coverage.
 
 ---
 

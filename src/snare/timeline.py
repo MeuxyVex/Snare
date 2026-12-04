@@ -10,7 +10,12 @@ import typer
 
 from snare.acquisition.file_hashes import file_hash_key
 from snare.detectors.inventory import inventory_key, version_key
-from snare.detectors.offline import classify, suricata_key, upload_key
+from snare.detectors.offline import (
+    classify,
+    recorded_handle_access,
+    suricata_key,
+    upload_key,
+)
 from snare.detectors.regions import private_executable_key, vad_image
 from snare.event_io import merge_recorded_events, recorded_capture_index
 from snare.event_io import read_events as read_events
@@ -68,6 +73,8 @@ def findings_with_events(
     reference_vad_images: set[tuple[str, int | None]] = set()
     reference_revisions: dict[RevisionIdentity, set[str]] = defaultdict(set)
     emitted_revisions: set[tuple[RevisionIdentity, str]] = set()
+    handle_coverage: set[int | None] = set()
+    handle_rights: dict[tuple[int | None, str, str], set[str]] = defaultdict(set)
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
@@ -79,6 +86,11 @@ def findings_with_events(
             if (revision := _recorded_revision(event)) is not None:
                 identity, value = revision
                 reference_revisions[identity].add(value)
+            if (event.source, event.kind) == ("process", "process.handle_inventory"):
+                handle_coverage.add(capture)
+            if (handle := recorded_handle_access(event)) is not None:
+                source, target, rights = handle
+                handle_rights[capture, source, target].update(rights)
             yield event
 
     def analysis_signature(event: Event) -> tuple[str, str, str]:
@@ -121,7 +133,21 @@ def findings_with_events(
             if not known or value in known or revision in emitted_revisions:
                 continue
             emitted_revisions.add(revision)
-        finding = classify(index, event)
+        observation = event
+        if (handle := recorded_handle_access(event)) is not None:
+            if capture not in handle_coverage:
+                continue
+            source, target, rights = handle
+            # Emit each additional right once per relationship and snapshot.
+            known = handle_rights[capture, source, target]
+            additional = sorted(rights - known)
+            if not additional:
+                continue
+            known.update(rights)
+            observation = event.model_copy(
+                update={"data": {**event.data, "access": additional}}
+            )
+        finding = classify(index, observation)
         if finding is not None:
             if profile is not None:
                 finding = label_finding(finding, profile)

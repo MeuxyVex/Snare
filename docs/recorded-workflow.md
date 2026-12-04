@@ -200,6 +200,24 @@ locally to Volatility. A new process appears in the comparison if it was present
 in the observed snapshot and absent from the reference. Both sessions must
 declare the same inventories and matching network input coverage.
 
+### Compare recorded process handles
+
+Use `--plugin handles` with `snare memory inspect-dump` to read a saved
+memory image, or import an existing Volatility JSON export:
+
+```text
+uv run --locked snare memory import-handles handles.json --observed-at 2026-12-04T08:00:00Z
+```
+
+For comparisons, include `handles` in both sessions' dump plugin lists or
+add a `handles` JSON path alongside each session's `pslist` export. The
+comparison matches process image names case-insensitively and reports added
+read or write rights once per process pair and capture position. Each
+finding points to the original snapshot row. The event records the rights
+granted to the handle at the time of capture.
+[Volatility handles](https://volatility3.readthedocs.io/en/latest/_modules/volatility3/plugins/windows/handles.html) ·
+[Windows process access rights](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights)
+
 ### Compare two capture series
 
 To compare two directories produced by `vm capture-series`, pass the
