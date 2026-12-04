@@ -324,6 +324,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
   - [x] Resolve module-relative addresses using symbol ranges recorded for an exact PE revision.
   - [x] Link recorded thread starts to candidate names from saved symbol maps.
+  - [x] Verify a local native PDB against a PE inspection using the CodeView GUID and age.
   - [x] Import PE inspections into recorded sessions and find file and network evidence with the same SHA-256.
   - [x] Report executable section changes between recorded PE inspections of the same guest file.
   - [x] Export file-change SHA-256 indicators as JSON or exact-file YARA rules from saved runs.

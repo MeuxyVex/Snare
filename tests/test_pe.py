@@ -13,12 +13,101 @@ from snare.cli import app
 from snare.event_io import read_events
 from snare.file_correlation import matching_file_evidence
 from snare.models import Event, Finding
-from snare.pe import PeComparison, PeImage, inspect_pe
+from snare.pdb import PdbMatch, read_pdb_identity
+from snare.pe import CodeViewIdentity, PeComparison, PeImage, inspect_pe
 from snare.profiles.symbols import SymbolResolution
 from snare.recording import RecordingFingerprint
 from snare.timeline import findings_with_events
 
 FIXTURE = Path(__file__).parent / "fixtures"
+PDB_GUID = UUID("c0ffee11-1122-3344-5566-778899aabbcc")
+
+
+def _native_pdb(guid: UUID, age: int) -> bytearray:
+    """Create inert PDB metadata with a split directory and non-empty stream 0."""
+    block_size = 512
+    data = bytearray(8 * block_size)
+    entries = [128, block_size, 28, *([0xFFFFFFFF] * 126), 5, 7]
+    directory = pack(f"<{len(entries)}I", *entries)
+    pack_into(
+        "<32sIIIIII",
+        data,
+        0,
+        b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0",
+        block_size,
+        1,
+        8,
+        len(directory),
+        0,
+        3,
+    )
+    pack_into("<II", data, 3 * block_size, 6, 4)
+    data[6 * block_size : 7 * block_size] = directory[:block_size]
+    data[4 * block_size : 4 * block_size + len(directory) - block_size] = directory[
+        block_size:
+    ]
+    pack_into("<III16s", data, 7 * block_size, 20000404, 0, age, guid.bytes_le)
+    return data
+
+
+def test_verify_pdb_against_saved_codeview_records(tmp_path: Path) -> None:
+    exe = tmp_path / "owned.exe"
+    exe.write_bytes(_image(64, [(b".text", 4096, 0x60000020, b"\0" * 64)]))
+    image = inspect_pe(exe)
+    inspection = tmp_path / "inspection.json"
+    pdb = tmp_path / "renamed.pdb"
+    image.codeview = [
+        CodeViewIdentity(guid=PDB_GUID, age=2),
+        CodeViewIdentity(guid=UUID(int=1), age=3),
+    ]
+    inspection.write_text(image.model_dump_json(), encoding="utf-8-sig")
+    runner = CliRunner()
+    args = ["static", "verify-pdb", str(inspection), str(pdb)]
+    for guid, age, code in [(PDB_GUID, 2, 0), (PDB_GUID, 3, 1), (UUID(int=1), 2, 1)]:
+        pdb.write_bytes(_native_pdb(guid, age))
+        completed = runner.invoke(app, args)
+        assert completed.exit_code == code, completed.output
+        result = PdbMatch.model_validate_json(completed.stdout)
+        assert result.expected == image.codeview
+        assert result.sha256 == image.image.sha256
+        assert result.observed == CodeViewIdentity(guid=guid, age=age)
+        assert result.matched == (code == 0)
+
+    image.codeview = []
+    inspection.write_text(image.model_dump_json(), encoding="utf-8")
+    completed = runner.invoke(app, args)
+    assert completed.exit_code == 1 and completed.stdout == ""
+    assert "does not contain a CodeView identity" in completed.stderr
+
+
+@pytest.mark.parametrize(
+    ("offset", "value", "error"),
+    [
+        (0, 0, "native MSF 7"),
+        (44, 0xFFFFFFFC, "directory layout"),
+        (3 * 512 + 4, 6, "directory block"),
+        (6 * 512, 0xFFFFFFFF, "stream table"),
+        (6 * 512 + 8, 27, "complete identity header"),
+        (4 * 512 + 8, 8, "info stream block"),
+        (7 * 512, 1, "info stream version"),
+    ],
+)
+def test_rejects_invalid_pdb_metadata(
+    tmp_path: Path, offset: int, value: int, error: str
+) -> None:
+    data = _native_pdb(PDB_GUID, 2)
+    pack_into("<I", data, offset, value)
+    path = tmp_path / "invalid.pdb"
+    path.write_bytes(data)
+    with pytest.raises(ValueError, match=error):
+        read_pdb_identity(path)
+
+
+def test_rejects_truncated_pdb(tmp_path: Path) -> None:
+    path = tmp_path / "invalid.pdb"
+    path.write_bytes(_native_pdb(PDB_GUID, 2)[:-1])
+    with pytest.raises(ValueError, match="block layout"):
+        read_pdb_identity(path)
 
 
 def _image(

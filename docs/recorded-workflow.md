@@ -441,6 +441,19 @@ and age in the inspection. These are the fields a debugger uses to verify
 the matching PDB. Embedded build paths are excluded from the inspection.
 [LLVM PDB matching](https://llvm.org/docs/PDB/PdbStream.html#matching-a-pdb-to-its-executable)
 
+Check a local native Windows PDB against the saved inspection:
+
+```powershell
+uv run --locked snare static verify-pdb inspection.json local-copy.pdb
+```
+
+The command reads the PDB identity header and reports the observed and expected
+GUIDs and ages in JSON. Exit code 0 means both fields match the same CodeView
+record. A valid comparison that differs returns exit code 1 and
+`"matched": false`. An unreadable input or an inspection without a CodeView
+identity returns exit code 1 with a diagnostic on stderr. The command supports
+native MSF 7 PDBs and works offline. It only checks identity metadata.
+
 The comparison pairs sections by their recorded name and occurrence in the
 section table. It lists added, removed, and changed sections that are
 executable in either file, with the changed fields named explicitly. Machine

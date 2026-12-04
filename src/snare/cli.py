@@ -14,6 +14,7 @@ from snare.doctor import doctor
 from snare.indicator_match import match_run_indicators
 from snare.markers import app as marker_app
 from snare.network import app as network_app
+from snare.pdb import verify_command as verify_pdb_command
 from snare.pe import compare_command as compare_pe_command
 from snare.pe import inspect_command as inspect_pe_command
 from snare.prepare_recording import prepare_memory_recording
@@ -71,6 +72,7 @@ static_app.command("inspect-pe")(inspect_pe_command)
 static_app.command("import-pe")(import_pe_inspection)
 static_app.command("compare-pe")(compare_pe_command)
 static_app.command("resolve-symbols")(resolve_symbols_command)
+static_app.command("verify-pdb")(verify_pdb_command)
 app.add_typer(static_app, name="static")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
