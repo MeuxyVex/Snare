@@ -547,6 +547,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.36 Prepare a comparison directly from capture-series directories
+
+- **Depends on:** P2.32, P2.34, P2.35
+- **Deliverables:** Generate a comparison manifest from two relocated or local directories produced by `vm capture-series`.
+- **Acceptance:** Pair numbered dumps with their receipts, reject incomplete or incompatible series, and import a generated manifest without manual edits.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution

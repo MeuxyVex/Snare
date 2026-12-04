@@ -1,5 +1,6 @@
 import json
 import struct
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -405,3 +406,96 @@ def test_prepare_recording_from_memory_capture_receipts(
         assert all(event.t_ns == 1_000_000_000 for event in timeline[1:])
     else:
         assert {event.wall_time for event in timeline} == {second.requested_at}
+
+
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        ("", ""),
+        ("missing-receipt", "needs both a regular receipt and a dump"),
+        ("number-gap", "have no gaps"),
+        ("path-mismatch", "receipt names a different dump"),
+        ("different-count", "same number of dumps"),
+        ("mixed", "two receipts or two capture-series directories"),
+    ],
+)
+def test_prepare_recording_from_moved_capture_series(
+    tmp_path: Path, problem: str, diagnostic: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = datetime(2026, 12, 4, 8, tzinfo=UTC)
+    reference = tmp_path / "transferred reference"
+    observed = tmp_path / "transferred observed"
+    output = tmp_path / "comparison"
+    for directory, offset in ((reference, 0), (observed, 10)):
+        directory.mkdir()
+        for index in (1, 2):
+            if problem == "different-count" and directory == observed and index == 2:
+                continue
+            number = 3 if problem == "number-gap" and index == 2 else index
+            dump = directory / f"capture-{number:04d}.elf"
+            dump.write_bytes(CORE)
+            if problem == "missing-receipt" and directory == observed and index == 2:
+                continue
+            name = (
+                "another.elf"
+                if problem == "path-mismatch" and index == 2
+                else dump.name
+            )
+            start = first + timedelta(seconds=offset + index * 3)
+            receipt = MemoryCapture(
+                guest="snare-windows",
+                guest_uuid=UUID,
+                path=f"C:\\original host\\{directory.name}\\{name}",
+                requested_at=start,
+                completed_at=start + timedelta(seconds=1),
+                duration_seconds=1,
+                size_bytes=len(CORE),
+            )
+            dump.with_suffix(".json").write_text(
+                receipt.model_dump_json(), encoding="utf-8"
+            )
+
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "runs",
+            "prepare-memory-recording",
+            str(reference),
+            str(observed / "capture-0001.json" if problem == "mixed" else observed),
+            str(output),
+        ],
+    )
+    if diagnostic:
+        assert result.exit_code == 1 and diagnostic in result.stderr
+        assert not output.exists()
+        return
+
+    assert result.exit_code == 0, result.output
+    manifest = Path(result.stdout.strip())
+    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    assert [item["path"] for item in data["baseline"]["memory_series"]] == [
+        "../transferred reference/capture-0001.elf",
+        "../transferred reference/capture-0002.elf",
+    ]
+    run = load_run(output / "metadata.json")
+    assert run.started_at == first + timedelta(seconds=13)
+    assert run.ended_at == first + timedelta(seconds=17)
+    read_paths: list[Path] = []
+
+    def replay(args: list[str], **kwargs: object) -> str:
+        read_paths.append(Path(args[args.index("-f") + 1]))
+        return '[{"PID":10,"PPID":4,"ImageFileName":"example.exe"}]'
+
+    monkeypatch.setattr(
+        "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
+    )
+    monkeypatch.setattr("snare.acquisition.volatility.run_tool", replay)
+    reply = runner.invoke(app, ["runs", "import-recording", str(manifest), "--check"])
+    assert reply.exit_code == 0, reply.output
+    assert json.loads(reply.stdout)["observed"]["event_count"] == 2
+    assert read_paths == [
+        directory / f"capture-{index:04d}.elf"
+        for directory in (reference, observed)
+        for index in (1, 2)
+    ]

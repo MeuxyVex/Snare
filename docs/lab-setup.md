@@ -302,9 +302,9 @@ completed dump and receipt, then rechecks the guest and its UUID before
 capturing again. This interval excludes the dump time.
 
 The directory contains numbered `capture-0001.elf` and `capture-0001.json`
-pairs. Use two JSON receipts with `runs prepare-memory-recording` for a single
-pair, or write a [series manifest](recorded-workflow.md#compare-two-capture-series)
-for all captures. The stream
+pairs. Pass two of these directories to
+[`runs prepare-memory-recording`](recorded-workflow.md#compare-two-capture-series)
+to compare the full series, or pass two JSON receipts for a single pair. The stream
 on standard output contains `vm.capture_memory` events that can be included
 as [lifecycle evidence](recorded-workflow.md#include-vm-lifecycle-events).
 If a capture fails, the series stops and keeps the completed pairs. Check

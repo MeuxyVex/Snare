@@ -202,9 +202,23 @@ declare the same inventories and matching network input coverage.
 
 ### Compare two capture series
 
-To compare multiple snapshots at corresponding points in two sessions, put
-one `memory_series` table per dump in the manifest. Use each receipt's
-`requested_at` for its `observed_at`. Repeat these tables in capture order:
+To compare two directories produced by `vm capture-series`, pass the
+directories directly to the preparation command:
+
+```sh
+uv run --locked snare runs prepare-memory-recording /path/to/lab/reference /path/to/lab/observed /path/to/lab/comparison
+uv run --locked snare runs import-recording /path/to/lab/comparison/captures.toml --config snare.toml --check
+```
+
+Capture both series on the same guest and finish the reference series before
+starting the observed one. Keep each numbered JSON receipt next to its ELF
+dump when transferring a series. Snare verifies the recorded names, guest UUID,
+timestamps, dump headers and file sizes, then points the manifest at the local
+copies. Add the lifecycle log options if you recorded those events separately.
+
+To write a manifest by hand, put one `memory_series` table per dump in the
+manifest. Use each receipt's `requested_at` for its `observed_at` and repeat
+these tables in capture order:
 
 ```toml
 [[baseline.memory_series]]

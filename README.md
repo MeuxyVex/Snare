@@ -274,6 +274,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Check that Volatility can read a saved Windows dump before importing inventories.
   - [x] Collect a bounded series of memory dumps with a receipt and timeline event per capture.
   - [x] Compare two ordered series of memory dumps and retain all snapshots in the timeline.
+  - [x] Generate a comparison manifest directly from two capture-series directories.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.
