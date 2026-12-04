@@ -2,10 +2,12 @@ from pathlib import Path
 from shutil import copyfile
 
 import pytest
+from pydantic import JsonValue
 from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.models import Event
+from snare.network.suricata import alert_packet_filter, eve_events
 
 RUNNER = CliRunner()
 EVE = Path(__file__).parent / "fixtures" / "network" / "suricata" / "observed.jsonl"
@@ -20,6 +22,15 @@ def test_import_eve_sorts_alerts_and_preserves_packet_reference() -> None:
     assert events[1].data["packet_number"] == 42
     assert events[1].data["protocol"] == "tcp"
     assert "payload" not in events[1].data
+
+
+@pytest.mark.parametrize("number", [None, True, -1, 0, 2**32, 42.0, "42", "1 || ip"])
+def test_alert_packet_filter_requires_a_positive_frame_number(
+    number: JsonValue,
+) -> None:
+    event = next(eve_events(EVE))
+    event.data["packet_number"] = number
+    assert alert_packet_filter(event) is None
 
 
 def test_import_eve_rejects_incomplete_alert_without_output(tmp_path: Path) -> None:

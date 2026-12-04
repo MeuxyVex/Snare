@@ -8,6 +8,10 @@
     <a href="/api/v1/runs/{{ run.run_id }}/timeline/{{ index }}/related">JSON</a>
   </nav>
   <p class="muted">{{ result.selected.event.kind }} · {{ result.selected.event.wall_time.isoformat() }}</p>
+  {% set packet_filter = alert_packet_filter(result.selected.event) %}
+  {% if packet_filter %}
+    <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+  {% endif %}
 {% endblock %}
 {% block content %}
   {% if result.related %}
@@ -19,6 +23,10 @@
         <div>
           <a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }} · {{ row.event.kind }}</a>
           <p class="muted">{{ row.event.wall_time.isoformat() }}</p>
+          {% set packet_filter = alert_packet_filter(row.event) %}
+          {% if packet_filter %}
+            <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+          {% endif %}
         </div>
         {% set labels = {"community_id": "Community ID", "zeek_uid": "Zeek UID"} %}
         <span>{% for key in match.matched_by %}{{ labels[key] }}{% if not loop.last %} · {% endif %}{% endfor %}</span>

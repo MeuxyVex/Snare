@@ -87,6 +87,20 @@ def eve_events(path: Path) -> Iterator[Event]:
                 raise ValueError(f"{path}:{number}: invalid JSON log row") from error
 
 
+def alert_packet_filter(event: Event) -> str | None:
+    """Point Wireshark at the alert's frame in the original capture."""
+    if event.source != "network" or event.kind != ALERT_KIND:
+        return None
+    number = event.data.get("packet_number")
+    if (
+        not isinstance(number, int)
+        or isinstance(number, bool)
+        or not 0 < number < 2**32
+    ):
+        return None
+    return f"frame.number == {number}"
+
+
 def import_suricata(
     eve: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
 ) -> None:

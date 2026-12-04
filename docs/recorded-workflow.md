@@ -238,6 +238,14 @@ with `uv run --locked snare network import-suricata eve.json`. The command
 prints normalized Event JSONL, including the packet number when Suricata
 recorded it.
 
+When an alert includes a packet number, the dashboard timeline and standalone
+report provide a filter such as `frame.number == 42`. Open the original
+capture used by Suricata and paste the expression into the Wireshark display
+filter bar. Frame numbers refer to that file's packet order. Use the
+[Suricata EVE reference](https://docs.suricata.io/en/suricata-8.0.2/output/eve/eve-json-format.html#pcap-fields)
+and the [Wireshark frame fields](https://www.wireshark.org/docs/dfref/f/frame.html)
+for the field definitions.
+
 With Suricata installed on the analysis host, inspect a saved capture using a
 local rules file and analyst-managed Suricata configuration:
 

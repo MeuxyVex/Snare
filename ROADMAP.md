@@ -594,6 +594,7 @@ runs/<run_id>/
 - **Goal:** Network findings land in the HTML report next to memory findings.
 - **Deliverables:** Report section "Network": flow table, DNS queries, HTTP(S) targets with JA3/JA4, Suricata alerts, suspicious uploads; each row links to the right offset in the PCAP via `rawshark` filter.
 - **Acceptance:** The demo report's network section is non-empty for a cheat run, empty for a cut-mode baseline.
+- **Progress:** Reports link saved network findings to their recorded events. P4.15 adds a Wireshark display filter for Suricata alert packet numbers.
 
 ### [x] P4.6 Import recorded Zeek telemetry
 - **Depends on:** P0.3, P2.10
@@ -667,6 +668,14 @@ runs/<run_id>/
 - **Deliverables:** Use one Suricata configuration and rules file to inspect both packet captures from a comparison manifest.
 - **Acceptance:** Preview and saved findings agree, Zeek can link matching alerts through Community ID, and a failed replay leaves no published run.
 - **Done:** 2026-12-04, commit `6ae4843`. Verified with simulated Zeek and Suricata replays. P4.3 tracks validation with real tools and a packet capture.
+
+---
+
+### [~] P4.15 Locate packets referenced by saved alerts
+
+- **Depends on:** P4.10, P4.12, P4.14
+- **Deliverables:** Show a Wireshark display filter for the packet number recorded by an alert from the original capture.
+- **Acceptance:** Saved HTML and dashboard views show the same filter. Events without a valid packet number show no filter.
 
 ---
 

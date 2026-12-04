@@ -41,6 +41,10 @@
       {% if recorded_memory_range(row.event) %}
         <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/thread-starts">Thread starts in this range</a></p>
       {% endif %}
+      {% set packet_filter = alert_packet_filter(row.event) %}
+      {% if packet_filter %}
+        <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+      {% endif %}
       <details{% if loop.first %} open{% endif %}>
         <summary>Event data</summary>
         <pre><code>{{ row.event.data | tojson(indent=2) }}</code></pre>

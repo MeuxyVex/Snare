@@ -9,10 +9,10 @@ from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.models import Event
-from snare.network.suricata import ALERT_KIND
+from snare.network.suricata import ALERT_KIND, alert_packet_filter
 
 
-def _write_udp_capture(path: Path, payload: bytes) -> None:
+def _udp_frame(payload: bytes, identification: int) -> bytes:
     ethernet = bytes.fromhex("020000000002 020000000001 0800")
     udp = struct.pack("!4H", 43210, 54321, 8 + len(payload), 0)
     ip = struct.pack(
@@ -20,7 +20,7 @@ def _write_udp_capture(path: Path, payload: bytes) -> None:
         0x45,
         0,
         20 + len(udp) + len(payload),
-        1,
+        identification,
         0,
         64,
         17,
@@ -31,10 +31,19 @@ def _write_udp_capture(path: Path, payload: bytes) -> None:
     total = sum(struct.unpack("!10H", ip))
     checksum = ~((total & 0xFFFF) + (total >> 16)) & 0xFFFF
     ip = ip[:10] + struct.pack("!H", checksum) + ip[12:]
-    frame = ethernet + ip + udp + payload
+    return ethernet + ip + udp + payload
+
+
+def _write_udp_capture(path: Path, payload: bytes) -> None:
     header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
-    packet = struct.pack("<IIII", 1796040000, 0, len(frame), len(frame))
-    path.write_bytes(header + packet + frame)
+    with path.open("wb") as output:
+        output.write(header)
+        for index, body in enumerate((b"unrelated packet", payload), start=1):
+            frame = _udp_frame(body, index)
+            output.write(
+                struct.pack("<IIII", 1796040000, index, len(frame), len(frame))
+            )
+            output.write(frame)
 
 
 @pytest.mark.parametrize("matches", [True, False])
@@ -98,7 +107,8 @@ def test_real_suricata_replays_saved_capture(tmp_path: Path, matches: bool) -> N
         assert alert.data["signature_id"] == 9000100
         assert alert.data["destination_ip"] == "198.51.100.20"
         assert alert.data["destination_port"] == 54321
-        assert alert.data["packet_number"] == 1
+        assert alert.data["packet_number"] == 2
+        assert alert_packet_filter(alert) == "frame.number == 2"
         assert "community_id" in alert.data
     else:
         assert alerts == []

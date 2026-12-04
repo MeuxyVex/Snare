@@ -127,6 +127,10 @@
             </nav>
           {% endif %}
         {% endif %}
+        {% set packet_filter = alert_packet_filter(event) %}
+        {% if packet_filter %}
+          <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+        {% endif %}
         <pre><code>{{ event.data | tojson(indent=2) }}</code></pre>
       </article>
     {% endfor %}

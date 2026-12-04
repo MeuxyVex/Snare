@@ -147,6 +147,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert alert["target"]["signature_id"] == 9000002
     assert alert["target"]["category"] == "Synthetic test"
     assert "Synthetic observed traffic" in html
+    assert "<code>frame.number == 42</code>" in html
     kernel = next(item for item in findings if item["type"] == "kernel.module_new")
     assert kernel["severity"] == "info"
     assert kernel["target"]["module"] == "DemoFilter.sys"

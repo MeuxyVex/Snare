@@ -11,6 +11,7 @@ from snare.event_io import referenced_events
 from snare.markers import read_markers
 from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
+from snare.network.suricata import alert_packet_filter
 from snare.runs import load_findings, load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
@@ -46,6 +47,7 @@ def render_html(
         markers=markers,
         show_dashboard_link=show_dashboard_link,
         recorded_memory_range=recorded_memory_range,
+        alert_packet_filter=alert_packet_filter,
     )
 
 

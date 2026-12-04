@@ -21,6 +21,7 @@ from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
 from snare.network.indicators import collect_indicators
+from snare.network.suricata import alert_packet_filter
 from snare.process_inventory import (
     DetailKind,
     process_details,
@@ -155,6 +156,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             next_offset=items.next_offset,
             has_network_keys=network_keys,
             recorded_memory_range=recorded_memory_range,
+            alert_packet_filter=alert_packet_filter,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),
@@ -174,7 +176,9 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             return message("Could not read the saved timeline.", 422)
         if result is None:
             return message("Timeline event not found.", 404)
-        page = TEMPLATES.get_template("related.html").render(run=run, result=result)
+        page = TEMPLATES.get_template("related.html").render(
+            run=run, result=result, alert_packet_filter=alert_packet_filter
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get(
