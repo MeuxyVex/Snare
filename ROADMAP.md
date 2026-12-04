@@ -567,11 +567,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.38 Compare recorded Windows process handles
+### [x] P2.38 Compare recorded Windows process handles
 
 - **Depends on:** P2.4, P2.28, P2.35
 - **Deliverables:** Normalize Volatility process handle inventories and identify additional read or write rights between processes.
 - **Acceptance:** Equivalent observed rights are suppressed despite PID changes. Self-handles and unresolvable targets produce no finding. New rights link to the recorded handle and require corresponding baseline coverage.
+- **Done:** 2026-12-04, commit `2dd9781`. Verified recorded comparisons, linked handle evidence, and simulated offline Volatility replay.
 
 ---
 
