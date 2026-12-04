@@ -592,6 +592,7 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
+- **Progress:** P3.16 resolves RVAs using a recorded symbol map matched to a PE inspection by SHA-256.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
@@ -693,11 +694,12 @@ runs/<run_id>/
 - **Acceptance:** Existing profiles retain first-match precedence and preserve behaviour labels already recorded. A rule can distinguish absent fields, null values, booleans and numbers. Explanation covers overlapping rules without rewriting findings.
 - **Done:** 2026-12-04, commit `bda8636`. Verified overlapping selectors, priority, preserved labels, schema export, and offline timeline analysis on Python 3.11 and 3.13.
 
-### [~] P3.16 Resolve relative addresses from recorded symbol ranges
+### [x] P3.16 Resolve relative addresses from recorded symbol ranges
 
 - **Depends on:** P6.10
 - **Deliverables:** Read analyst-supplied symbol ranges tied to a PE SHA-256 and resolve module-relative addresses to recorded names and offsets.
 - **Acceptance:** Reject a map from a different PE revision or a range outside the recorded section layout. Preserve unmapped and ambiguous results without inferring a symbol.
+- **Done:** 2026-12-04, commit `1b26995`. Verified offsets, overlap and section boundaries, and mismatched exports with synthetic PE metadata on Python 3.11 and 3.13.
 
 ---
 
