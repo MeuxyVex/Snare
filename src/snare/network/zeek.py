@@ -225,6 +225,36 @@ def import_zeek(
         typer.echo(event.model_dump_json())
 
 
+def pcap_events(
+    capture: Path,
+    guest_ips: set[Address],
+    *,
+    config: Path | None,
+    timeout: int,
+    community_id: bool = False,
+) -> list[Event]:
+    """Replay a saved capture and normalize the resulting Zeek logs."""
+    source = packet_capture(capture)
+    zeek = find_analysis_tool("zeek", config)
+    with TemporaryDirectory(prefix="snare-zeek-") as temp:
+        directory = Path(temp)
+        command = [zeek, "-r", str(source), "LogAscii::use_json=T"]
+        if community_id:
+            command.append("policy/protocols/conn/community-id-logging")
+        run_tool(command, label="Zeek", timeout=timeout, directory=directory)
+        conn, dns = directory / "conn.log", directory / "dns.log"
+        ssl, http = directory / "ssl.log", directory / "http.log"
+        return list(
+            zeek_events(
+                conn if conn.is_file() else None,
+                dns if dns.is_file() else None,
+                guest_ips,
+                ssl=ssl if ssl.is_file() else None,
+                http=http if http.is_file() else None,
+            )
+        )
+
+
 def import_pcap(
     capture: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     guest_ip: GuestIpOption = None,
@@ -238,31 +268,13 @@ def import_pcap(
     """Run Zeek on a saved PCAP file and print its normalized timeline."""
     try:
         guest_ips = {ip_address(address) for address in guest_ip or []}
-        source = packet_capture(capture)
-        zeek = find_analysis_tool("zeek", config)
-        with TemporaryDirectory(prefix="snare-zeek-") as temp:
-            directory = Path(temp)
-            command = [zeek, "-r", str(source), "LogAscii::use_json=T"]
-            if community_id:
-                command.append("policy/protocols/conn/community-id-logging")
-            run_tool(
-                command,
-                label="Zeek",
-                timeout=timeout,
-                directory=directory,
-            )
-            conn, dns = directory / "conn.log", directory / "dns.log"
-            ssl = directory / "ssl.log"
-            http = directory / "http.log"
-            events = list(
-                zeek_events(
-                    conn if conn.is_file() else None,
-                    dns if dns.is_file() else None,
-                    guest_ips,
-                    ssl=ssl if ssl.is_file() else None,
-                    http=http if http.is_file() else None,
-                )
-            )
+        events = pcap_events(
+            capture,
+            guest_ips,
+            config=config,
+            timeout=timeout,
+            community_id=community_id,
+        )
     except (OSError, ValueError) as error:
         typer.echo(f"Unable to import packet capture: {error}", err=True)
         raise typer.Exit(1) from error

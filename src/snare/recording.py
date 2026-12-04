@@ -17,14 +17,40 @@ from pydantic import (
 )
 
 from snare.acquisition.file_hashes import file_hash_events
-from snare.acquisition.volatility import snapshot_events
+from snare.acquisition.volatility import (
+    InventoryPlugin,
+    memory_dump_events,
+    snapshot_events,
+)
 from snare.event_io import rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
 from snare.network.suricata import eve_events
-from snare.network.zeek import zeek_events
+from snare.network.zeek import pcap_events, zeek_events
 from snare.profiles import Profile, load_profile
 from snare.runs import load_run
 from snare.timeline import ProfileOption, findings_with_events, save_comparison
+
+INVENTORY_ORDER: tuple[InventoryPlugin, ...] = (
+    "pslist",
+    "dlllist",
+    "modules",
+    "threads",
+    "vadinfo",
+    "verinfo",
+)
+
+
+class MemoryDump(Artifact):
+    path: NonEmptyStr
+    plugins: tuple[InventoryPlugin, ...] = ("pslist",)
+
+    @model_validator(mode="after")
+    def check_plugins(self) -> Self:
+        if "pslist" not in self.plugins or len(set(self.plugins)) != len(self.plugins):
+            raise ValueError(
+                "A memory dump requires pslist and unique inventory plugins."
+            )
+        return self
 
 
 class FileHashesExport(Artifact):
@@ -35,8 +61,8 @@ class FileHashesExport(Artifact):
 class Session(Artifact):
     memory_observed_at: AwareDatetime
     guest_ips: list[IPvAnyAddress] = Field(min_length=1)
-    pslist: NonEmptyStr
-    conn: NonEmptyStr
+    pslist: NonEmptyStr | None = None
+    conn: NonEmptyStr | None = None
     dlllist: NonEmptyStr | None = None
     modules: NonEmptyStr | None = None
     threads: NonEmptyStr | None = None
@@ -47,37 +73,69 @@ class Session(Artifact):
     http: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
     file_hashes: FileHashesExport | None = None
+    memory_dump: MemoryDump | None = None
+    pcap: NonEmptyStr | None = None
 
-    def events(self, directory: Path) -> Iterator[Event]:
-        yield from snapshot_events(
-            directory / self.pslist, self.memory_observed_at, "pslist"
-        )
-        if self.dlllist is not None:
-            yield from snapshot_events(
-                directory / self.dlllist, self.memory_observed_at, "dlllist"
+    def memory_exports(self) -> dict[InventoryPlugin, str]:
+        return {
+            plugin: path
+            for plugin in INVENTORY_ORDER
+            if isinstance(path := getattr(self, plugin), str)
+        }
+
+    def memory_plugins(self) -> set[InventoryPlugin]:
+        if self.memory_dump is not None:
+            return set(self.memory_dump.plugins)
+        return set(self.memory_exports())
+
+    @model_validator(mode="after")
+    def check_inputs(self) -> Self:
+        if self.memory_dump is None and self.pslist is None:
+            raise ValueError("Provide pslist or memory_dump.")
+        if self.memory_dump is not None and self.memory_exports():
+            raise ValueError(
+                "Choose one memory source: memory_dump or Volatility JSON exports."
             )
-        if self.modules is not None:
-            yield from snapshot_events(
-                directory / self.modules, self.memory_observed_at, "modules"
+        if self.pcap is None and self.conn is None:
+            raise ValueError("Provide conn or pcap.")
+        if self.pcap is not None and any(
+            value is not None for value in (self.conn, self.dns, self.ssl, self.http)
+        ):
+            raise ValueError("Choose one Zeek source: pcap or Zeek JSON logs.")
+        return self
+
+    def events(
+        self, directory: Path, *, config: Path | None, timeout: int
+    ) -> Iterator[Event]:
+        if self.memory_dump is not None:
+            plugins = self.memory_plugins()
+            yield from memory_dump_events(
+                directory / self.memory_dump.path,
+                self.memory_observed_at,
+                (plugin for plugin in INVENTORY_ORDER if plugin in plugins),
+                config=config,
+                timeout=timeout,
             )
-        if self.threads is not None:
-            yield from snapshot_events(
-                directory / self.threads, self.memory_observed_at, "threads"
+        else:
+            for plugin, path in self.memory_exports().items():
+                yield from snapshot_events(
+                    directory / path, self.memory_observed_at, plugin
+                )
+        if self.pcap is not None:
+            yield from pcap_events(
+                directory / self.pcap,
+                set(self.guest_ips),
+                config=config,
+                timeout=timeout,
             )
-        if self.vadinfo is not None:
-            yield from snapshot_events(
-                directory / self.vadinfo, self.memory_observed_at, "vadinfo"
+        else:
+            assert self.conn is not None
+            dns = directory / self.dns if self.dns is not None else None
+            ssl = directory / self.ssl if self.ssl is not None else None
+            http = directory / self.http if self.http is not None else None
+            yield from zeek_events(
+                directory / self.conn, dns, set(self.guest_ips), ssl=ssl, http=http
             )
-        if self.verinfo is not None:
-            yield from snapshot_events(
-                directory / self.verinfo, self.memory_observed_at, "verinfo"
-            )
-        dns = directory / self.dns if self.dns is not None else None
-        ssl = directory / self.ssl if self.ssl is not None else None
-        http = directory / self.http if self.http is not None else None
-        yield from zeek_events(
-            directory / self.conn, dns, set(self.guest_ips), ssl=ssl, http=http
-        )
         if self.eve is not None:
             yield from eve_events(directory / self.eve)
         if self.file_hashes is not None:
@@ -94,12 +152,10 @@ class Recording(Artifact):
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
+        if self.baseline.memory_plugins() != self.observed.memory_plugins():
+            raise ValueError("Provide the same memory inventories for both sessions.")
         for field in (
-            "dlllist",
-            "modules",
-            "threads",
-            "vadinfo",
-            "verinfo",
+            "pcap",
             "dns",
             "ssl",
             "http",
@@ -115,9 +171,13 @@ class Recording(Artifact):
         return self
 
 
-def _timeline(session: Session, directory: Path, label: str) -> list[Event]:
+def _timeline(
+    session: Session, directory: Path, label: str, *, config: Path | None, timeout: int
+) -> list[Event]:
     try:
-        return list(rebase_wall_time(session.events(directory)))
+        return list(
+            rebase_wall_time(session.events(directory, config=config, timeout=timeout))
+        )
     except (OSError, OverflowError, ValueError) as error:
         raise ValueError(f"{label} session: {error}") from error
 
@@ -172,6 +232,10 @@ def import_recording(
         bool,
         typer.Option(help="Validate and preview the comparison without saving it."),
     ] = False,
+    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    timeout: Annotated[
+        int, typer.Option(min=1, max=3600, help="Seconds per offline tool invocation.")
+    ] = 300,
 ) -> None:
     """Compare recorded memory and network exports and save the observed run."""
     try:
@@ -180,8 +244,12 @@ def import_recording(
         folder = manifest.absolute().parent
         metadata = load_run(folder / recording.metadata)
         rules = load_profile(profile) if profile is not None else None
-        baseline = _timeline(recording.baseline, folder, "Baseline")
-        observed = _timeline(recording.observed, folder, "Observed")
+        baseline = _timeline(
+            recording.baseline, folder, "Baseline", config=config, timeout=timeout
+        )
+        observed = _timeline(
+            recording.observed, folder, "Observed", config=config, timeout=timeout
+        )
         if check:
             preview = _preview(metadata.run_id, baseline, observed, rules)
             typer.echo(preview.model_dump_json(indent=2))

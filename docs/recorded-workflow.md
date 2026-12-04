@@ -93,6 +93,32 @@ Invoke-Item -LiteralPath "$runs/report.html"
 Use `snare memory --help`, `snare network --help`, and `snare timeline --help`
 to work with individual sources or normalized timelines.
 
+### Replay captures directly from the manifest
+
+For recorded memory dumps, replace the Volatility JSON paths with a
+`memory_dump` table. Use the same inventory plugins on both sides. For
+packet replay, use `pcap` on both sides in place of `conn`, `dns`, `ssl`,
+and `http`. The existing JSON export format continues to work.
+
+```toml
+[baseline]
+memory_observed_at = 2026-11-30T12:00:00Z
+guest_ips = ["192.0.2.10"]
+pcap = "reference.pcapng"
+
+[baseline.memory_dump]
+path = "reference.dmp"
+plugins = ["pslist", "dlllist", "vadinfo", "threads"]
+```
+
+Add the matching `[observed]` and `[observed.memory_dump]` tables and the
+top-level `version` and `metadata` fields. Paths are relative to the
+manifest. Volatility needs local Windows symbols for the capture. Use
+`--config snare.toml` to select configured Volatility and Zeek executables
+and `--timeout` to set the wait per invocation. The `--check` option replays
+the inputs and previews the results before saving. An analyzer or parser
+error stops the import before publishing the run.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

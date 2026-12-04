@@ -263,6 +263,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 - [ ] **Phase 1 · MVP analysis**
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
   - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
+  - [x] Replay a saved memory dump and packet capture directly from a comparison manifest using offline analysis tools.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.

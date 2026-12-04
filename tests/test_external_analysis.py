@@ -120,7 +120,7 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             str(directory),
             f"windows.{plugin}",
         ]
-        assert label == "Volatility" and timeout == 300
+        assert label == f"Volatility windows.{plugin}" and timeout == 300
         directories.append(directory)
         return (FIXTURE / "memory" / fixture).read_text(encoding="utf-8")
 

@@ -1,7 +1,7 @@
 """Read pre-generated Windows snapshot inventories from Volatility JSON."""
 
 from codecs import BOM_UTF8
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -311,27 +311,22 @@ def import_threads(source: SnapshotOption, observed_at: CaptureOption) -> None:
     _print_inventory(source, observed_at, "threads")
 
 
-@app.command("inspect-dump")
-def inspect_dump(
-    dump: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
-    observed_at: CaptureOption,
-    plugin: Annotated[
-        InventoryPlugin, typer.Option(help="Recorded inventory to extract.")
-    ] = "pslist",
-    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
-    timeout: Annotated[int, typer.Option(min=1, max=3600)] = 300,
-) -> None:
-    """Run an offline Volatility inventory against an existing lab capture."""
-    try:
-        captured = capture_time(observed_at)
-        source = dump.resolve(strict=True)
-        if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
-            raise ValueError(
-                "Expected a saved .dmp, .raw, .elf, or .vmem memory capture."
-            )
-        executable = find_analysis_tool("volatility", config)
-        with TemporaryDirectory(prefix="snare-volatility-") as temp:
-            directory = Path(temp)
+def memory_dump_events(
+    dump: Path,
+    captured: datetime,
+    plugins: Iterable[InventoryPlugin],
+    *,
+    config: Path | None,
+    timeout: int,
+) -> Iterator[Event]:
+    """Read inventories from a saved dump through the offline Volatility CLI."""
+    source = dump.resolve(strict=True)
+    if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
+        raise ValueError("Expected a saved .dmp, .raw, .elf, or .vmem memory capture.")
+    executable = find_analysis_tool("volatility", config)
+    with TemporaryDirectory(prefix="snare-volatility-") as temp:
+        directory = Path(temp)
+        for plugin in plugins:
             raw = run_tool(
                 [
                     executable,
@@ -345,14 +340,32 @@ def inspect_dump(
                     str(directory),
                     f"windows.{plugin}",
                 ],
-                label="Volatility",
+                label=f"Volatility windows.{plugin}",
                 timeout=timeout,
                 directory=directory,
             )
             inventory = directory / "inventory.json"
             inventory.write_text(raw, encoding="utf-8")
-            for event in snapshot_events(inventory, captured, plugin):
-                typer.echo(event.model_dump_json())
+            yield from snapshot_events(inventory, captured, plugin)
+
+
+@app.command("inspect-dump")
+def inspect_dump(
+    dump: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
+    observed_at: CaptureOption,
+    plugin: Annotated[
+        InventoryPlugin, typer.Option(help="Recorded inventory to extract.")
+    ] = "pslist",
+    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    timeout: Annotated[int, typer.Option(min=1, max=3600)] = 300,
+) -> None:
+    """Run an offline Volatility inventory against an existing lab capture."""
+    try:
+        captured = capture_time(observed_at)
+        for event in memory_dump_events(
+            dump, captured, (plugin,), config=config, timeout=timeout
+        ):
+            typer.echo(event.model_dump_json())
     except (OSError, OverflowError, ValueError) as error:
         typer.echo(f"Unable to inspect memory capture: {error}", err=True)
         raise typer.Exit(1) from error
