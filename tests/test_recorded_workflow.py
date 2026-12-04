@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from pydantic import JsonValue
 from typer.testing import CliRunner
 
 from snare.cli import app
@@ -193,6 +194,7 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert "c:/demo/assets.dll" in html
     network = json.loads(run("network", "summarize", str(folder / "timeline.jsonl")))
     assert network["outbound_destinations"][0]["reported_bytes"] == 2_097_152
+    assert "<td>2,097,152</td>" in html
     assert network["dns_questions"][0]["query"] == "demo.example"
 
     target = tmp_path / "imported"
@@ -248,17 +250,32 @@ def test_report_bounds_network_evidence_even_without_findings(tmp_path: Path) ->
     args = ("report", "render", str(findings), "--timeline", str(timeline))
     assert 'id="network-observations"' not in run(*args)
 
-    addresses = [f"198.51.100.{i}" for i in range(1, 23)]
-    addresses.extend([addresses[0], addresses[-1]])
+    flows: list[tuple[str, JsonValue]] = [
+        (f"198.51.100.{i}", None) for i in range(1, 23)
+    ]
+    flows.extend(
+        [
+            ("198.51.100.1", 1024),
+            ("198.51.100.1", 512),
+            ("198.51.100.2", 0),
+            ("198.51.100.3", True),
+            ("198.51.100.3", -1),
+            ("198.51.100.22", 9000),
+        ]
+    )
     with timeline.open("w", encoding="utf-8") as stream:
-        for index, address in enumerate(addresses):
+        for index, (address, size) in enumerate(flows):
             event = Event.model_validate(
                 {
                     "t_ns": index,
                     "wall_time": TIME,
                     "source": "network",
                     "kind": "network.flow",
-                    "data": {"direction": "outbound", "destination_ip": address},
+                    "data": {
+                        "direction": "outbound",
+                        "destination_ip": address,
+                        "bytes_sent": size,
+                    },
                 }
             )
             stream.write(event.model_dump_json() + "\n")
@@ -268,10 +285,19 @@ def test_report_bounds_network_evidence_even_without_findings(tmp_path: Path) ->
     assert "3 observations of other values omitted." in html
     assert "<code>198.51.100.20</code>" in html
     assert "<code>198.51.100.21</code>" not in html
-    assert "<td>2</td>" in html
+    assert "<td>1,536</td>" in html
+    assert "<td>2 of 3</td>" in html
+    assert "<td>0</td>" in html
+    assert "<td>1 of 2</td>" in html
+    unmeasured = html.split("<code>198.51.100.3</code>", 1)[1].split("</tr>", 1)[0]
+    assert "<td>Unavailable</td>" in unmeasured
+    assert "<td>0 of 3</td>" in unmeasured
     assert 'href="#timeline-0"' in html
     assert 'id="timeline-19"' in html
     assert 'id="timeline-20"' not in html
+    assert 'href="#timeline-22">First flow with byte count</a>' in html
+    assert 'id="timeline-22"' in html
+    assert 'id="timeline-23"' not in html
 
 
 @pytest.mark.parametrize(

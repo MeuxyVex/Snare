@@ -60,6 +60,12 @@ link to its first event. Use the dashboard or indicator export to inspect more
 values. The report can show observations even when the comparison found no
 differences.
 
+For each outbound destination shown, the report sums the recorded bytes sent
+and gives the number of flows with a byte count out of the total. The same
+destination can have measured and unmeasured flows. An unavailable total means
+all flows for that destination lack a valid count. Use **First flow with byte
+count** when the first event for the destination lacks a measurement.
+
 From the CLI, pass the directory printed by `snare runs import-recording`
 to `snare report run`:
 

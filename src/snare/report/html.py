@@ -17,6 +17,7 @@ from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
 from snare.network.display_filter import capture_display_filter
 from snare.network.indicators import indicator_values
+from snare.network.summary import reported_bytes_sent
 from snare.network.suricata import ALERT_KIND
 from snare.runs import load_findings, load_run
 
@@ -42,7 +43,10 @@ NETWORK_LIMIT = 20
 @dataclass
 class NetworkObservation:
     reference: str
-    count: int = 1
+    count: int = 0
+    measured_flows: int = 0
+    bytes_sent: int = 0
+    first_measured: str | None = None
 
 
 @dataclass
@@ -70,14 +74,23 @@ def observe_network(
         if event.source == "network":
             for kind, value in network_values(event):
                 group = groups[kind]
-                if row := group.rows.get(value):
-                    row.count += 1
-                elif len(group.rows) < NETWORK_LIMIT:
+                row = group.rows.get(value)
+                if row is None:
+                    if len(group.rows) == NETWORK_LIMIT:
+                        group.omitted += 1
+                        continue
                     ref = f"timeline#{index}"
-                    group.rows[value] = NetworkObservation(ref)
+                    row = group.rows[value] = NetworkObservation(ref)
                     evidence[ref] = event
-                else:
-                    group.omitted += 1
+                row.count += 1
+                if kind == "outbound_ip":
+                    size = reported_bytes_sent(event)
+                    if size is not None:
+                        row.measured_flows += 1
+                        row.bytes_sent += size
+                        if row.first_measured is None:
+                            row.first_measured = f"timeline#{index}"
+                            evidence[row.first_measured] = event
         yield event
 
 
@@ -105,7 +118,7 @@ def render_html(
         run=run,
         evidence=evidence,
         network=[
-            (label, network[kind])
+            (kind, label, network[kind])
             for kind, label in NETWORK_LABELS.items()
             if network and kind in network
         ],

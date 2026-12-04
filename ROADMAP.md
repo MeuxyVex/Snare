@@ -814,6 +814,12 @@ runs/<run_id>/
 - **Acceptance:** The filter matches the recorded tuple in both directions. Alerts with a frame number keep their exact frame filter. Incomplete tuples do not produce a conversation filter.
 - **Done:** 2026-12-04, commit `1b781e1`. Verified with synthetic IPv4 UDP and IPv6 TCP captures in TShark 4.6.9 and with the report and dashboard tests.
 
+### [~] P4.19 Report measured outbound flow volumes
+
+- **Depends on:** P4.17, P4.18
+- **Deliverables:** Include reported bytes sent per displayed destination, coverage of the recorded flows, and links to a representative flow and the first flow with a byte measurement.
+- **Acceptance:** Zero-byte and unmeasured flows are distinguishable, and invalid counts do not contribute to totals. The totals agree with the existing network summary for displayed destinations.
+
 ---
 
 ## Phase 5 — Agentless introspection

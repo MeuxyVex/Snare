@@ -112,17 +112,32 @@
   <section aria-labelledby="network-observations">
     <h2 id="network-observations">Network observations</h2>
     <p class="muted">Outbound indicators and recorded alerts, with links to their first timeline events.</p>
-    {% for label, group in network %}
+    {% for kind, label, group in network %}
+      {% set outbound = kind == "outbound_ip" %}
       <h3>{{ label }}</h3>
       <div class="table">
         <table aria-label="{{ label }}">
-          <thead><tr><th scope="col">Value</th><th scope="col">Observations</th><th scope="col">First evidence</th></tr></thead>
+          <thead><tr>
+            <th scope="col">Value</th>
+            <th scope="col">{{ "Flows" if outbound else "Observations" }}</th>
+            {% if outbound %}<th scope="col">Reported bytes sent</th><th scope="col">Flows with byte counts</th>{% endif %}
+            <th scope="col">First evidence</th>
+          </tr></thead>
           <tbody>
           {% for value, row in group.rows.items() %}
             <tr>
               <th scope="row"><code>{{ value }}</code></th>
               <td>{{ row.count }}</td>
-              <td><a href="#{{ row.reference | replace('#', '-') }}"><code>{{ row.reference }}</code></a></td>
+              {% if outbound %}
+                <td>{{ "{:,}".format(row.bytes_sent) if row.measured_flows else "Unavailable" }}</td>
+                <td>{{ row.measured_flows }} of {{ row.count }}</td>
+              {% endif %}
+              <td>
+                <a href="#{{ row.reference | replace('#', '-') }}"><code>{{ row.reference }}</code></a>
+                {% if row.first_measured and row.first_measured != row.reference %}
+                  <br><a href="#{{ row.first_measured | replace('#', '-') }}">First flow with byte count</a>
+                {% endif %}
+              </td>
             </tr>
           {% endfor %}
           </tbody>

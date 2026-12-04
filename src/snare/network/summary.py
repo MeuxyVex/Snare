@@ -49,6 +49,14 @@ def outbound_destination(event: Event) -> str | None:
     return None
 
 
+def reported_bytes_sent(event: Event) -> int | None:
+    """Read a recorded byte count, preserving zero and rejecting invalid values."""
+    value = event.data.get("bytes_sent")
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
 def dns_query(event: Event) -> str | None:
     if (event.source, event.kind) != ("network", "network.dns"):
         return None
@@ -84,8 +92,8 @@ def summarize_network(events: Iterable[Event]) -> NetworkSummary:
         destination = outbound_destination(event)
         if destination is not None:
             flow_counts[destination] += 1
-            size = event.data.get("bytes_sent")
-            if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+            size = reported_bytes_sent(event)
+            if size is not None:
                 measured[destination] += 1
                 bytes_sent[destination] += size
 
