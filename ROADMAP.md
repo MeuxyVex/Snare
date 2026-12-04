@@ -249,11 +249,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P1.12 Restore and control the offline baseline guest
+### [x] P1.12 Restore and control the offline baseline guest
 
 - **Depends on:** P1.10, P1.11
 - **Deliverables:** Add checked pause, resume, and restoration of the configured powered-off internal snapshot.
 - **Acceptance:** Restore requires explicit authorization to discard guest changes, only targets the configured UUID and snapshot, and verifies the post-restore snapshot and state. Pause and resume recheck the requested transition on the same guest.
+- **Done:** 2026-12-04, commit `20c9bc7`. Tested simulated restore, pause, resume, and rejection paths. P1.4 tracks the live sequence.
 
 ---
 
