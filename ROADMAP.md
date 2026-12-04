@@ -258,11 +258,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P1.13 Record VM lifecycle evidence
+### [x] P1.13 Record VM lifecycle evidence
 
 - **Depends on:** P1.11, P1.12, P2.31
 - **Deliverables:** Export confirmed VM actions as orchestrator events and import the logs with paired memory captures.
 - **Acceptance:** Failed actions emit no success event. Checked and saved timelines include the same lifecycle events in wall-clock order and fingerprinting covers the source logs.
+- **Done:** 2026-12-04, commit `561c924`. Verified simulated action export, comparison preview and publication, fingerprint coverage, and rejection of an input with the wrong event source.
 
 ---
 
