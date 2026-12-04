@@ -766,7 +766,7 @@ runs/<run_id>/
 - **Goal:** Identify and, where possible, read encrypted traffic.
 - **Deliverables:** JA3/JA4 computed from `ssl.log` and attached to flow Events; mitmproxy transparent proxy mode wired as an optional mode (`--mitm`) that installs the mitmproxy CA into the clean snapshot once (documented, baked at snapshot build time, not at run time); recovery of TLS session keys from guest memory dumps using `volatility windows.sslkey` (community plugin) when the key material is still resident, written to `network/sslkeys.log` and auto-attached to Wireshark.
 - **Acceptance:** With `--mitm`, a known HTTPS GET from the demo shows a decrypted record in the PCAP viewer; without `--mitm`, JA3/JA4 are still populated.
-- **Progress:** P4.11 imports TLS metadata and fingerprints already present in recorded logs.
+- **Progress:** P4.11 imports recorded Zeek TLS fingerprints. P4.20 imports fingerprints computed during passive Suricata replay and exposes the client values in saved reports.
 
 ### [ ] P4.5 Network IOCs in the report
 - **Depends on:** P4.2, P4.3, P4.4, P2.7
@@ -887,6 +887,13 @@ runs/<run_id>/
 - **Deliverables:** Include reported bytes sent per displayed destination, coverage of the recorded flows, and links to a representative flow and the first flow with a byte measurement.
 - **Acceptance:** Zero-byte and unmeasured flows are distinguishable, and invalid counts do not contribute to totals. The totals agree with the existing network summary for displayed destinations.
 - **Done:** 2026-12-04, commit `157b9ca`. Verified offline with synthetic timelines and on Python 3.11 and 3.13.
+
+### [x] P4.20 Import passive TLS fingerprints from Suricata
+
+- **Depends on:** P4.10, P4.11, P4.12
+- **Deliverables:** Normalize TLS observations and their JA3, JA3S and JA4 fingerprints from recorded EVE logs and Suricata PCAP replay.
+- **Acceptance:** Preserve TCP endpoints and Community ID, classify direction using the guest addresses, and include outbound fingerprint evidence in saved indicators and reports.
+- **Done:** 2026-12-04, commit `95b6abd`. Suricata 8.0.8 computed JA3, JA3S and JA4 from a generated TLS 1.2 capture. Verified report and indicator links with a recorded EVE fixture.
 
 ---
 
