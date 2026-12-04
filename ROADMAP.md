@@ -263,6 +263,8 @@ runs/<run_id>/
 - **Goal:** Full guest memory snapshots from the host.
 - **Deliverables:** `src/snare/acquisition/dump.py`: pause → `virsh dump --memory-only --format elf` (or QMP `dump-guest-memory`) → resume. Triggers: interval (`--dump-every`), end of run, CLI/API on demand (`snare dump <run_id>`). Each dump emits an Event.
 - **Acceptance:** Dumps are readable by Volatility 3 (`windows.info`); the guest is paused less than 5 s per dump of 16 GB (document the measured value).
+- **Progress:** P2.29 adds a standalone capture command. Run-integrated triggers and event recording are pending.
+- **Verification pending:** A running Windows guest on a local KVM host is needed to verify Volatility readability and measure guest pause time for a 16 GB dump.
 
 ### [ ] P2.4 Volatility wrapper
 - **Depends on:** P2.3
@@ -454,11 +456,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.29 Acquire an on-demand dump of the isolated lab guest
+### [x] P2.29 Acquire an on-demand dump of the isolated lab guest
 
 - **Depends on:** P1.9, P2.28
 - **Deliverables:** A CLI command captures memory from the explicitly configured offline guest and supplies a capture timestamp for the comparison manifest.
 - **Acceptance:** The capture runs only after the saved and active guest checks pass. A completed ELF dump is published without replacing existing evidence. Tests verify error handling and the post-capture guest state.
+- **Done:** 2026-12-04, commit `cd9f072`. Verified with simulated libvirt responses on Python 3.11 and 3.13.
 
 ---
 
