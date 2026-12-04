@@ -15,8 +15,9 @@ from snare.file_correlation import recorded_file_digest
 from snare.markers import read_markers
 from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
+from snare.network.display_filter import capture_display_filter
 from snare.network.indicators import indicator_values
-from snare.network.suricata import ALERT_KIND, alert_packet_filter
+from snare.network.suricata import ALERT_KIND
 from snare.runs import load_findings, load_run
 
 app = typer.Typer(help="Render saved findings as a standalone report.")
@@ -112,7 +113,7 @@ def render_html(
         markers=markers,
         show_dashboard_link=show_dashboard_link,
         recorded_memory_range=recorded_memory_range,
-        alert_packet_filter=alert_packet_filter,
+        capture_display_filter=capture_display_filter,
         recorded_capture_index=recorded_capture_index,
         recorded_file_digest=recorded_file_digest,
     )

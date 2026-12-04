@@ -161,9 +161,9 @@
             </nav>
           {% endif %}
         {% endif %}
-        {% set packet_filter = alert_packet_filter(event) %}
+        {% set packet_filter = capture_display_filter(event) %}
         {% if packet_filter %}
-          <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+          <p>{{ packet_filter.label }} <code>{{ packet_filter.expression }}</code></p>
         {% endif %}
         <pre><code>{{ event.data | tojson(indent=2) }}</code></pre>
       </article>

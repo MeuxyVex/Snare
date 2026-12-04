@@ -455,6 +455,12 @@ filter bar. Frame numbers refer to that file's packet order. Use the
 and the [Wireshark frame fields](https://www.wireshark.org/docs/dfref/f/frame.html)
 for the field definitions.
 
+For other network evidence, Snare shows a **Wireshark conversation filter**
+when the event includes both IP addresses, both ports and the TCP or UDP
+protocol. Paste the expression into Wireshark while viewing the corresponding
+capture. The filter matches both directions and can also match a later
+conversation that reused the same addresses and ports.
+
 With Suricata installed on the analysis host, inspect a saved capture using a
 local rules file and analyst-managed Suricata configuration:
 

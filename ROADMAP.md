@@ -807,6 +807,12 @@ runs/<run_id>/
 - **Acceptance:** A report shows observations independently of findings, bounds the rendered evidence, and omits the section when there are no observations to display.
 - **Done:** 2026-12-04, commit `6f69edd`. Verified with synthetic recorded sessions and independent report inputs on Python 3.11 and 3.13.
 
+### [~] P4.18 Locate recorded TCP and UDP conversations
+
+- **Depends on:** P4.15, P4.17
+- **Deliverables:** Show Wireshark display filters alongside timeline evidence with both endpoints, ports, and the recorded TCP or UDP protocol.
+- **Acceptance:** The filter matches the recorded tuple in both directions. Alerts with a frame number keep their exact frame filter. Incomplete tuples do not produce a conversation filter.
+
 ---
 
 ## Phase 5 — Agentless introspection

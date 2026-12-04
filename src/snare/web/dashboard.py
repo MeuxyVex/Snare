@@ -21,8 +21,8 @@ from snare.file_inventory import compare_file_revisions, file_page
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
+from snare.network.display_filter import capture_display_filter
 from snare.network.indicators import collect_indicators
-from snare.network.suricata import alert_packet_filter
 from snare.process_inventory import (
     DetailKind,
     process_details,
@@ -157,7 +157,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             next_offset=items.next_offset,
             has_network_keys=network_keys,
             recorded_memory_range=recorded_memory_range,
-            alert_packet_filter=alert_packet_filter,
+            capture_display_filter=capture_display_filter,
             recorded_capture_index=recorded_capture_index,
             recorded_file_digest=recorded_file_digest,
             filters=filters,
@@ -180,7 +180,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         if result is None:
             return message("Timeline event not found.", 404)
         page = TEMPLATES.get_template("related.html").render(
-            run=run, result=result, alert_packet_filter=alert_packet_filter
+            run=run, result=result, capture_display_filter=capture_display_filter
         )
         return HTMLResponse(page, headers=HEADERS)
 

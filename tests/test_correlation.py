@@ -30,7 +30,16 @@ def test_tls_and_suricata_link_through_the_zeek_connection(tmp_path: Path) -> No
         load_run(METADATA),
         [
             _event("network.tls", 0, uid="local-connection"),
-            _event("network.flow", 1, uid="local-connection", community_id=FLOW_ID),
+            _event(
+                "network.flow",
+                1,
+                uid="local-connection",
+                community_id=FLOW_ID,
+                source_ip="192.0.2.10",
+                source_port=45231,
+                destination_port=443,
+                protocol="tcp",
+            ),
             _event("network.suricata_alert", 2, community_id=FLOW_ID, packet_number=42),
             _event(
                 "network.suricata_alert", 3, community_id=OTHER_ID, packet_number=True
@@ -58,11 +67,13 @@ def test_tls_and_suricata_link_through_the_zeek_connection(tmp_path: Path) -> No
         assert f'href="{browser_url}"' in timeline.text
         assert timeline.text.count("Wireshark filter for the original capture") == 1
         assert "<code>frame.number == 42</code>" in timeline.text
+        assert "Wireshark conversation filter" in timeline.text
         report = client.get(browser_url)
         assert report.status_code == 200
         assert f"/runs/{run.name}/timeline?offset=2#event-2" in report.text
         assert "Community ID" in report.text
         assert "<code>frame.number == 42</code>" in report.text
+        assert "Wireshark conversation filter" in report.text
         alert_page = client.get(f"/runs/{run.name}/timeline/2/related")
         assert "<code>frame.number == 42</code>" in alert_page.text
 

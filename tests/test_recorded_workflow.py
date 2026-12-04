@@ -152,6 +152,11 @@ def test_recorded_lab_exports_reach_saved_report(tmp_path: Path) -> None:
     assert alert["target"]["category"] == "Synthetic test"
     assert "Synthetic observed traffic" in html
     assert "<code>frame.number == 42</code>" in html
+    assert "Wireshark conversation filter" in html
+    assert (
+        "(ip.src == 192.0.2.10 and ip.dst == 198.51.100.20"
+        " and tcp.srcport == 45231 and tcp.dstport == 443)" in html
+    )
     assert '<h2 id="network-observations">Network observations</h2>' in html
     for value in (
         "demo.example",

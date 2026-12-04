@@ -48,9 +48,9 @@
       {% if recorded_file_digest(row.event) %}
         <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/file-matches">Matching file fingerprints</a></p>
       {% endif %}
-      {% set packet_filter = alert_packet_filter(row.event) %}
+      {% set packet_filter = capture_display_filter(row.event) %}
       {% if packet_filter %}
-        <p>Wireshark filter for the original capture <code>{{ packet_filter }}</code></p>
+        <p>{{ packet_filter.label }} <code>{{ packet_filter.expression }}</code></p>
       {% endif %}
       <details{% if loop.first %} open{% endif %}>
         <summary>Event data</summary>
