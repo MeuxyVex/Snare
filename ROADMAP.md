@@ -651,11 +651,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.14 Replay Suricata from a recorded comparison
+### [x] P4.14 Replay Suricata from a recorded comparison
 
 - **Depends on:** P2.28, P4.10, P4.12
 - **Deliverables:** Use one Suricata configuration and rules file to inspect both packet captures from a comparison manifest.
 - **Acceptance:** Preview and saved findings agree, Zeek can link matching alerts through Community ID, and a failed replay leaves no published run.
+- **Done:** 2026-12-04, commit `6ae4843`. Verified with simulated Zeek and Suricata replays. P4.3 tracks validation with real tools and a packet capture.
 
 ---
 
