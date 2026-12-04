@@ -598,6 +598,7 @@ runs/<run_id>/
 - **Goal:** Translate findings into cheat behaviour.
 - **Deliverables:** `schemas/profile.schema.json`; profile loader; address expressions (`Module.exe+0x1234 -> 0x1C8` pointer chains, or symbol names) resolved against a dump; rule engine (`when` conditions on finding type/target/tags, `means` strings mapped to a controlled vocabulary in `src/snare/profiles/behaviours.py` — `esp`, `wallhack`, `aimbot`, `silent_aim`, `trigger_bot`, `speed_hack`, `fly_hack`, `no_recoil`, `radar`, `overlay`, `memory_patch`, `injection`, `driver_abuse`, `stealer`, `rat`, `miner`); findings gain a `behaviour` field (nullable) populated by the engine.
 - **Acceptance:** Demo rules fire: `hook(Weapon::Fire)` → `aim manipulation`, `read(EntityList) by foreign code` → `esp`; a malformed profile fails loading with a line/column error.
+- **Progress:** P3.9 labels offline findings. P3.15 adds target and destination selectors and an explanation of matching rule order.
 
 ### [ ] P3.3 Memory watches via post-hoc diff
 - **Depends on:** P3.2, P2.3
@@ -685,11 +686,12 @@ runs/<run_id>/
 - **Acceptance:** The installed CLI compares the bundled v1 schema with the current model. Annotation-only changes pass. A narrower candidate schema exits nonzero and identifies the changed validation path.
 - **Done:** 2026-12-04, commit `ff49756`. Verified bundled v1 in a wheel built from the source archive and exercised unchanged and breaking comparisons on Python 3.11 and 3.13.
 
-### [~] P3.15 Match and explain offline profile rules
+### [x] P3.15 Match and explain offline profile rules
 
 - **Depends on:** P3.9, P3.14
 - **Deliverables:** Allow rules to constrain recorded target and destination fields and show which rules would match saved findings in priority order.
 - **Acceptance:** Existing profiles retain first-match precedence and preserve behaviour labels already recorded. A rule can distinguish absent fields, null values, booleans and numbers. Explanation covers overlapping rules without rewriting findings.
+- **Done:** 2026-12-04, commit `bda8636`. Verified overlapping selectors, priority, preserved labels, schema export, and offline timeline analysis on Python 3.11 and 3.13.
 
 ---
 
