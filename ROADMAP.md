@@ -831,6 +831,7 @@ runs/<run_id>/
 - **Goal:** Performance-critical paths out of Python without losing the Python front.
 - **Deliverables:** `core/` Cargo crate exposed via PyO3 + maturin; initial API: `pe::load`, `pe::diff_executable_sections`, `disasm::decode_at`, `pattern::scan`, `hash::blake3`. Wheels built in CI for Linux x86_64.
 - **Acceptance:** `snare.core.pe_diff(a, b)` matches the Python reference on a fixture; benchmark shows ≥10× speed-up on a 4 MB module diff.
+- **Progress:** P6.10 provides the Python reference for on-disk executable section comparison.
 
 ### [ ] P5.2 VMI backend decision (ADR 0003)
 - **Depends on:** P1.4, P2.3
@@ -939,11 +940,12 @@ runs/<run_id>/
 - **Acceptance:** Both views retain the original timeline references. Known incomplete transfers and contradictory file sizes are excluded.
 - **Done:** 2026-12-04, commit `3719aa7`. Verified forward and reverse links, pagination and exclusion cases with synthetic observations.
 
-### [~] P6.10 Inspect and compare executable sections in PE files
+### [x] P6.10 Inspect and compare executable sections in PE files
 
 - **Depends on:** P6.6, P6.8
 - **Deliverables:** Inspect a PE32 or PE32+ file and compare executable sections in two on-disk images using bounded reads. Export section metadata and hashes as JSON.
 - **Acceptance:** A comparison distinguishes content, layout and permissions changes in executable sections. Non-executable-only changes are excluded from the section diff. Truncated or conflicting file ranges are rejected without partial output.
+- **Done:** 2026-12-04, commit `e99990b`. Verified synthetic PE32 and PE32+ images on Python 3.11 and 3.13 and cross-checked a Windows executable's file hash with PowerShell.
 
 ---
 
