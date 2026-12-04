@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi import Path as UrlPath
 
 from snare.event_io import TimelinePage, filter_timeline_page, read_events
+from snare.file_correlation import FileMatches, matching_file_evidence
 from snare.file_inventory import FilePage, file_page
 from snare.models import Finding, Run
 from snare.network.correlation import NetworkRelations, related_network_events
@@ -166,6 +167,26 @@ def saved_run_api(root: Path) -> APIRouter:
         if result is None:
             raise HTTPException(
                 404, detail="Timeline event not found.", headers=CACHE_HEADERS
+            )
+        return result
+
+    @router.get("/{run_id}/timeline/{index}/file-matches")
+    def file_matches(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        offset: Annotated[int, Query(ge=0, le=sys.maxsize - MAX_PAGE_SIZE - 1)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 100,
+    ) -> FileMatches:
+        with _read_artifacts():
+            directory, _ = open_run(run_id, "timeline.jsonl")
+            result = matching_file_evidence(
+                directory / "timeline.jsonl", index, offset=offset, limit=limit
+            )
+        if result is None:
+            raise HTTPException(
+                404,
+                detail="Comparable file observation not found.",
+                headers=CACHE_HEADERS,
             )
         return result
 

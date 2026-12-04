@@ -9,6 +9,7 @@ import typer
 from pydantic import BaseModel
 
 from snare.event_io import TimelinePage
+from snare.file_correlation import FileMatches
 from snare.file_inventory import FilePage
 from snare.models import Event, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations
@@ -35,6 +36,7 @@ class SchemaName(StrEnum):
     PROCESS_DETAILS = "process-details"
     RANGE_THREAD_STARTS = "range-thread-starts"
     FILE_PAGE = "file-page"
+    FILE_MATCHES = "file-matches"
     RECORDING_PREVIEW = "recording-preview"
     RUN_VERIFICATION = "run-verification"
     RUN_FINGERPRINT = "run-fingerprint"
@@ -55,6 +57,7 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
     SchemaName.PROCESS_DETAILS: ProcessDetails,
     SchemaName.RANGE_THREAD_STARTS: RangeThreadStarts,
     SchemaName.FILE_PAGE: FilePage,
+    SchemaName.FILE_MATCHES: FileMatches,
     SchemaName.RECORDING_PREVIEW: RecordingPreview,
     SchemaName.RUN_VERIFICATION: RunVerification,
     SchemaName.RUN_FINGERPRINT: RunFingerprint,

@@ -16,6 +16,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs/{run_id}/files?q=assets.dll&offset=0&limit=100` | Recorded file paths, SHA-256 values, capture times, and original evidence indices |
 | `/api/v1/runs/{run_id}/timeline?offset=0&limit=100` | A page of timeline rows with zero-based indices |
 | `/api/v1/runs/{run_id}/timeline/{index}/related` | A selected timeline row and up to 100 nearby network events sharing recorded identifiers |
+| `/api/v1/runs/{run_id}/timeline/{index}/file-matches?offset=0&limit=100` | Matching SHA-256 observations from the other source, Zeek or static inventory, in the same run |
 | `/api/v1/runs/{run_id}/timeline/{index}/thread-starts?offset=0&limit=100` | Recorded thread start addresses inside the selected module or VAD row |
 
 For example, use PowerShell to read the run list and then inspect the findings
@@ -41,6 +42,10 @@ The timeline route also accepts `source`, `kind`, numeric `pid`, and
 observations from its second snapshot.
 An `offset` or `next_offset` always refers to the original timeline row.
 Keep the same filters when requesting the next page.
+
+For file matches, `offset` counts matching rows, while each row's `index`
+still refers to the original timeline. An event without a comparable recorded
+digest returns HTTP 404.
 For process detail, select `kind=modules`, `kind=regions`, or `kind=threads`. Its offsets count
 matching observations, and each returned item includes its original timeline index.
 For `kind=threads`, `thread_context` maps each thread's timeline index to

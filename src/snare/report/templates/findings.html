@@ -129,6 +129,9 @@
               {% if recorded_memory_range(event) %}
                 <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/thread-starts">Thread starts in this range</a>
               {% endif %}
+              {% if recorded_file_digest(event) %}
+                <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/file-matches">Matching file fingerprints</a>
+              {% endif %}
             </nav>
           {% endif %}
         {% endif %}

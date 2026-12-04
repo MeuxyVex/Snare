@@ -314,6 +314,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Compare exported guest file hashes and link changes to their static observations.
   - [x] Browse recorded file fingerprints and look them up from a process module by its path.
   - [x] Compare saved file fingerprints across runs and open the original evidence on each side.
+  - [x] Find matching SHA-256 observations across Zeek and the guest file inventory in a saved run.
   - [x] Export JSON schemas for the local API and import preview on demand.
   - [ ] Add the MCP server and Ghidra integration.
 - [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.

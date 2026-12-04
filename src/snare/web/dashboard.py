@@ -16,6 +16,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from snare.acquisition.file_hashes import file_path_key
 from snare.compare import compare_findings
 from snare.event_io import filter_timeline_page, read_events, recorded_capture_index
+from snare.file_correlation import matching_file_evidence, recorded_file_digest
 from snare.file_inventory import compare_file_revisions, file_page
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
@@ -158,6 +159,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             recorded_memory_range=recorded_memory_range,
             alert_packet_filter=alert_packet_filter,
             recorded_capture_index=recorded_capture_index,
+            recorded_file_digest=recorded_file_digest,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),
@@ -202,6 +204,33 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         if result is None:
             return message("Recorded memory range not found.", 404)
         page = TEMPLATES.get_template("range_threads.html").render(
+            run=run,
+            result=result,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=result.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get(
+        "/runs/{run_id}/timeline/{index}/file-matches", response_class=HTMLResponse
+    )
+    def file_matches(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            result = matching_file_evidence(
+                directory / "timeline.jsonl", index, offset=offset, limit=PAGE_SIZE
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        if result is None:
+            return message("Comparable file observation not found.", 404)
+        page = TEMPLATES.get_template("file_matches.html").render(
             run=run,
             result=result,
             previous=max(0, offset - PAGE_SIZE) if offset else None,

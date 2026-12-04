@@ -8,6 +8,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import ValidationError
 
 from snare.event_io import recorded_capture_index, referenced_events
+from snare.file_correlation import recorded_file_digest
 from snare.markers import read_markers
 from snare.memory_ranges import recorded_memory_range
 from snare.models import Event, Finding, Marker, Run, Severity
@@ -49,6 +50,7 @@ def render_html(
         recorded_memory_range=recorded_memory_range,
         alert_packet_filter=alert_packet_filter,
         recorded_capture_index=recorded_capture_index,
+        recorded_file_digest=recorded_file_digest,
     )
 
 

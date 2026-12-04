@@ -309,6 +309,12 @@ type, byte counts and SHA-256 when reported. Use **Related network events**
 in the timeline to follow the recorded connection IDs. Snare imports
 metadata and leaves file contents out of the timeline.
 
+When the same run also contains a static file inventory, use **Matching
+file fingerprints** on a timeline entry to search the other source for the
+same recorded SHA-256. The results link to both observations. Snare excludes
+known incomplete transfers and pairs with conflicting byte counts when both
+sizes are known.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)
