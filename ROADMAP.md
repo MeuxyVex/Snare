@@ -483,11 +483,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.32 Prepare a comparison from lab capture receipts
+### [x] P2.32 Prepare a comparison from lab capture receipts
 
 - **Depends on:** P2.29, P2.31
 - **Deliverables:** Generate a cut-mode recording manifest and metadata from the two JSON outputs of the memory capture command.
 - **Acceptance:** Compatible receipts produce an importable comparison without copying the dumps. Inconsistent capture identity, timing, or size is rejected and existing files are preserved.
+- **Done:** 2026-12-04, commit `93d64a7`. Verified compatible, incompatible, and interrupted preparations, plus import with simulated Volatility.
 
 ---
 
