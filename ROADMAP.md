@@ -995,7 +995,7 @@ runs/<run_id>/
 - **Goal:** `uv tool install snare` and `docker run snare` both work.
 - **Deliverables:** `pyproject.toml` entry points; `Containerfile` building a rootless OCI image (Python side only; introspection backends run on the host); `snare doctor` prints host readiness (VT-x, IOMMU groups, libvirt reachable, tools on PATH, loldrivers snapshot date); versioning follows SemVer; `CHANGELOG.md` kept per release; GitHub Actions workflow builds wheels + OCI image on tag.
 - **Acceptance:** `snare doctor` on a fresh VM lists each check with pass/fail; a tagged release produces a wheel, an sdist and an image, all signed with `cosign`.
-- **Progress:** P7.22 prepares checksummed Python packages and stages them as CI artifacts for tag and manual workflows.
+- **Progress:** P7.22 prepares checksummed Python packages and stages them as CI artifacts for tag and manual workflows. P7.23 adds offline and KVM host diagnostics.
 
 ### [ ] P7.5 User documentation
 - **Depends on:** P7.4
@@ -1220,11 +1220,12 @@ runs/<run_id>/
 - **Acceptance:** The wheel built from the source archive installs into a separate environment and passes the recorded workflow tests. Local reports, catalogues and run data are excluded from the source archive.
 - **Done:** 2026-12-04, commit `fe9b8de`. Verified the source archive, checksums, tag mismatch, installed wheel on Windows with Python 3.11 and 3.13, and workflow syntax. Hosted execution remains pending.
 
-### [~] P7.23 Diagnose offline and KVM host readiness
+### [x] P7.23 Diagnose offline and KVM host readiness
 
 - **Depends on:** P7.12, P1.9
 - **Deliverables:** Provide `snare doctor` with separate offline and lab checks, plain text and JSON, tool discovery and a bounded read-only local libvirt probe.
 - **Acceptance:** An offline workstation can run the check without KVM or external analyzers. A failed required lab check produces a failure exit status and actionable detail without manipulating the guest.
+- **Done:** 2026-12-04, commit `4c57381`. Verified Windows execution and Linux KVM/libvirt branches with controlled fixtures. A physical Linux lab run remains part of the full release verification.
 
 ---
 
