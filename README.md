@@ -260,6 +260,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Linux setup guide, offline Windows guest XML, device isolation checks, and a read-only libvirt preflight. The preflight was tested with simulated libvirt responses.
   - [x] Check exported domain and snapshot XML for drift in the documented single-disk baseline layout.
   - [x] Check status, start and gracefully stop the configured offline guest. Covered by simulated libvirt tests.
+  - [x] Restore the configured internal snapshot and pause or resume the offline guest. Covered by simulated libvirt tests.
   - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
 - [ ] **Phase 1 · MVP analysis**
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.

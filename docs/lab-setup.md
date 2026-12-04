@@ -176,6 +176,9 @@ virsh -c qemu:///system snapshot-list snare-windows --name --inactive
 
 Expected: the create command reports that `clean` was created, and the inactive snapshot list contains `clean`. See the [virsh snapshot command reference](https://www.libvirt.org/manpages/virsh.html#snapshot-create-as).
 
+Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in
+`snare.toml`. Use [snare.example.toml](../snare.example.toml) as a starting point.
+
 To verify restoration, boot the VM and create a disposable file in the guest:
 
 ```powershell
@@ -186,16 +189,19 @@ Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"
 Expected: `True`. Shut down the guest normally. Reverting discards the VM disk changes since the snapshot. Use this only on the dedicated lab VM and keep any data you need outside the guest first.
 
 ```sh
-virsh -c qemu:///system domstate snare-windows
-# Continue only after the previous command reports "shut off".
-virsh -c qemu:///system snapshot-revert snare-windows clean
-virsh -c qemu:///system snapshot-current snare-windows --name
-virsh -c qemu:///system start snare-windows
+uv run --locked snare vm status --config snare.toml --check-layout
+# Continue after status reports "shut off" and the checks pass.
+uv run --locked snare vm revert --config snare.toml --discard-changes
+uv run --locked snare vm start --config snare.toml
 ```
 
-Expected: `clean` is current and the guest boots. Inside the guest, run `Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"`. Expected: `False`. Shut the guest down again. Record the host OS, `virsh --version`, guest edition, and the results of the checks in your local lab notes.
-
-Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in [snare.example.toml](../snare.example.toml). Set the actual network bridge when host-side network controls are available.
+Expected: the revert reports `clean` as the current snapshot and `shut off` as
+the guest state. It checks that libvirt lists the snapshot as internal and
+powered off. After the guest boots, run
+`Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"` inside it.
+Expected: `False`. Shut the guest down again. Record the host OS,
+`virsh --version`, guest edition, and the results of the checks in your local
+lab notes. [libvirt snapshot restore](https://www.libvirt.org/manpages/virsh.html#snapshot-revert)
 
 On the Linux lab host, check the registered VM and baseline snapshot:
 
@@ -233,13 +239,16 @@ guest after creating its clean snapshot:
 ```sh
 uv run --locked snare vm status --config snare.toml --check-layout
 uv run --locked snare vm start --config snare.toml
+uv run --locked snare vm pause --config snare.toml
+uv run --locked snare vm resume --config snare.toml
 uv run --locked snare vm stop --config snare.toml --timeout 90
 ```
 
 `start` checks the saved guest and baseline, starts the VM paused, then
 checks the active definition before letting it run. If the active definition
 fails validation, review the paused guest in libvirt. Review any managed save
-image before attempting to start the guest. `stop` sends a graceful ACPI
+image before attempting to start the guest. `pause` and `resume` check the
+guest definition and confirm the new state. `stop` sends a graceful ACPI
 shutdown request and waits for libvirt to report `shut off`. If the request
 times out, check the guest state and its power-button settings before retrying.
 [libvirt start](https://www.libvirt.org/manpages/virsh.html#start) ·

@@ -67,6 +67,23 @@ class GuestInspection:
         )
         return domain_uuid in saved.lower().split()
 
+    def has_internal_snapshot(self, domain_uuid: str, name: str) -> bool:
+        snapshots = _query(
+            self.executable,
+            self.uri,
+            "snapshot-list",
+            domain_uuid,
+            "--internal",
+            "--inactive",
+            "--name",
+        )
+        return name in snapshots.splitlines()
+
+    def current_snapshot(self, domain_uuid: str) -> str:
+        return _query(
+            self.executable, self.uri, "snapshot-current", domain_uuid, "--name"
+        ).strip()
+
 
 def inspect_guest(
     settings: SnareSettings, *, check_layout: bool = False
