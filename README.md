@@ -322,6 +322,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
   - [x] Compare exported guest file hashes and link changes to their static observations.
   - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
+  - [x] Resolve module-relative addresses using symbol ranges recorded for an exact PE revision.
   - [x] Import PE inspections into recorded sessions and find file and network evidence with the same SHA-256.
   - [x] Report executable section changes between recorded PE inspections of the same guest file.
   - [x] Export file-change SHA-256 indicators as JSON or exact-file YARA rules from saved runs.

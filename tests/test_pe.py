@@ -13,6 +13,7 @@ from snare.event_io import read_events
 from snare.file_correlation import matching_file_evidence
 from snare.models import Event, Finding
 from snare.pe import PeComparison, PeImage, inspect_pe
+from snare.profiles.symbols import SymbolResolution
 from snare.recording import RecordingFingerprint
 from snare.timeline import findings_with_events
 
@@ -299,3 +300,51 @@ def test_timeline_pe_findings_require_one_comparable_reference(tmp_path: Path) -
     )
     results = list(findings_with_events([reference, reference], [observed, observed]))
     assert len(results) == 1 and results[0][1].evidence == ["timeline#0"]
+
+
+def test_resolve_recorded_symbol_ranges_for_the_matching_pe(tmp_path: Path) -> None:
+    file = tmp_path / "owned.exe"
+    file.write_bytes(_image(64, [(b".text", 4096, 0x60000020, b"\0" * 64)]))
+    image = inspect_pe(file)
+    inspection = tmp_path / "inspection.json"
+    inspection.write_text(image.model_dump_json(), encoding="utf-8-sig")
+    symbols = tmp_path / "symbols.json"
+    digest = image.image.sha256
+    entry = {"name": "DemoFunction", "rva": 4096, "size": 16}
+    alias = {"name": "RecordedAlias", "rva": 4104, "size": 8}
+    symbols.write_text(
+        json.dumps({"sha256": digest, "symbols": [entry, entry, alias]}),
+        encoding="utf-8",
+    )
+    runner = CliRunner()
+    args = ["static", "resolve-symbols", str(inspection), str(symbols)]
+    completed = runner.invoke(app, [*args, "0x1004", "4104", "0x1010", "4104"])
+    assert completed.exit_code == 0, completed.output
+    resolved = SymbolResolution.model_validate_json(completed.stdout)
+    assert resolved.sha256 == digest
+    matched, ambiguous, unmapped, repeated = resolved.addresses
+    assert matched.status == "matched" and matched.symbols[0].offset == 4
+    assert ambiguous.status == "ambiguous"
+    assert [item.name for item in ambiguous.symbols] == [
+        "DemoFunction",
+        "RecordedAlias",
+    ]
+    assert unmapped.status == "unmapped" and unmapped.symbols == []
+    assert repeated == ambiguous
+
+    invalid_maps = [
+        ({"sha256": "f" * 64, "symbols": [entry]}, "differs from the PE inspection"),
+        (
+            {"sha256": digest, "symbols": [{**entry, "size": 65}]},
+            "outside its PE section",
+        ),
+        (
+            {"sha256": digest, "symbols": [{**entry, "rva": 0xFFFFFFFF, "size": 2}]},
+            "exceeds the 32-bit RVA space",
+        ),
+    ]
+    for invalid, diagnostic in invalid_maps:
+        symbols.write_text(json.dumps(invalid), encoding="utf-8")
+        rejected = runner.invoke(app, [*args, "0x1004"])
+        assert rejected.exit_code == 1 and not rejected.stdout
+        assert diagnostic in rejected.stderr

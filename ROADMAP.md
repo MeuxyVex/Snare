@@ -693,6 +693,12 @@ runs/<run_id>/
 - **Acceptance:** Existing profiles retain first-match precedence and preserve behaviour labels already recorded. A rule can distinguish absent fields, null values, booleans and numbers. Explanation covers overlapping rules without rewriting findings.
 - **Done:** 2026-12-04, commit `bda8636`. Verified overlapping selectors, priority, preserved labels, schema export, and offline timeline analysis on Python 3.11 and 3.13.
 
+### [~] P3.16 Resolve relative addresses from recorded symbol ranges
+
+- **Depends on:** P6.10
+- **Deliverables:** Read analyst-supplied symbol ranges tied to a PE SHA-256 and resolve module-relative addresses to recorded names and offsets.
+- **Acceptance:** Reject a map from a different PE revision or a range outside the recorded section layout. Preserve unmapped and ambiguous results without inferring a symbol.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

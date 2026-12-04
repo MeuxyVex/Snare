@@ -18,6 +18,7 @@ from snare.pe import compare_command as compare_pe_command
 from snare.pe import inspect_command as inspect_pe_command
 from snare.prepare_recording import prepare_memory_recording
 from snare.profiles import app as profile_app
+from snare.profiles.symbols import resolve_command as resolve_symbols_command
 from snare.recording import import_recording
 from snare.report.html import app as report_app
 from snare.report.indicators import export_run_indicators
@@ -69,6 +70,7 @@ app.add_typer(signature_app, name="signatures")
 static_app.command("inspect-pe")(inspect_pe_command)
 static_app.command("import-pe")(import_pe_inspection)
 static_app.command("compare-pe")(compare_pe_command)
+static_app.command("resolve-symbols")(resolve_symbols_command)
 app.add_typer(static_app, name="static")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")

@@ -478,6 +478,29 @@ observed inspection. Multiple conflicting reference inspections for the
 same file and architecture leave the expected revision ambiguous. Snare
 reports section changes only when it has a single reference revision.
 
+## Resolve recorded symbol ranges
+
+For an authorized PE image with known symbols, provide a JSON map tied to
+the file SHA-256 reported by `snare static inspect-pe`. Each symbol has an
+image-relative start address and an explicit size in bytes:
+
+```json
+{
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "symbols": [{"name": "DemoFunction", "rva": 4096, "size": 32}]
+}
+```
+
+```text
+uv run --locked snare static resolve-symbols inspection.json symbols.json 0x1004 4112
+```
+
+For each queried RVA, Snare reports its matching name and offset, all
+overlapping candidates, or an unmapped result. A range includes its start
+and excludes its end. The map must describe the same PE SHA-256 and every
+range must fit inside one recorded section. The command uses metadata
+already supplied by the analyst.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)
