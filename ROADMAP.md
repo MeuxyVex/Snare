@@ -576,11 +576,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.39 Compare recorded kernel driver objects
+### [x] P2.39 Compare recorded kernel driver objects
 
 - **Depends on:** P2.28, P2.35
 - **Deliverables:** Normalize Volatility driver scans and compare named driver objects against the corresponding reference capture.
 - **Acceptance:** Changes in offsets and name casing do not create findings. Results link to the recorded driver object and require a reference scan.
+- **Done:** 2026-12-04, commit `d21f72d`. Verified recorded scan comparison and simulated offline Volatility replay.
 
 ---
 
