@@ -492,11 +492,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.33 Verify dump readability before comparison
+### [x] P2.33 Verify dump readability before comparison
 
 - **Depends on:** P2.28, P2.29
 - **Deliverables:** Validate ELF memory segments and provide an offline Volatility Windows kernel probe.
 - **Acceptance:** Incomplete segments are rejected before publication. The probe reports validated Windows version and architecture data and fails on incomplete or invalid Volatility output.
+- **Done:** 2026-12-04, commit `9bad95a`. Verified simulated kernel rows, truncated ELF segments, and rejection of a synthetic ELF without a Windows kernel by Volatility 3 2.28.2.
 
 ---
 
