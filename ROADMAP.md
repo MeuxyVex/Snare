@@ -592,7 +592,7 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
-- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities. P3.20 exports exact public addresses into the same symbol-map format.
+- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities. P3.20 exports exact public addresses. P3.21 derives and archives these maps directly during recorded imports.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
@@ -728,6 +728,13 @@ runs/<run_id>/
 - **Deliverables:** Convert named public addresses from a matching local PDB into a reusable symbol map tied to the inspected image.
 - **Acceptance:** Resolve public names at their exact RVAs, preserve aliases, reject mismatched and address-remapped inputs, and avoid assigning inferred function sizes.
 - **Done:** 2026-12-04, commit `868f1b4`. Matched function and data RVAs against a native MSVC linker map. Synthetic coverage verifies split symbol records, aliases, exact resolution, malformed records and OMAP rejection.
+
+### [x] P3.21 Import a native PDB with a recorded PE inspection
+
+- **Depends on:** P3.17, P3.20
+- **Deliverables:** Accept a local PDB in standalone PE event imports and recording manifests, store the derived symbol map, and fingerprint the PDB with the other recording inputs.
+- **Acceptance:** Resolve a recorded thread start from a matching PDB and reject conflicting inputs, mismatched PDB identities and replay input changes.
+- **Done:** 2026-12-04, commit `5b79aeb`. Verified a native MSVC PDB import and a synthetic recording through replay fingerprinting, the saved event, and the process API and dashboard after the PDB was removed.
 
 ---
 
