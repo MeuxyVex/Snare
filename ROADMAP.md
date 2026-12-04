@@ -1030,11 +1030,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P7.19 Maintain a rebuildable index of saved runs
+### [x] P7.19 Maintain a rebuildable index of saved runs
 
 - **Depends on:** P2.20, P7.6
 - **Deliverables:** Index published run metadata in the local SQLite catalog and rebuild it from existing run directories on demand.
 - **Acceptance:** Run listing preserves disk metadata ordering and includes copied runs. Missing, modified or stale entries cannot hide runs. An interrupted save publishes no index entry.
+- **Done:** 2026-12-04, commit `80d15ee`. Verified automatic indexing, copied and edited metadata, interrupted saves, and transactional rebuild.
 
 ---
 
