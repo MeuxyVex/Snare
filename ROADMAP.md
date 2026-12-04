@@ -630,6 +630,7 @@ runs/<run_id>/
 - **Goal:** External consumers (CI, studio tooling, MCP) can rely on the contract.
 - **Deliverables:** Bump `schemas/finding.schema.json` to `$id: .../v1`; document every `type` slug in `docs/findings.md`; add `snare schema diff` to detect breaking changes between versions; CHANGELOG entry.
 - **Acceptance:** `snare schema diff v1 v1` returns clean; a hand-crafted broken schema fails the check.
+- **Progress:** P3.14 publishes the saved finding envelope as v1, documents the emitted types, and adds structural drift checks. The broader detector dependencies remain tracked above.
 
 ### [x] P3.8 Markers for saved offline runs
 - **Depends on:** P2.15
@@ -677,11 +678,12 @@ runs/<run_id>/
 - **Acceptance:** File hashes are deduplicated and retain resolvable evidence. Broken file finding references prevent export. Rules match the observed file bytes and exclude a different file.
 - **Done:** 2026-12-04, commit `250756c`. Verified both output formats, evidence validation, and exact matching including an empty file with YARA 4.5.4.
 
-### [~] P3.14 Baseline the saved finding schema
+### [x] P3.14 Baseline the saved finding schema
 
 - **Depends on:** P3.12
 - **Deliverables:** Publish and package a versioned finding schema, document the emitted finding types, and provide a structural diff against the published baseline.
 - **Acceptance:** The installed CLI compares the bundled v1 schema with the current model. Annotation-only changes pass. A narrower candidate schema exits nonzero and identifies the changed validation path.
+- **Done:** 2026-12-04, commit `ff49756`. Verified bundled v1 in a wheel built from the source archive and exercised unchanged and breaking comparisons on Python 3.11 and 3.13.
 
 ---
 
