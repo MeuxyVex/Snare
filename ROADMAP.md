@@ -671,11 +671,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.15 Locate packets referenced by saved alerts
+### [x] P4.15 Locate packets referenced by saved alerts
 
 - **Depends on:** P4.10, P4.12, P4.14
 - **Deliverables:** Show a Wireshark display filter for the packet number recorded by an alert from the original capture.
 - **Acceptance:** Saved HTML and dashboard views show the same filter. Events without a valid packet number show no filter.
+- **Done:** 2026-12-04, commit `48548b1`. Verified the report and dashboard and checked the second frame of a generated capture with Suricata 8.0.8.
 
 ---
 
