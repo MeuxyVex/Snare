@@ -1116,11 +1116,12 @@ runs/<run_id>/
 - **Acceptance:** The detail view reads saved metadata, preserves original timeline indices and handles missing or malformed inspections. Existing fingerprint searches continue to return inventory observations by default.
 - **Done:** 2026-12-04, commit `c3105bf`. Verified API and dashboard navigation on Python 3.11 and 3.13 and confirmed the new template is included in the wheel.
 
-### [~] P7.21 Relate recorded thread starts to PE sections
+### [x] P7.21 Relate recorded thread starts to PE sections
 
 - **Depends on:** P7.15, P7.20
 - **Deliverables:** Show the module-relative address of a recorded thread start and its candidate PE section when a saved inspection matches the module path and covers that relative address.
 - **Acceptance:** Preserve the original evidence indices and mark conflicting images or overlapping sections as ambiguous. Attribution within a process snapshot remains required.
+- **Done:** 2026-12-04, commit `e16bfe0`. Verified the API, dashboard links, and virtual section boundaries and ambiguity with synthetic observations.
 
 ---
 
