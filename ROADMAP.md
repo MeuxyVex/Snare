@@ -529,11 +529,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.34 Collect a series of offline VM memory dumps
+### [x] P2.34 Collect a series of offline VM memory dumps
 
 - **Depends on:** P2.29, P2.32, P2.33
 - **Deliverables:** Capture a finite series with independent receipts and timestamped host events for each completed memory dump.
 - **Acceptance:** Dumps never overlap within a series. Each capture revalidates the same guest UUID. Failed captures preserve all completed dump and receipt pairs.
+- **Done:** 2026-12-04, commit `fcf1b91`. Verified sequencing, UUID drift, dump failures, and receipt conflicts with simulated libvirt. P2.3 tracks live validation.
 
 ---
 
