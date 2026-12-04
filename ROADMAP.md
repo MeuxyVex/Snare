@@ -947,11 +947,12 @@ runs/<run_id>/
 - **Acceptance:** A comparison distinguishes content, layout and permissions changes in executable sections. Non-executable-only changes are excluded from the section diff. Truncated or conflicting file ranges are rejected without partial output.
 - **Done:** 2026-12-04, commit `e99990b`. Verified synthetic PE32 and PE32+ images on Python 3.11 and 3.13 and cross-checked a Windows executable's file hash with PowerShell.
 
-### [~] P6.11 Import recorded PE inspections into saved runs
+### [x] P6.11 Import recorded PE inspections into saved runs
 
 - **Depends on:** P6.9, P6.10
 - **Deliverables:** Import PE inspection JSON into the timeline from the CLI or recording manifest. Include the exports in the input fingerprint and match their SHA-256 to recorded file and network observations.
 - **Acceptance:** An inspection can be replayed with just its JSON export. Its timeline row links to matching evidence in both directions. Malformed exports prevent run publication.
+- **Done:** 2026-12-04, commit `913a737`. Verified replay after removing the synthetic input binary, import fingerprints, bidirectional evidence and rejection of a malformed export.
 
 ---
 
