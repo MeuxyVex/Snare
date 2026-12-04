@@ -764,11 +764,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P4.16 Import recorded Zeek file observations
+### [x] P4.16 Import recorded Zeek file observations
 
 - **Depends on:** P4.8, P4.12, P4.13
 - **Deliverables:** Import `files.log` from exports and packet capture replay. Preserve file metadata, reported digests and connection references without extracting file contents.
 - **Acceptance:** Older and newer Zeek connection references link to their saved flow evidence. Malformed metadata prevents publication.
+- **Done:** 2026-12-04, commit `7dabca6`. Verified synthetic file logs, simulated PCAP replay, manifest import and connection navigation.
 
 ---
 
