@@ -387,6 +387,10 @@ integrations on the analysis host. Use the official instructions for
 [Suricata](https://docs.suricata.io/en/latest/install.html). Add their commands
 to PATH or provide executable paths in `snare.toml`.
 
+Run `uv run --locked snare doctor` to check an offline workstation. On the
+Linux lab host, run `uv run --locked snare doctor --mode lab` to check local KVM
+access and the configured libvirt connection.
+
 - Linux host with hardware virtualization (Intel VT-x with EPT recommended; the DRAKVUF backend requires Intel)
 - KVM/libvirt (first backend), Xen (introspection backend)
 - A spare GPU for passthrough (recommended for games)

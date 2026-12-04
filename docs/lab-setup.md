@@ -58,6 +58,20 @@ virsh -c qemu:///system list --all
 
 Expected: `/dev/kvm available`, successful hardware virtualization and KVM access checks, and a domain list without a connection or permission error. Optional capabilities can produce warnings on some hosts.
 
+Once `snare.toml` is in place, check the lab as the user who will run Snare:
+
+```sh
+uv run --locked snare doctor --mode lab --config snare.toml
+```
+
+The command reports visible virtualization flags, access to `/dev/kvm`,
+IOMMU group availability, and a read-only connection to local libvirt.
+Missing external analysis tools and IOMMU groups appear as warnings.
+Exit status 1 indicates a required check failed. Use `--format json` for
+structured results. Use `snare vm preflight` separately to verify the
+guest and snapshot. [KVM API](https://docs.kernel.org/virt/kvm/api.html) ·
+[virsh reference](https://www.libvirt.org/manpages/virsh.html)
+
 ## 4. Install a Windows guest with no network adapter
 
 Open Virtual Machine Manager (`virt-manager`) and select the local system QEMU/KVM connection. Create a VM from a legitimate Windows ISO. Before starting the installation, enable **Customize configuration before install**. Use these choices:

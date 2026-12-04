@@ -1220,6 +1220,12 @@ runs/<run_id>/
 - **Acceptance:** The wheel built from the source archive installs into a separate environment and passes the recorded workflow tests. Local reports, catalogues and run data are excluded from the source archive.
 - **Done:** 2026-12-04, commit `fe9b8de`. Verified the source archive, checksums, tag mismatch, installed wheel on Windows with Python 3.11 and 3.13, and workflow syntax. Hosted execution remains pending.
 
+### [~] P7.23 Diagnose offline and KVM host readiness
+
+- **Depends on:** P7.12, P1.9
+- **Deliverables:** Provide `snare doctor` with separate offline and lab checks, plain text and JSON, tool discovery and a bounded read-only local libvirt probe.
+- **Acceptance:** An offline workstation can run the check without KVM or external analyzers. A failed required lab check produces a failure exit status and actionable detail without manipulating the guest.
+
 ---
 
 ## Appendix A — Cross-cutting checklists
