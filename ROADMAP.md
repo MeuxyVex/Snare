@@ -190,6 +190,7 @@ runs/<run_id>/
 - **Goal:** Drive the VM lifecycle.
 - **Deliverables:** `src/snare/orchestrator/vm.py` (libvirt-python): `revert(snapshot)`, `start()`, `pause()`, `resume()`, `stop()`, `state()`. CLI: `snare vm revert|start|stop|status`. Every action writes an `orchestrator` Event.
 - **Acceptance:** Tests with a mocked libvirt connection; manual test log in the PR showing revert → start → stop.
+- **Progress:** P1.11 implements checked start, graceful stop, and status for the offline lab. Standalone revert, pause and resume commands, run events, and live verification remain open.
 
 ### [ ] P1.5 Sample delivery without a guest agent
 - **Depends on:** P1.4
@@ -236,6 +237,14 @@ runs/<run_id>/
 - **Deliverables:** Check saved domain and snapshot exports for the same local qcow2 system disk and the documented powered-off baseline layout.
 - **Acceptance:** Offline XML validation works without libvirt. It detects changed disk sources, attached media, and external snapshot metadata. Live preflight can run the same check using read-only queries.
 - **Done:** 2026-12-03, commit `08080aa`. Verified synthetic XML and read-only preflight with mocked libvirt.
+
+---
+
+### [~] P1.11 Start and stop the disconnected lab guest
+
+- **Depends on:** P1.9, P1.10
+- **Deliverables:** Add `vm start`, `vm stop` and `vm status` for the configured local offline guest. Boot paused, verify the active definition, and request a graceful shutdown.
+- **Acceptance:** Only the verified UUID can receive the lifecycle commands. Incorrect state, a managed save image, and isolation drift prevent a guest from being started or resumed. Shutdown waits for the guest to stop within a bounded interval.
 
 ---
 

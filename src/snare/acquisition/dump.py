@@ -7,7 +7,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import Annotated
-from uuid import UUID
 from xml.etree.ElementTree import ParseError
 
 import typer
@@ -104,14 +103,7 @@ def capture_memory(
         raise ValueError(
             f"The lab guest must be running before capture (state: {guest.state})."
         )
-    issues = [issue for group in guest.checks.values() for issue in group]
-    if issues:
-        raise ValueError("Lab preflight failed. " + " ".join(issues))
-    if guest.uuid is None:
-        raise ValueError(
-            "The saved, active and baseline domains must share the same UUID."
-        )
-    domain_uuid = str(UUID(guest.uuid))
+    domain_uuid = guest.verified_uuid()
     if guest.current_state(domain_uuid) != "running":
         raise ValueError(
             "The guest is no longer running. Run preflight again before capture."

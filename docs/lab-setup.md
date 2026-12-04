@@ -227,6 +227,24 @@ the fields used by the check.
 
 ## Capture guest memory on demand
 
+On the Linux lab host, use Snare to start or stop the configured disconnected
+guest after creating its clean snapshot:
+
+```sh
+uv run --locked snare vm status --config snare.toml --check-layout
+uv run --locked snare vm start --config snare.toml
+uv run --locked snare vm stop --config snare.toml --timeout 90
+```
+
+`start` checks the saved guest and baseline, starts the VM paused, then
+checks the active definition before letting it run. If the active definition
+fails validation, review the paused guest in libvirt. Review any managed save
+image before attempting to start the guest. `stop` sends a graceful ACPI
+shutdown request and waits for libvirt to report `shut off`. If the request
+times out, check the guest state and its power-button settings before retrying.
+[libvirt start](https://www.libvirt.org/manpages/virsh.html#start) ·
+[libvirt shutdown](https://www.libvirt.org/manpages/virsh.html#shutdown)
+
 On the Linux lab host, start the disposable offline guest and capture to an
 existing local directory with space for the guest memory and permission to
 write through libvirt. Use a fresh filename on a filesystem that supports

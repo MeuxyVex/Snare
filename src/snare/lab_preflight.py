@@ -6,6 +6,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 from xml.etree.ElementTree import Element, ParseError
 
 import typer
@@ -44,6 +45,27 @@ class GuestInspection:
 
     def current_state(self, domain_uuid: str) -> str:
         return _query(self.executable, self.uri, "domstate", domain_uuid).strip()
+
+    def verified_uuid(self) -> str:
+        issues = [issue for group in self.checks.values() for issue in group]
+        if issues:
+            raise ValueError("Lab preflight failed. " + " ".join(issues))
+        if self.uuid is None:
+            raise ValueError(
+                "The guest definitions and baseline must share the same UUID."
+            )
+        return str(UUID(self.uuid))
+
+    def has_managed_save(self, domain_uuid: str) -> bool:
+        saved = _query(
+            self.executable,
+            self.uri,
+            "list",
+            "--inactive",
+            "--with-managed-save",
+            "--uuid",
+        )
+        return domain_uuid in saved.lower().split()
 
 
 def inspect_guest(
@@ -106,7 +128,12 @@ def inspect_guest(
         checks["baseline_layout"] = baseline_layout_issues(saved, snapshot)
     saved_uuid = saved.findtext("uuid")
     baseline_uuid = baseline.findtext("uuid") if baseline is not None else None
-    identity = saved_uuid if saved_uuid == effective_uuid == baseline_uuid else None
+    identity = (
+        saved_uuid
+        if saved_uuid == baseline_uuid
+        and (state == "shut off" or saved_uuid == effective_uuid)
+        else None
+    )
     return GuestInspection(state, checks, executable, uri, identity)
 
 
