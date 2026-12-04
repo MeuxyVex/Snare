@@ -15,7 +15,7 @@ from snare.file_correlation import matching_file_evidence
 from snare.models import Event, Finding
 from snare.pdb import PdbMatch, read_pdb_identity
 from snare.pe import CodeViewIdentity, PeComparison, PeImage, inspect_pe
-from snare.profiles.symbols import SymbolResolution
+from snare.profiles.symbols import SymbolMap, SymbolResolution
 from snare.recording import RecordingFingerprint
 from snare.timeline import findings_with_events
 
@@ -87,7 +87,7 @@ def test_verify_pdb_against_saved_codeview_records(tmp_path: Path) -> None:
         (44, 0xFFFFFFFC, "directory layout"),
         (3 * 512 + 4, 6, "directory block"),
         (6 * 512, 0xFFFFFFFF, "stream table"),
-        (6 * 512 + 8, 27, "complete identity header"),
+        (6 * 512 + 8, 27, "info stream is missing or truncated"),
         (4 * 512 + 8, 8, "info stream block"),
         (7 * 512, 1, "info stream version"),
     ],
@@ -108,6 +108,127 @@ def test_rejects_truncated_pdb(tmp_path: Path) -> None:
     path.write_bytes(_native_pdb(PDB_GUID, 2)[:-1])
     with pytest.raises(ValueError, match="block layout"):
         read_pdb_identity(path)
+
+
+def _pdb_with_publics(*, omap: bool = False) -> bytearray:
+    def record(kind: int, payload: bytes) -> bytes:
+        length = 4 + len(payload)
+        return (
+            pack("<HH", length + (-length % 4) - 2, kind) + payload + bytes(-length % 4)
+        )
+
+    def public(name: bytes, section: int, offset: int) -> bytes:
+        return record(0x110E, pack("<IIH", 0, offset, section) + name + b"\0")
+
+    block_size = 512
+    gss = (
+        record(0x110C, bytes(504))
+        + public(b"Entry", 1, 4)
+        + public(b"Alias", 1, 4)
+        + public(b"Entry", 1, 4)
+        + public(b"OtherSection", 2, 8)
+        + public(b"OutOfRange", 1, 64)
+        + public(b"Absolute", 0xFFFF, 4)
+    )
+    dbi = pack(
+        "<iII6H5iI2iHHI",
+        -1,
+        19990903,
+        2,
+        0xFFFF,
+        0,
+        0xFFFF,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        10,
+        0,
+        0,
+        0x8664,
+        0,
+    ) + pack("<5H", 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 5 if omap else 0xFFFF)
+    directory = pack("<10I", 5, 0xFFFFFFFF, 28, 0, len(dbi), len(gss), 7, 9, 10, 8)
+    data = _native_pdb(PDB_GUID, 2)
+    data.extend(bytes(3 * block_size))
+    pack_into("<III", data, 40, 11, len(directory), 0)
+    data[6 * block_size : 6 * block_size + len(directory)] = directory
+    data[9 * block_size : 9 * block_size + len(dbi)] = dbi
+    data[10 * block_size :] = gss[:block_size]
+    data[8 * block_size : 8 * block_size + len(gss) - block_size] = gss[block_size:]
+    return data
+
+
+def test_export_pdb_publics_resolves_exact_addresses(tmp_path: Path) -> None:
+    exe = tmp_path / "owned.exe"
+    exe.write_bytes(
+        _image(
+            64,
+            [
+                (b".text", 4096, 0x60000020, bytes(64)),
+                (b".data", 8192, 0x40000040, bytes(64)),
+            ],
+        )
+    )
+    image = inspect_pe(exe)
+    image.codeview = [CodeViewIdentity(guid=PDB_GUID, age=2)]
+    inspection = tmp_path / "inspection.json"
+    inspection.write_text(image.model_dump_json(), encoding="utf-8")
+    pdb = tmp_path / "renamed.pdb"
+    pdb.write_bytes(_pdb_with_publics())
+    args = ["static", "pdb-publics", str(inspection), str(pdb)]
+    runner = CliRunner()
+    exported = runner.invoke(app, args)
+    assert exported.exit_code == 0, exported.output
+    mapping = SymbolMap.model_validate_json(exported.stdout)
+    assert mapping.sha256 == image.image.sha256
+    assert mapping.ranges() == {
+        (4100, 1, "Alias"),
+        (4100, 1, "Entry"),
+        (8200, 1, "OtherSection"),
+    }
+    saved_map = tmp_path / "publics.json"
+    saved_map.write_text(exported.stdout, encoding="utf-8")
+    resolved = runner.invoke(
+        app,
+        [
+            "static",
+            "resolve-symbols",
+            str(inspection),
+            str(saved_map),
+            "4100",
+            "4101",
+            "8200",
+        ],
+    )
+    assert resolved.exit_code == 0, resolved.output
+    assert [
+        row.status
+        for row in SymbolResolution.model_validate_json(resolved.stdout).addresses
+    ] == ["ambiguous", "unmapped", "matched"]
+
+    pdb.write_bytes(_pdb_with_publics(omap=True))
+    rejected = runner.invoke(app, args)
+    assert rejected.exit_code == 1 and rejected.stdout == ""
+    assert "OMAP" in rejected.stderr
+
+    invalid_record = _pdb_with_publics()
+    pack_into("<H", invalid_record, 10 * 512 + 508, 0xFFFF)
+    pdb.write_bytes(invalid_record)
+    rejected = runner.invoke(app, args)
+    assert rejected.exit_code == 1 and rejected.stdout == ""
+    assert "symbol record length" in rejected.stderr
+
+    image.codeview = [CodeViewIdentity(guid=PDB_GUID, age=3)]
+    inspection.write_text(image.model_dump_json(), encoding="utf-8")
+    rejected = runner.invoke(app, args)
+    assert rejected.exit_code == 1 and rejected.stdout == ""
+    assert "GUID and age do not match" in rejected.stderr
 
 
 def _image(

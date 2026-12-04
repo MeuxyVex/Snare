@@ -454,6 +454,23 @@ record. A valid comparison that differs returns exit code 1 and
 identity returns exit code 1 with a diagnostic on stderr. The command supports
 native MSF 7 PDBs and works offline. It only checks identity metadata.
 
+Export the public symbol addresses from a matching native PDB:
+
+```powershell
+$publics = uv run --locked snare static pdb-publics inspection.json local-copy.pdb
+if ($LASTEXITCODE -eq 0) { $publics | Set-Content -Encoding utf8 publics.json }
+uv run --locked snare static resolve-symbols inspection.json publics.json 0x1010
+```
+
+The symbol map carries the SHA-256 of the inspected executable. Public records
+contain a name and an address, so
+each entry covers exactly one RVA. Aliases at the same address are preserved.
+The command omits addresses outside the PE sections and rejects PDBs that
+use OMAP address remapping or have a symbol stream larger than 64 MiB. The
+existing recording manifest accepts this map
+as a PE inspection's `symbols_path`.
+[Microsoft PDB symbol records](https://github.com/microsoft/pdb-rs/blob/main/docs/pdb/globals.md)
+
 The comparison pairs sections by their recorded name and occurrence in the
 section table. It lists added, removed, and changed sections that are
 executable in either file, with the changed fields named explicitly. Machine
