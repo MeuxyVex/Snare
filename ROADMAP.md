@@ -685,6 +685,12 @@ runs/<run_id>/
 - **Acceptance:** The installed CLI compares the bundled v1 schema with the current model. Annotation-only changes pass. A narrower candidate schema exits nonzero and identifies the changed validation path.
 - **Done:** 2026-12-04, commit `ff49756`. Verified bundled v1 in a wheel built from the source archive and exercised unchanged and breaking comparisons on Python 3.11 and 3.13.
 
+### [~] P3.15 Match and explain offline profile rules
+
+- **Depends on:** P3.9, P3.14
+- **Deliverables:** Allow rules to constrain recorded target and destination fields and show which rules would match saved findings in priority order.
+- **Acceptance:** Existing profiles retain first-match precedence and preserve behaviour labels already recorded. A rule can distinguish absent fields, null values, booleans and numbers. Explanation covers overlapping rules without rewriting findings.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

@@ -223,6 +223,8 @@ rules:
 
 The [finding](./schemas/finding.schema.json) and [event](./schemas/event.schema.json)
 schemas are generated with `uv run snare schema export`.
+To see which profile rules match a saved finding, use
+`snare profile explain`. [Profile rule guide](./docs/findings.md#explain-behaviour-labels)
 
 ---
 

@@ -47,3 +47,32 @@ ordering of values in `required`, `enum`, and `type` arrays. Structural
 changes require review even when they may preserve compatibility. The check
 compares documents directly, without resolving external references.
 [JSON Schema annotations](https://json-schema.org/understanding-json-schema/reference/annotations)
+
+## Explain behaviour labels
+
+Offline profiles apply their first matching rule to an unlabeled finding.
+A rule selects a finding type and may also constrain a module name or
+recorded `target` and `destination` fields:
+
+```yaml
+when:
+  type: memory.image_changed
+  module: DemoGame.exe
+  target:
+    pid: 42
+means: memory_patch
+```
+
+The module selector matches without distinguishing case. Target and
+destination selectors require exact scalar values. A null selector requires
+the field to be present with a null value. Quote YAML strings where needed
+to distinguish them from numbers, booleans and null.
+
+```sh
+uv run --locked snare profile explain profile.yaml "runs/<run_id>/findings.json"
+```
+
+The command shows the recorded label and the rules that match the supplied
+profile, in order. The first listed rule is the one that would label an
+unlabeled finding. The output describes the supplied profile and leaves the
+saved findings intact.

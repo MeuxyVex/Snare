@@ -39,6 +39,31 @@
     "RuleMatch": {
       "additionalProperties": false,
       "properties": {
+        "destination": {
+          "patternProperties": {
+            "\\S": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "Destination",
+          "type": "object"
+        },
         "module": {
           "anyOf": [
             {
@@ -51,6 +76,31 @@
           ],
           "default": null,
           "title": "Module"
+        },
+        "target": {
+          "patternProperties": {
+            "\\S": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "Target",
+          "type": "object"
         },
         "type": {
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
