@@ -135,9 +135,28 @@ in Suricata with seed `0` to match Zeek's default and link alerts to flows.
 
 For a guest with no network adapter, capture the reference state and then an
 observed state after a benign change. For example, open Notepad before taking
-the observed dump. Use the `requested_at` timestamp from each
-[`vm capture-memory` result](lab-setup.md#capture-guest-memory-on-demand).
-Keep both dumps and the following files together outside the checkout.
+the observed dump. Save the JSON emitted for each capture and let Snare
+generate the manifest and metadata. Run the following from the Snare checkout
+on the Linux host with an existing evidence directory outside Git:
+
+```sh
+uv run --locked snare vm capture-memory /path/to/lab/reference.elf --config snare.toml > /path/to/lab/reference.json
+# Open Notepad in the guest before taking the next capture.
+uv run --locked snare vm capture-memory /path/to/lab/observed.elf --config snare.toml > /path/to/lab/observed.json
+uv run --locked snare runs prepare-memory-recording /path/to/lab/reference.json /path/to/lab/observed.json /path/to/lab/comparison
+uv run --locked snare runs import-recording /path/to/lab/comparison/captures.toml --config snare.toml --check
+uv run --locked snare runs import-recording /path/to/lab/comparison/captures.toml --config snare.toml
+```
+
+Use fresh filenames for the dumps and receipts. The `comparison` directory
+must be new. Snare checks the guest UUID, the capture order, and each ELF
+header and size. It writes paths to the original dumps and uses `pslist`
+by default. To include another inventory, pass `--plugin pslist --plugin
+threads` when preparing the comparison.
+
+For existing dumps without capture receipts, prepare the manifest manually.
+Use the `requested_at` timestamp if available and keep both dumps and the
+following files together outside the checkout.
 
 ```toml
 version = 1

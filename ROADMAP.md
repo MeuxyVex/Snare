@@ -483,6 +483,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.32 Prepare a comparison from lab capture receipts
+
+- **Depends on:** P2.29, P2.31
+- **Deliverables:** Generate a cut-mode recording manifest and metadata from the two JSON outputs of the memory capture command.
+- **Acceptance:** Compatible receipts produce an importable comparison without copying the dumps. Inconsistent capture identity, timing, or size is rejected and existing files are preserved.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution

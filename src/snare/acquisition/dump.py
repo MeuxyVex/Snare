@@ -28,9 +28,10 @@ class MemoryCapture(Artifact):
     size_bytes: int
 
 
-def _core_size(path: Path) -> int:
+def core_dump_size(path: Path) -> int:
+    """Check the ELF core header and return its current file size."""
     if path.is_symlink() or not path.is_file():
-        raise ValueError("Libvirt did not produce a regular dump file.")
+        raise ValueError("Expected a regular dump file.")
     with path.open("rb") as stream:
         header = stream.read(64)
         size = os.fstat(stream.fileno()).st_size
@@ -116,7 +117,7 @@ def capture_memory(
             raise ValueError(
                 "The guest did not return to running state after the memory dump."
             )
-        size = _core_size(stage)
+        size = core_dump_size(stage)
         # Link in the same filesystem to publish without replacing another capture.
         try:
             os.link(stage, destination)

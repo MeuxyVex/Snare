@@ -1,10 +1,15 @@
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
+from snare.acquisition.dump import MemoryCapture
 from snare.cli import app
+from snare.event_io import read_events
+from snare.runs import load_run
 
 CONFIG = Path(__file__).resolve().parents[1] / "snare.example.toml"
 UUID = "274f0082-179b-4c1d-bd0c-dd5303ef2e80"
@@ -118,3 +123,128 @@ def test_memory_capture_checks_guest_and_publishes_exclusively(
             assert not destination.exists()
         if problem in ("unsafe", "uuid", "pre-state"):
             assert not stages
+
+
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        ("", ""),
+        ("different-guest", "same guest UUID"),
+        ("same-dump", "different files"),
+        ("overlap", "follow the completed reference capture"),
+        ("resized", "dump size does not match the receipt"),
+        ("existing", "comparison files"),
+        ("write-failure", "Simulated publish failure"),
+    ],
+)
+def test_prepare_recording_from_memory_capture_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str, diagnostic: str
+) -> None:
+    start = datetime(2026, 12, 4, 8, tzinfo=UTC)
+    first_dump = tmp_path / "référence dump.elf"
+    second_dump = (
+        first_dump if problem == "same-dump" else tmp_path / "observed dump.elf"
+    )
+    first_dump.write_bytes(CORE)
+    second_dump.write_bytes(CORE)
+    first = MemoryCapture(
+        guest="snare-windows",
+        guest_uuid=UUID,
+        path=str(first_dump),
+        requested_at=start,
+        completed_at=start + timedelta(seconds=2),
+        duration_seconds=2,
+        size_bytes=len(CORE),
+    )
+    offset = 1 if problem == "overlap" else 5
+    second = first.model_copy(
+        update={
+            "path": str(second_dump),
+            "requested_at": start + timedelta(seconds=offset),
+            "completed_at": start + timedelta(seconds=offset + 2),
+            "guest_uuid": "40a1b780-5d76-48a2-8437-564de9491759"
+            if problem == "different-guest"
+            else UUID,
+        }
+    )
+    reference = tmp_path / "reference.json"
+    observed = tmp_path / "observed.json"
+    reference.write_text(first.model_dump_json(), encoding="utf-8-sig")
+    observed.write_text(second.model_dump_json(), encoding="utf-8")
+    output = tmp_path / "comparison files"
+    if problem == "existing":
+        output.mkdir()
+        (output / "metadata.json").write_bytes(b"keep")
+    if problem == "resized":
+        second_dump.write_bytes(CORE + b"unexpected")
+    if problem == "write-failure":
+        original_open = Path.open
+
+        def fail_manifest(self: Path, *args: Any, **kwargs: Any) -> Any:
+            if self == output / "captures.toml":
+                raise OSError("Simulated publish failure")
+            return original_open(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", fail_manifest)
+
+    runner = CliRunner()
+    reply = runner.invoke(
+        app,
+        [
+            "runs",
+            "prepare-memory-recording",
+            str(reference),
+            str(observed),
+            str(output),
+            "--profile-name",
+            "windows-reference",
+            "--plugin",
+            "pslist",
+        ],
+    )
+    if problem:
+        assert reply.exit_code == 1, reply.output
+        assert not reply.stdout and diagnostic in reply.stderr
+        if problem == "existing":
+            assert (output / "metadata.json").read_bytes() == b"keep"
+        else:
+            assert not output.exists()
+        return
+
+    assert reply.exit_code == 0, reply.output
+    manifest = Path(reply.stdout.strip())
+    assert manifest == output / "captures.toml"
+    assert "../référence dump.elf" in manifest.read_text(encoding="utf-8")
+    run = load_run(output / "metadata.json")
+    assert run.run_id.startswith("20261204-080005-baseline-")
+    assert run.started_at == second.requested_at and run.ended_at == second.completed_at
+    assert run.profile == "windows-reference"
+    assert run.mode == "baseline" and run.network == "cut"
+    seen_dumps: list[Path] = []
+
+    def replay(args: list[str], **kwargs: object) -> str:
+        dump = Path(args[args.index("-f") + 1])
+        seen_dumps.append(dump)
+        fixture = "pslist.json" if dump == first_dump else "pslist-observed.json"
+        return (Path(__file__).parent / "fixtures" / "memory" / fixture).read_text(
+            encoding="utf-8"
+        )
+
+    monkeypatch.setattr(
+        "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
+    )
+    monkeypatch.setattr("snare.acquisition.volatility.run_tool", replay)
+    result = runner.invoke(
+        app,
+        [
+            "runs",
+            "import-recording",
+            str(manifest),
+            "--runs-dir",
+            str(tmp_path / "runs"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    timeline = list(read_events(Path(result.stdout.strip()) / "timeline.jsonl"))
+    assert seen_dumps == [first_dump, second_dump]
+    assert {event.wall_time for event in timeline} == {second.requested_at}
