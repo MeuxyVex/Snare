@@ -218,6 +218,15 @@ granted to the handle at the time of capture.
 [Volatility handles](https://volatility3.readthedocs.io/en/latest/_modules/volatility3/plugins/windows/handles.html) ·
 [Windows process access rights](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights)
 
+### Compare kernel driver objects
+
+Run `snare memory import-driverscan drivers.json --observed-at <timestamp>`
+for a Volatility JSON export, or pass `--plugin driverscan` to
+`snare memory inspect-dump`. Use `driverscan` on both sides of a recording
+manifest. Snare compares reported names and service keys, and links a new
+driver observation to its original scan row. These records describe driver
+objects found by the pool scan. [Volatility driverscan](https://volatility3.readthedocs.io/en/stable/volatility3.plugins.windows.driverscan.html)
+
 ### Compare two capture series
 
 To compare two directories produced by `vm capture-series`, pass the

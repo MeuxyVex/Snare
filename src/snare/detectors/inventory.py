@@ -8,6 +8,19 @@ from pydantic import JsonValue
 from snare.models import Event
 
 ModuleIdentity = tuple[str, str, str]
+DriverAlias = tuple[str, str]
+
+
+def driver_aliases(event: Event) -> set[DriverAlias]:
+    if (event.source, event.kind) != ("kernel", "kernel.driver_snapshot"):
+        return set()
+    aliases = set()
+    for field in ("service_key", "driver_name", "name"):
+        value = event.data.get(field)
+        if isinstance(value, str) and value.strip():
+            role = "service" if field == "service_key" else "name"
+            aliases.add((role, normcase(value.strip())))
+    return aliases
 
 
 def inventory_key(event: Event) -> tuple[str, ...] | None:

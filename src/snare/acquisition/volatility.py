@@ -29,7 +29,14 @@ VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal[
-    "pslist", "dlllist", "handles", "modules", "threads", "vadinfo", "verinfo"
+    "pslist",
+    "dlllist",
+    "driverscan",
+    "handles",
+    "modules",
+    "threads",
+    "vadinfo",
+    "verinfo",
 ]
 DumpPlugin = InventoryPlugin | Literal["info"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
@@ -99,6 +106,15 @@ class KernelModuleRow(SnapshotRow):
     offset: VirtualAddress | None = Field(default=None, alias="Offset")
 
 
+class DriverScanRow(SnapshotRow):
+    offset: VirtualAddress = Field(alias="Offset")
+    start: VirtualAddress | None = Field(default=None, alias="Start")
+    size: VirtualAddress | None = Field(default=None, alias="Size")
+    service_key: str | None = Field(default=None, alias="Service Key")
+    driver_name: str | None = Field(default=None, alias="Driver Name")
+    name: str | None = Field(default=None, alias="Name")
+
+
 class VadRow(SnapshotRow):
     pid: ProcessId = Field(alias="PID")
     image: NonEmptyStr = Field(alias="Process")
@@ -143,6 +159,7 @@ PROCESS_ROWS = TypeAdapter(list[ProcessRow])
 HANDLE_ROWS = TypeAdapter(list[HandleRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
+DRIVER_SCAN_ROWS = TypeAdapter(list[DriverScanRow])
 VAD_ROWS = TypeAdapter(list[VadRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
 THREAD_ROWS = TypeAdapter(list[ThreadRow])
@@ -280,6 +297,28 @@ def _kernel_module_events(source: Path, captured: datetime) -> Iterator[Event]:
         )
 
 
+def _driver_scan_events(source: Path, captured: datetime) -> Iterator[Event]:
+    rows = _read_snapshot(source, DRIVER_SCAN_ROWS)
+    yield _event(
+        captured, "kernel", "kernel.driver_inventory", {"row_count": len(rows)}
+    )
+    for row in rows:
+        details: dict[str, JsonValue] = {
+            "offset": hex(row.offset),
+            "start": hex(row.start) if row.start is not None else None,
+            "size": row.size,
+            "service_key": row.service_key,
+            "driver_name": row.driver_name,
+            "name": row.name,
+        }
+        yield _event(
+            captured,
+            "kernel",
+            "kernel.driver_snapshot",
+            {key: value for key, value in details.items() if value is not None},
+        )
+
+
 def _vad_events(source: Path, captured: datetime) -> Iterator[Event]:
     for row in _read_snapshot(source, VAD_ROWS):
         details: dict[str, JsonValue] = {
@@ -329,6 +368,7 @@ def snapshot_events(
     readers = {
         "pslist": _process_events,
         "dlllist": _module_events,
+        "driverscan": _driver_scan_events,
         "handles": _handle_events,
         "modules": _kernel_module_events,
         "threads": _thread_events,
@@ -375,6 +415,12 @@ def import_verinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_modules(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.modules kernel inventory."""
     _print_inventory(source, observed_at, "modules")
+
+
+@app.command("import-driverscan")
+def import_driverscan(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.driverscan inventory."""
+    _print_inventory(source, observed_at, "driverscan")
 
 
 @app.command("import-vadinfo")

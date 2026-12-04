@@ -300,7 +300,7 @@ runs/<run_id>/
 - **Goal:** Normalised forensic data from each dump.
 - **Deliverables:** `src/snare/acquisition/volatility.py` running plugins `windows.pslist`, `windows.dlllist`, `windows.vadinfo`, `windows.malfind`, `windows.modules`, `windows.driverscan`, `windows.handles`, `windows.threads` with `-r json`, saved in `volatility/` and parsed into typed models.
 - **Acceptance:** Parsers tested against recorded JSON fixtures in `tests/fixtures/`.
-- **Progress:** The offline wrapper accepts process, module, thread, VAD, version and handle inventories. P2.38 adds `windows.handles` and linked access findings.
+- **Progress:** The offline wrapper accepts process, module, thread, VAD, version and handle inventories, plus driver scans. P2.38 adds linked handle findings, and P2.39 adds linked driver observations.
 
 ### [ ] P2.5 Differential engine
 - **Depends on:** P2.4
@@ -573,6 +573,14 @@ runs/<run_id>/
 - **Deliverables:** Normalize Volatility process handle inventories and identify additional read or write rights between processes.
 - **Acceptance:** Equivalent observed rights are suppressed despite PID changes. Self-handles and unresolvable targets produce no finding. New rights link to the recorded handle and require corresponding baseline coverage.
 - **Done:** 2026-12-04, commit `2dd9781`. Verified recorded comparisons, linked handle evidence, and simulated offline Volatility replay.
+
+---
+
+### [~] P2.39 Compare recorded kernel driver objects
+
+- **Depends on:** P2.28, P2.35
+- **Deliverables:** Normalize Volatility driver scans and compare named driver objects against the corresponding reference capture.
+- **Acceptance:** Changes in offsets and name casing do not create findings. Results link to the recorded driver object and require a reference scan.
 
 ---
 

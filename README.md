@@ -311,6 +311,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.
 - [ ] **Phase 4 · Live introspection**
   - [x] Compare recorded Windows kernel module inventories with linked evidence.
+  - [x] Compare recorded Windows driver scans by name and link new driver objects to their evidence.
   - [ ] Add live VMI, EPT memory watches, and deeper kernel driver analysis.
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).

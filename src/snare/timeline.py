@@ -9,7 +9,12 @@ from typing import Annotated, Literal
 import typer
 
 from snare.acquisition.file_hashes import file_hash_key
-from snare.detectors.inventory import inventory_key, version_key
+from snare.detectors.inventory import (
+    DriverAlias,
+    driver_aliases,
+    inventory_key,
+    version_key,
+)
 from snare.detectors.offline import (
     classify,
     recorded_handle_access,
@@ -74,6 +79,9 @@ def findings_with_events(
     reference_revisions: dict[RevisionIdentity, set[str]] = defaultdict(set)
     emitted_revisions: set[tuple[RevisionIdentity, str]] = set()
     handle_coverage: set[int | None] = set()
+    driver_coverage: set[int | None] = set()
+    reference_drivers: dict[int | None, set[DriverAlias]] = defaultdict(set)
+    emitted_drivers: dict[int | None, set[DriverAlias]] = defaultdict(set)
     handle_rights: dict[tuple[int | None, str, str], set[str]] = defaultdict(set)
 
     def reference_events() -> Iterator[Event]:
@@ -88,6 +96,10 @@ def findings_with_events(
                 reference_revisions[identity].add(value)
             if (event.source, event.kind) == ("process", "process.handle_inventory"):
                 handle_coverage.add(capture)
+            if (event.source, event.kind) == ("kernel", "kernel.driver_inventory"):
+                driver_coverage.add(capture)
+            if aliases := driver_aliases(event):
+                reference_drivers[capture].update(aliases)
             if (handle := recorded_handle_access(event)) is not None:
                 source, target, rights = handle
                 handle_rights[capture, source, target].update(rights)
@@ -134,6 +146,12 @@ def findings_with_events(
                 continue
             emitted_revisions.add(revision)
         observation = event
+        if aliases := driver_aliases(event):
+            if capture not in driver_coverage or aliases & reference_drivers[capture]:
+                continue
+            if aliases & emitted_drivers[capture]:
+                continue
+            emitted_drivers[capture].update(aliases)
         if (handle := recorded_handle_access(event)) is not None:
             if capture not in handle_coverage:
                 continue

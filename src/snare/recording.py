@@ -37,6 +37,7 @@ from snare.timeline import ProfileOption, findings_with_events, save_comparison
 INVENTORY_ORDER: tuple[InventoryPlugin, ...] = (
     "pslist",
     "dlllist",
+    "driverscan",
     "handles",
     "modules",
     "threads",
@@ -79,6 +80,7 @@ class Session(Artifact):
     pslist: NonEmptyStr | None = None
     conn: NonEmptyStr | None = None
     dlllist: NonEmptyStr | None = None
+    driverscan: NonEmptyStr | None = None
     handles: NonEmptyStr | None = None
     modules: NonEmptyStr | None = None
     threads: NonEmptyStr | None = None

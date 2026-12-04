@@ -7,6 +7,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | Type | Observation |
 | --- | --- |
 | `access.cross_process` | A recorded handle-open event grants access to another process, or a Volatility snapshot shows read or write rights absent from the corresponding reference inventory. Snapshot findings link to the captured handle and describe its granted rights. |
+| `driver.new` | A named driver object appears in a recorded driver scan with no matching name or service key in the corresponding reference scan. The finding links to the original pool scan observation. |
 | `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
 | `memory.private_executable` | A process image covered by the reference has another private region with executable protection. The comparison matches by image name, region size and base protection. Legitimate code generators can create these regions. |
 | `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |

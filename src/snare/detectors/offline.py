@@ -3,7 +3,7 @@
 from pydantic import JsonValue
 
 from snare.acquisition.file_hashes import file_hash_key
-from snare.detectors.inventory import inventory_key, version_key
+from snare.detectors.inventory import driver_aliases, inventory_key, version_key
 from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
 from snare.network.summary import outbound_destination
@@ -118,6 +118,15 @@ def classify(index: int, event: Event) -> Finding | None:
             finding_type, detector, severity = "kernel.module_new", "inventory", "info"
             target = {
                 key: data[key] for key in ("module", "path", "size") if key in data
+            }
+        case "kernel", "kernel.driver_snapshot":
+            if not driver_aliases(event):
+                return None
+            finding_type, detector, severity = "driver.new", "inventory", "info"
+            target = {
+                key: data[key]
+                for key in ("driver_name", "name", "service_key", "size")
+                if key in data
             }
         case "process", "process.handle_open":
             actor = _positive_int(data.get("source_pid"))
