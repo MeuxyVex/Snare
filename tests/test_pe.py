@@ -6,6 +6,7 @@ from struct import pack, pack_into
 from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from snare.acquisition.pe_inspections import pe_inspection_event, recorded_pe_image
@@ -18,6 +19,7 @@ from snare.pe import CodeViewIdentity, PeComparison, PeImage, inspect_pe
 from snare.profiles.symbols import SymbolMap, SymbolResolution
 from snare.recording import RecordingFingerprint
 from snare.timeline import findings_with_events
+from snare.web.dashboard import create_dashboard
 
 FIXTURE = Path(__file__).parent / "fixtures"
 PDB_GUID = UUID("c0ffee11-1122-3344-5566-778899aabbcc")
@@ -229,6 +231,129 @@ def test_export_pdb_publics_resolves_exact_addresses(tmp_path: Path) -> None:
     rejected = runner.invoke(app, args)
     assert rejected.exit_code == 1 and rejected.stdout == ""
     assert "GUID and age do not match" in rejected.stderr
+
+
+def test_recording_replays_native_pdb_symbols_into_dashboard(tmp_path: Path) -> None:
+    binary = tmp_path / "demo.dll"
+    binary.write_bytes(
+        _image(
+            64,
+            [
+                (b".text", 0x1000, 0x60000020, bytes(64)),
+                (b".text2", 0x2000, 0x60000020, bytes(64)),
+            ],
+        )
+    )
+    image = inspect_pe(binary)
+    image.codeview = [CodeViewIdentity(guid=PDB_GUID, age=2)]
+    export = tmp_path / "inspection.json"
+    export.write_text(image.model_dump_json(), encoding="utf-8")
+    pdb = tmp_path / "demo.pdb"
+    pdb.write_bytes(_pdb_with_publics())
+    threads = tmp_path / "threads.json"
+    guest_path = "C:/Demo/display.dll"
+    threads.write_text(
+        json.dumps(
+            [
+                {
+                    "PID": 4300,
+                    "TID": 5031,
+                    "Win32StartAddress": 0x200000 + 0x2008,
+                    "Win32StartPath": guest_path,
+                    "CreateTime": "2026-11-30T11:59:11Z",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    fixture_dir = FIXTURE.resolve().as_posix()
+    original = (FIXTURE / "recorded-session.toml").read_text(encoding="utf-8")
+    manifest_text = (
+        original.replace('"memory/', f'"{fixture_dir}/memory/')
+        .replace('"network/', f'"{fixture_dir}/network/')
+        .replace(f'"{fixture_dir}/memory/threads-observed.json"', '"threads.json"')
+        + f'''
+[[observed.pe_inspections]]
+path = "inspection.json"
+pdb = "demo.pdb"
+guest_path = "{guest_path}"
+observed_at = 2026-11-30T12:00:00.060000Z
+'''
+    )
+    manifest = tmp_path / "session.toml"
+    manifest.write_text(manifest_text, encoding="utf-8")
+    runner = CliRunner()
+    event_args = [
+        "static",
+        "import-pe",
+        str(export),
+        "--guest-path",
+        guest_path,
+        "--observed-at",
+        "2026-11-30T12:00:00.060000Z",
+        "--pdb",
+        str(pdb),
+    ]
+    standalone = runner.invoke(app, event_args)
+    assert standalone.exit_code == 0, standalone.output
+    expected_event = Event.model_validate_json(standalone.stdout)
+    assert "demo.pdb" not in standalone.stdout
+    conflict = runner.invoke(app, [*event_args, "--symbols", str(export)])
+    assert conflict.exit_code == 1 and "Choose one symbol source" in conflict.stderr
+
+    args = ["runs", "import-recording", str(manifest)]
+    inputs = runner.invoke(app, [*args, "--fingerprint-inputs"])
+    assert inputs.exit_code == 0, inputs.output
+    expected_inputs = RecordingFingerprint.model_validate_json(inputs.stdout)
+    input_key = "observed.pe_inspections.1.pdb"
+    assert expected_inputs.files[input_key] == sha256(pdb.read_bytes()).hexdigest()
+    fingerprint = tmp_path / "fingerprint.json"
+    fingerprint.write_text(inputs.stdout, encoding="utf-8")
+
+    runs = tmp_path / "runs"
+    saved = runner.invoke(
+        app, [*args, "--runs-dir", str(runs), "--expect-inputs", str(fingerprint)]
+    )
+    assert saved.exit_code == 0, saved.output
+    run = Path(saved.stdout.strip())
+    events = list(read_events(run / "timeline.jsonl"))
+    inspection_index = next(
+        i for i, row in enumerate(events) if row.kind == "file.pe_inspection"
+    )
+    assert events[inspection_index].data == expected_event.data
+    process = next(
+        i
+        for i, row in enumerate(events)
+        if row.kind == "process.snapshot" and row.data.get("pid") == 4300
+    )
+    thread = next(
+        i for i, row in enumerate(events) if row.kind == "memory.thread_snapshot"
+    )
+    pdb.unlink()
+    with TestClient(create_dashboard(runs), base_url="http://127.0.0.1") as client:
+        route = f"/runs/{run.name}/processes/{process}"
+        result = client.get(f"/api/v1{route}", params={"kind": "threads"})
+        assert result.status_code == 200
+        assert result.json()["thread_context"][str(thread)]["pe_symbol_candidate"] == {
+            "inspection_index": inspection_index,
+            "name": "OtherSection",
+            "offset": 0,
+        }
+        page = client.get(route, params={"kind": "threads"})
+        assert "OtherSection+0x0" in page.text
+
+    mutated = _pdb_with_publics()
+    pack_into("<I", mutated, 7 * 512 + 8, 3)
+    pdb.write_bytes(mutated)
+    replay = runner.invoke(app, [*args, "--check", "--expect-inputs", str(fingerprint)])
+    assert replay.exit_code == 1 and input_key in replay.stderr
+    rejected = runner.invoke(app, [*args, "--check"])
+    assert rejected.exit_code == 1 and "GUID and age do not match" in rejected.stderr
+    manifest.write_text(
+        manifest_text + 'symbols = "different.json"\n', encoding="utf-8"
+    )
+    conflict = runner.invoke(app, [*args, "--check"])
+    assert conflict.exit_code == 1 and "Choose one symbol source" in conflict.stderr
 
 
 def _image(

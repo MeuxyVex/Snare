@@ -467,8 +467,7 @@ contain a name and an address, so
 each entry covers exactly one RVA. Aliases at the same address are preserved.
 The command omits addresses outside the PE sections and rejects PDBs that
 use OMAP address remapping or have a symbol stream larger than 64 MiB. The
-existing recording manifest accepts this map
-as a PE inspection's `symbols_path`.
+recording manifest accepts this map through the PE inspection's `symbols` field.
 [Microsoft PDB symbol records](https://github.com/microsoft/pdb-rs/blob/main/docs/pdb/globals.md)
 
 The comparison pairs sections by their recorded name and occurrence in the
@@ -539,6 +538,12 @@ already supplied by the analyst.
 To retain the map with a saved PE inspection, add `symbols = "symbols.json"`
 to its `[[observed.pe_inspections]]` or `[[baseline.pe_inspections]]` table.
 For a standalone `snare static import-pe` event, pass `--symbols symbols.json`.
+
+To derive the public symbol map during import, set `pdb = "local-copy.pdb"`
+instead of `symbols` in the same manifest table, or pass `--pdb local-copy.pdb`
+to `snare static import-pe`. Snare checks the GUID and age and saves the
+derived map in the event. The manifest resolves the PDB path relative to itself.
+`--fingerprint-inputs` includes the PDB's SHA-256 and `--expect-inputs` verifies it.
 Snare validates the map against the inspection before recording it and
 includes the map in the input fingerprint.
 

@@ -74,6 +74,13 @@ class PeInspectionExport(Artifact):
     guest_path: NonEmptyStr
     observed_at: AwareDatetime
     symbols: NonEmptyStr | None = None
+    pdb: NonEmptyStr | None = None
+
+    @model_validator(mode="after")
+    def check_symbol_source(self) -> Self:
+        if self.symbols is not None and self.pdb is not None:
+            raise ValueError("Choose one symbol source: symbols or pdb.")
+        return self
 
 
 @dataclass(frozen=True)
@@ -146,6 +153,8 @@ class Session(Artifact):
                     f"{side}.pe_inspections.{index}.symbols",
                     directory / inspection.symbols,
                 )
+            if inspection.pdb is not None:
+                yield f"{side}.pe_inspections.{index}.pdb", directory / inspection.pdb
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
@@ -291,6 +300,7 @@ class Session(Artifact):
                 symbols=directory / inspection.symbols
                 if inspection.symbols is not None
                 else None,
+                pdb=directory / inspection.pdb if inspection.pdb is not None else None,
             )
 
 

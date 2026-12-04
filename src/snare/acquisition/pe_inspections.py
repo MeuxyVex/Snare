@@ -11,6 +11,7 @@ from pydantic import JsonValue, ValidationError
 from snare.acquisition import CaptureOption, capture_time
 from snare.acquisition.file_hashes import FileFingerprint, file_fingerprint_key
 from snare.models import Event
+from snare.pdb import public_symbols
 from snare.pe import PeImage
 from snare.profiles.symbols import SymbolMap, resolve_symbols
 
@@ -43,8 +44,15 @@ def recorded_pe_symbols(event: Event) -> SymbolMap | None:
 
 
 def pe_inspection_event(
-    source: Path, guest_path: str, observed_at: datetime, *, symbols: Path | None = None
+    source: Path,
+    guest_path: str,
+    observed_at: datetime,
+    *,
+    symbols: Path | None = None,
+    pdb: Path | None = None,
 ) -> Event:
+    if symbols is not None and pdb is not None:
+        raise ValueError("Choose one symbol source: symbols or pdb.")
     current = source
     try:
         inspection = PeImage.model_validate_json(
@@ -67,6 +75,13 @@ def pe_inspection_event(
             )
             resolve_symbols(inspection, mapping, [])
             details["symbol_map"] = mapping.model_dump(mode="json")
+        elif pdb is not None:
+            try:
+                details["symbol_map"] = public_symbols(pdb, inspection).model_dump(
+                    mode="json"
+                )
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{pdb}: {error}") from error
     except ValidationError as error:
         issue = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(map(str, issue["loc"])) or "document"
@@ -97,11 +112,15 @@ def import_pe_inspection(
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="Matching symbol map."),
     ] = None,
+    pdb: Annotated[
+        Path | None,
+        typer.Option(exists=True, dir_okay=False, help="Matching local native PDB."),
+    ] = None,
 ) -> None:
     """Import the JSON from static inspect-pe as a timeline event."""
     try:
         event = pe_inspection_event(
-            source, guest_path, capture_time(observed_at), symbols=symbols
+            source, guest_path, capture_time(observed_at), symbols=symbols, pdb=pdb
         )
     except (OSError, ValueError, OverflowError) as error:
         typer.echo(f"Unable to import PE inspection: {error}", err=True)
