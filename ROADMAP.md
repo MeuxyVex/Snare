@@ -1181,7 +1181,7 @@ runs/<run_id>/
 - **Goal:** A studio's catalogue of what hit them, searchable across runs.
 - **Deliverables:** `signatures/` table in the workspace SQLite index: YARA rules, byte patterns, network IOCs, each with a source run and a notes field; `/signatures` UI page with search and tag filters; `snare match <run_id>` re-runs the local signature set against a new run.
 - **Acceptance:** A YARA rule emitted from run A matches the same region in a replay of run A and in a slightly mutated run A'; the UI lists both hits.
-- **Progress:** P8.10 matches exported file and network indicators against another run's saved timeline. P8.11 adds a durable local catalogue for those exports.
+- **Progress:** P8.10 matches exported file and network indicators against another run's saved timeline. P8.11 adds a durable local catalogue for those exports. P8.12 exposes the catalogue and matching evidence in the dashboard.
 
 ### [ ] P8.9 Reproducible lab image
 - **Depends on:** P1.1, P8.3, P8.2
@@ -1205,11 +1205,12 @@ runs/<run_id>/
 - **Acceptance:** Repeated imports do not duplicate entries. The original export is recoverable byte for byte. Rebuilding the run index preserves the catalogue.
 - **Done:** 2026-12-04, commit `1f2ffbd`. Verified exact byte recovery, note updates, matching from the catalogue, and independence from the rebuildable run index on Python 3.11 and 3.13.
 
-### [~] P8.12 Browse the indicator catalogue and matches in the dashboard
+### [x] P8.12 Browse the indicator catalogue and matches in the dashboard
 
 - **Depends on:** P8.11, P7.6
 - **Deliverables:** Search the saved indicator exports, select a recorded session, and display exact file and network matches with evidence links.
 - **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
+- **Done:** 2026-12-04, commit `a478db9`. Verified search, pagination, and evidence links across saved sessions on Python 3.11 and 3.13 and checked both templates in the wheel.
 
 ---
 
