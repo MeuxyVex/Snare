@@ -640,12 +640,22 @@ runs/<run_id>/
 - **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
 - **Done:** 2026-12-03, commit `1556bf9`. Verified the HTML and API links, time bounds, and an ambiguous join fixture.
 
+---
+
 ### [x] P4.13 Import recorded HTTP transaction metadata
 
 - **Depends on:** P4.6, P4.8, P4.12
 - **Deliverables:** Import Zeek HTTP host, method, status, and body length observations, with outbound host indicators and links to related flow evidence.
 - **Acceptance:** Optional fields and zero-length observations survive conversion. Normalized events contain no credentials, request URIs, or bodies from the input.
 - **Done:** 2026-12-03, commit `2aaea74`. Verified the synthetic HTTP logs, manifest import, and mocked Zeek replay.
+
+---
+
+### [~] P4.14 Replay Suricata from a recorded comparison
+
+- **Depends on:** P2.28, P4.10, P4.12
+- **Deliverables:** Use one Suricata configuration and rules file to inspect both packet captures from a comparison manifest.
+- **Acceptance:** Preview and saved findings agree, Zeek can link matching alerts through Community ID, and a failed replay leaves no published run.
 
 ---
 

@@ -114,10 +114,22 @@ plugins = ["pslist", "dlllist", "vadinfo", "threads"]
 Add the matching `[observed]` and `[observed.memory_dump]` tables and the
 top-level `version` and `metadata` fields. Paths are relative to the
 manifest. Volatility needs local Windows symbols for the capture. Use
-`--config snare.toml` to select configured Volatility and Zeek executables
+`--config snare.toml` to select configured analysis executables
 and `--timeout` to set the wait per invocation. The `--check` option replays
 the inputs and previews the results before saving. An analyzer or parser
 error stops the import before publishing the run.
+
+When both sessions use `pcap`, pass your local Suricata configuration and
+rules to replay both captures with the same settings:
+
+```text
+uv run --locked snare runs import-recording captures.toml --suricata-config suricata.yaml --suricata-rules local.rules --check
+```
+
+Omit the session `eve` paths when using these options. Configure Suricata
+to write alerts to an unthreaded `eve.json` in its default log directory.
+Snare enables Zeek Community ID logging for this replay. Enable Community ID
+in Suricata with seed `0` to match Zeek's default and link alerts to flows.
 
 ## Compare exported file fingerprints
 

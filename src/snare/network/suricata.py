@@ -100,6 +100,44 @@ def import_suricata(
         typer.echo(event.model_dump_json())
 
 
+def suricata_pcap_events(
+    capture: Path,
+    *,
+    engine_config: Path,
+    rules: Path,
+    config: Path | None,
+    timeout: int,
+) -> list[Event]:
+    """Replay one capture and normalize its Suricata alerts."""
+    source = packet_capture(capture)
+    executable = find_analysis_tool("suricata", config)
+    with TemporaryDirectory(prefix="snare-suricata-") as temp:
+        directory = Path(temp)
+        run_tool(
+            [
+                executable,
+                "-r",
+                str(source),
+                "-c",
+                str(engine_config.resolve(strict=True)),
+                "-S",
+                str(rules.resolve(strict=True)),
+                "-l",
+                str(directory),
+                "--init-errors-fatal",
+            ],
+            label="Suricata",
+            timeout=timeout,
+            directory=directory,
+        )
+        eve = directory / "eve.json"
+        if not eve.is_file() or eve.is_symlink():
+            raise ValueError(
+                "Suricata did not write a regular eve.json in its log directory."
+            )
+        return list(rebase_wall_time(eve_events(eve)))
+
+
 def inspect_suricata_pcap(
     capture: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     engine_config: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
@@ -109,33 +147,13 @@ def inspect_suricata_pcap(
 ) -> None:
     """Run Suricata with local rules on a saved capture and print alert events."""
     try:
-        source = packet_capture(capture)
-        executable = find_analysis_tool("suricata", config)
-        with TemporaryDirectory(prefix="snare-suricata-") as temp:
-            directory = Path(temp)
-            run_tool(
-                [
-                    executable,
-                    "-r",
-                    str(source),
-                    "-c",
-                    str(engine_config.resolve(strict=True)),
-                    "-S",
-                    str(rules.resolve(strict=True)),
-                    "-l",
-                    str(directory),
-                    "--init-errors-fatal",
-                ],
-                label="Suricata",
-                timeout=timeout,
-                directory=directory,
-            )
-            eve = directory / "eve.json"
-            if not eve.is_file() or eve.is_symlink():
-                raise ValueError(
-                    "Suricata did not write a regular eve.json in its log directory."
-                )
-            events = list(rebase_wall_time(eve_events(eve)))
+        events = suricata_pcap_events(
+            capture,
+            engine_config=engine_config,
+            rules=rules,
+            config=config,
+            timeout=timeout,
+        )
     except (OSError, OverflowError, ValueError) as error:
         typer.echo(f"Unable to inspect packet capture with Suricata: {error}", err=True)
         raise typer.Exit(1) from error

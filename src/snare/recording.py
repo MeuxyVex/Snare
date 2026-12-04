@@ -3,6 +3,7 @@
 import tomllib
 from collections import Counter
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -24,7 +25,7 @@ from snare.acquisition.volatility import (
 )
 from snare.event_io import rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
-from snare.network.suricata import eve_events
+from snare.network.suricata import eve_events, suricata_pcap_events
 from snare.network.zeek import pcap_events, zeek_events
 from snare.profiles import Profile, load_profile
 from snare.runs import load_run
@@ -56,6 +57,12 @@ class MemoryDump(Artifact):
 class FileHashesExport(Artifact):
     path: NonEmptyStr
     observed_at: AwareDatetime
+
+
+@dataclass(frozen=True)
+class SuricataReplay:
+    engine_config: Path
+    rules: Path
 
 
 class Session(Artifact):
@@ -105,7 +112,12 @@ class Session(Artifact):
         return self
 
     def events(
-        self, directory: Path, *, config: Path | None, timeout: int
+        self,
+        directory: Path,
+        *,
+        config: Path | None,
+        timeout: int,
+        suricata: SuricataReplay | None = None,
     ) -> Iterator[Event]:
         if self.memory_dump is not None:
             plugins = self.memory_plugins()
@@ -122,12 +134,22 @@ class Session(Artifact):
                     directory / path, self.memory_observed_at, plugin
                 )
         if self.pcap is not None:
+            capture = directory / self.pcap
             yield from pcap_events(
-                directory / self.pcap,
+                capture,
                 set(self.guest_ips),
                 config=config,
                 timeout=timeout,
+                community_id=suricata is not None,
             )
+            if suricata is not None:
+                yield from suricata_pcap_events(
+                    capture,
+                    engine_config=suricata.engine_config,
+                    rules=suricata.rules,
+                    config=config,
+                    timeout=timeout,
+                )
         else:
             assert self.conn is not None
             dns = directory / self.dns if self.dns is not None else None
@@ -172,11 +194,21 @@ class Recording(Artifact):
 
 
 def _timeline(
-    session: Session, directory: Path, label: str, *, config: Path | None, timeout: int
+    session: Session,
+    directory: Path,
+    label: str,
+    *,
+    config: Path | None,
+    timeout: int,
+    suricata: SuricataReplay | None,
 ) -> list[Event]:
     try:
         return list(
-            rebase_wall_time(session.events(directory, config=config, timeout=timeout))
+            rebase_wall_time(
+                session.events(
+                    directory, config=config, timeout=timeout, suricata=suricata
+                )
+            )
         )
     except (OSError, OverflowError, ValueError) as error:
         raise ValueError(f"{label} session: {error}") from error
@@ -236,19 +268,53 @@ def import_recording(
     timeout: Annotated[
         int, typer.Option(min=1, max=3600, help="Seconds per offline tool invocation.")
     ] = 300,
+    suricata_config: Annotated[
+        Path | None,
+        typer.Option(exists=True, dir_okay=False, help="Suricata YAML for both PCAPs."),
+    ] = None,
+    suricata_rules: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True, dir_okay=False, help="Local Suricata rules for both PCAPs."
+        ),
+    ] = None,
 ) -> None:
     """Compare recorded memory and network exports and save the observed run."""
+    if (suricata_config is None) != (suricata_rules is None):
+        raise typer.BadParameter(
+            "Pass --suricata-config and --suricata-rules together."
+        )
+    suricata = (
+        SuricataReplay(suricata_config, suricata_rules)
+        if suricata_config is not None and suricata_rules is not None
+        else None
+    )
     try:
         with manifest.open("rb") as stream:
             recording = Recording.model_validate(tomllib.load(stream))
+        if suricata is not None:
+            if recording.baseline.pcap is None:
+                raise ValueError("Suricata replay requires pcap for both sessions.")
+            if recording.baseline.eve is not None:
+                raise ValueError("Choose one Suricata source: replay or EVE logs.")
         folder = manifest.absolute().parent
         metadata = load_run(folder / recording.metadata)
         rules = load_profile(profile) if profile is not None else None
         baseline = _timeline(
-            recording.baseline, folder, "Baseline", config=config, timeout=timeout
+            recording.baseline,
+            folder,
+            "Baseline",
+            config=config,
+            timeout=timeout,
+            suricata=suricata,
         )
         observed = _timeline(
-            recording.observed, folder, "Observed", config=config, timeout=timeout
+            recording.observed,
+            folder,
+            "Observed",
+            config=config,
+            timeout=timeout,
+            suricata=suricata,
         )
         if check:
             preview = _preview(metadata.run_id, baseline, observed, rules)

@@ -1,11 +1,15 @@
 import json
 from pathlib import Path
 from shutil import copyfile
+from typing import Literal
 
 import pytest
 from typer.testing import CliRunner
 
 from snare.cli import app
+from snare.event_io import read_events
+from snare.network.correlation import related_network_events
+from snare.network.suricata import ALERT_KIND
 
 FIXTURE = Path(__file__).parent / "fixtures"
 
@@ -44,11 +48,22 @@ plugins = ["pslist", "threads"]
     return manifest
 
 
-@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize(
+    ("suricata", "failed_tool"),
+    [(False, None), (False, "zeek"), (True, None), (True, "suricata")],
+)
 def test_capture_manifest_replays_offline_before_publishing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    suricata: bool,
+    failed_tool: Literal["zeek", "suricata"] | None,
 ) -> None:
     manifest = _manifest(tmp_path)
+    engine_config = tmp_path / "suricata.yaml"
+    rules = tmp_path / "local rules.rules"
+    if suricata:
+        engine_config.touch()
+        rules.touch()
     config = tmp_path / "snare.toml"
     config.touch()
     run_root = tmp_path / "runs"
@@ -90,15 +105,40 @@ def test_capture_manifest_replays_offline_before_publishing(
                 )
             return (FIXTURE / "memory" / fixture).read_text(encoding="utf-8")
         source = Path(args[2])
-        assert args == ["zeek", "-r", str(source), "LogAscii::use_json=T"]
-        calls.append((source.stem, "zeek"))
-        if source.stem == "observed" and fail:
+        calls.append((source.stem, args[0]))
+        if source.stem == "observed" and args[0] == failed_tool:
             raise ValueError("Simulated failed replay")
-        fixture = "conn-baseline.log" if source.stem == "baseline" else "conn.log"
-        copyfile(FIXTURE / "network" / "zeek" / fixture, directory / "conn.log")
+        if label == "Suricata":
+            assert args == [
+                "suricata",
+                "-r",
+                str(source),
+                "-c",
+                str(engine_config.resolve()),
+                "-S",
+                str(rules.resolve()),
+                "-l",
+                str(directory),
+                "--init-errors-fatal",
+            ]
+            fixture = (
+                "reference.jsonl" if source.stem == "baseline" else "observed.jsonl"
+            )
+            copyfile(FIXTURE / "network" / "suricata" / fixture, directory / "eve.json")
+        else:
+            zeek_args = ["zeek", "-r", str(source), "LogAscii::use_json=T"]
+            if suricata:
+                zeek_args.append("policy/protocols/conn/community-id-logging")
+            assert args == zeek_args
+            fixture = "conn-baseline.log" if source.stem == "baseline" else "conn.log"
+            copyfile(FIXTURE / "network" / "zeek" / fixture, directory / "conn.log")
         return ""
 
-    for module in ("snare.acquisition.volatility", "snare.network.zeek"):
+    for module in (
+        "snare.acquisition.volatility",
+        "snare.network.zeek",
+        "snare.network.suricata",
+    ):
         monkeypatch.setattr(f"{module}.find_analysis_tool", find)
         monkeypatch.setattr(f"{module}.run_tool", replay)
 
@@ -114,16 +154,21 @@ def test_capture_manifest_replays_offline_before_publishing(
         "--timeout",
         "17",
     ]
+    if suricata:
+        args.extend(
+            ["--suricata-config", str(engine_config), "--suricata-rules", str(rules)]
+        )
     preview = runner.invoke(app, [*args, "--check"])
     assert not run_root.exists()
+    tools = ["pslist", "threads", "zeek"]
+    if suricata:
+        tools.append("suricata")
     assert calls == [
-        (side, tool)
-        for side in ("baseline", "observed")
-        for tool in ("pslist", "threads", "zeek")
+        (side, tool) for side in ("baseline", "observed") for tool in tools
     ]
     assert all(not directory.exists() for directory in directories)
     result = runner.invoke(app, args)
-    if fail:
+    if failed_tool is not None:
         for response in (preview, result):
             assert response.exit_code == 1
             assert not response.stdout
@@ -133,10 +178,22 @@ def test_capture_manifest_replays_offline_before_publishing(
         assert preview.exit_code == result.exit_code == 0, result.output
         check = json.loads(preview.stdout)
         assert check["observed"]["events_by_kind"]["memory.thread_snapshot"] == 3
-        findings = json.loads(
-            (Path(result.stdout.strip()) / "findings.json").read_bytes()
-        )
+        run = Path(result.stdout.strip())
+        findings = json.loads((run / "findings.json").read_bytes())
         assert check["findings_by_type"] == {item["type"]: 1 for item in findings}
+        if suricata:
+            assert check["observed"]["events_by_kind"][ALERT_KIND] == 2
+            assert check["findings_by_type"][ALERT_KIND] == 1
+            timeline = run / "timeline.jsonl"
+            alert_index = next(
+                index
+                for index, event in enumerate(read_events(timeline))
+                if event.data.get("signature_id") == 9000002
+            )
+            linked = related_network_events(timeline, alert_index)
+            assert linked is not None and linked.total == 1
+            assert linked.related[0].row.event.kind == "network.flow"
+            assert "community_id" in linked.related[0].matched_by
     assert all(not directory.exists() for directory in directories)
 
 
@@ -149,3 +206,40 @@ def test_capture_manifest_rejects_asymmetric_plugin_coverage(tmp_path: Path) -> 
     reply = CliRunner().invoke(app, ["runs", "import-recording", str(path), "--check"])
     assert reply.exit_code == 1
     assert "same memory inventories" in reply.stderr
+
+
+@pytest.mark.parametrize(
+    ("input_kind", "diagnostic"),
+    [
+        ("config-only", "Pass --suricata-config and --suricata-rules together"),
+        ("zeek-logs", "Suricata replay requires pcap for both sessions"),
+        ("eve-logs", "Choose one Suricata source"),
+    ],
+)
+def test_suricata_replay_rejects_invalid_inputs(
+    tmp_path: Path, input_kind: str, diagnostic: str
+) -> None:
+    manifest = _manifest(tmp_path)
+    inputs = manifest.read_text(encoding="utf-8")
+    if input_kind == "zeek-logs":
+        inputs = inputs.replace("pcap =", "conn =")
+    if input_kind == "eve-logs":
+        inputs = inputs.replace("pcap =", 'eve = "eve.json"\npcap =')
+    manifest.write_text(inputs, encoding="utf-8")
+    config = tmp_path / "suricata.yaml"
+    rules = tmp_path / "local.rules"
+    config.touch()
+    rules.touch()
+    args = [
+        "runs",
+        "import-recording",
+        str(manifest),
+        "--check",
+        "--suricata-config",
+        str(config),
+    ]
+    if input_kind != "config-only":
+        args.extend(["--suricata-rules", str(rules)])
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code != 0
+    assert diagnostic in result.stderr
