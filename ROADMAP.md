@@ -995,6 +995,7 @@ runs/<run_id>/
 - **Goal:** `uv tool install snare` and `docker run snare` both work.
 - **Deliverables:** `pyproject.toml` entry points; `Containerfile` building a rootless OCI image (Python side only; introspection backends run on the host); `snare doctor` prints host readiness (VT-x, IOMMU groups, libvirt reachable, tools on PATH, loldrivers snapshot date); versioning follows SemVer; `CHANGELOG.md` kept per release; GitHub Actions workflow builds wheels + OCI image on tag.
 - **Acceptance:** `snare doctor` on a fresh VM lists each check with pass/fail; a tagged release produces a wheel, an sdist and an image, all signed with `cosign`.
+- **Progress:** P7.22 prepares checksummed Python packages and stages them as CI artifacts for tag and manual workflows.
 
 ### [ ] P7.5 User documentation
 - **Depends on:** P7.4
@@ -1212,11 +1213,12 @@ runs/<run_id>/
 - **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
 - **Done:** 2026-12-04, commit `a478db9`. Verified search, pagination, and evidence links across saved sessions on Python 3.11 and 3.13 and checked both templates in the wheel.
 
-### [~] P7.22 Prepare checksummed Python distribution artifacts
+### [x] P7.22 Prepare checksummed Python distribution artifacts
 
 - **Depends on:** P7.12
 - **Deliverables:** Build the Snare source archive and its wheel, check metadata and release tags, and produce SHA-256 checksums. Expose verified files as workflow artifacts for tagged and manually started CI runs.
 - **Acceptance:** The wheel built from the source archive installs into a separate environment and passes the recorded workflow tests. Local reports, catalogues and run data are excluded from the source archive.
+- **Done:** 2026-12-04, commit `fe9b8de`. Verified the source archive, checksums, tag mismatch, installed wheel on Windows with Python 3.11 and 3.13, and workflow syntax. Hosted execution remains pending.
 
 ---
 
