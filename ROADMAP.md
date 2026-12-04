@@ -592,7 +592,7 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
-- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities.
+- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities. P3.20 exports exact public addresses into the same symbol-map format.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
@@ -721,6 +721,13 @@ runs/<run_id>/
 - **Deliverables:** Read the GUID and age from a native MSF 7 PDB and compare both against a saved PE inspection.
 - **Acceptance:** Match independent of filename, distinguish GUID and age mismatches from unreadable or unsupported inputs, and handle a split stream directory.
 - **Done:** 2026-12-04, commit `388aec5`. Verified valid and unrelated native PDBs built with MSVC, plus synthetic split directories, malformed metadata and GUID or age mismatches.
+
+### [x] P3.20 Export public symbol addresses from a native PDB
+
+- **Depends on:** P3.16, P3.19
+- **Deliverables:** Convert named public addresses from a matching local PDB into a reusable symbol map tied to the inspected image.
+- **Acceptance:** Resolve public names at their exact RVAs, preserve aliases, reject mismatched and address-remapped inputs, and avoid assigning inferred function sizes.
+- **Done:** 2026-12-04, commit `868f1b4`. Matched function and data RVAs against a native MSVC linker map. Synthetic coverage verifies split symbol records, aliases, exact resolution, malformed records and OMAP rejection.
 
 ---
 
