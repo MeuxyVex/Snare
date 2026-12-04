@@ -701,6 +701,12 @@ runs/<run_id>/
 - **Acceptance:** Reject a map from a different PE revision or a range outside the recorded section layout. Preserve unmapped and ambiguous results without inferring a symbol.
 - **Done:** 2026-12-04, commit `1b26995`. Verified offsets, overlap and section boundaries, and mismatched exports with synthetic PE metadata on Python 3.11 and 3.13.
 
+### [~] P3.17 Show recorded symbol candidates beside thread starts
+
+- **Depends on:** P3.16, P6.11, P7.21
+- **Deliverables:** Carry validated symbol maps in PE inspection events and use them to label recorded thread start candidates in the local dashboard and API.
+- **Acceptance:** A matching symbol links to the inspection that carries its map. Conflicting maps and overlapping names produce an ambiguity indication. Replays fingerprint the supplied symbol maps.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

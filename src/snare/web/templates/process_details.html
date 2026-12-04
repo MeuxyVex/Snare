@@ -63,6 +63,12 @@
           {% elif context.ambiguous_pe_section %}
             <span class="muted">Multiple candidate PE images or sections</span>
           {% endif %}
+          {% if context.pe_symbol_candidate %}
+            {% set symbol = context.pe_symbol_candidate %}
+            <a href="/runs/{{ run.run_id }}/timeline?offset={{ symbol.inspection_index }}#event-{{ symbol.inspection_index }}">Candidate symbol <code>{{ symbol.name }}+{{ "0x%x" | format(symbol.offset) }}</code></a>
+          {% elif context.ambiguous_pe_symbol %}
+            <span class="muted">Multiple recorded symbol maps or ranges</span>
+          {% endif %}
           {% if context.module_index is none and context.region_index is none and not context.ambiguous_module and not context.ambiguous_region %}
             <span class="muted">No recorded range covers this address.</span>
           {% endif %}

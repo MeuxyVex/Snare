@@ -73,6 +73,7 @@ class PeInspectionExport(Artifact):
     path: NonEmptyStr
     guest_path: NonEmptyStr
     observed_at: AwareDatetime
+    symbols: NonEmptyStr | None = None
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,11 @@ class Session(Artifact):
             yield f"{side}.file_hashes", directory / self.file_hashes.path
         for index, inspection in enumerate(self.pe_inspections, start=1):
             yield f"{side}.pe_inspections.{index}", directory / inspection.path
+            if inspection.symbols is not None:
+                yield (
+                    f"{side}.pe_inspections.{index}.symbols",
+                    directory / inspection.symbols,
+                )
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
@@ -282,6 +288,9 @@ class Session(Artifact):
                 directory / inspection.path,
                 inspection.guest_path,
                 inspection.observed_at,
+                symbols=directory / inspection.symbols
+                if inspection.symbols is not None
+                else None,
             )
 
 

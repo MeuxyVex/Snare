@@ -12,6 +12,7 @@ from snare.acquisition import CaptureOption, capture_time
 from snare.acquisition.file_hashes import FileFingerprint, file_fingerprint_key
 from snare.models import Event
 from snare.pe import PeImage
+from snare.profiles.symbols import SymbolMap, resolve_symbols
 
 PE_INSPECTION_KIND = "file.pe_inspection"
 
@@ -35,7 +36,15 @@ def recorded_pe_image(event: Event) -> PeImage:
     )
 
 
-def pe_inspection_event(source: Path, guest_path: str, observed_at: datetime) -> Event:
+def recorded_pe_symbols(event: Event) -> SymbolMap | None:
+    raw = event.data.get("symbol_map")
+    return SymbolMap.model_validate(raw) if raw is not None else None
+
+
+def pe_inspection_event(
+    source: Path, guest_path: str, observed_at: datetime, *, symbols: Path | None = None
+) -> Event:
+    current = source
     try:
         inspection = PeImage.model_validate_json(
             source.read_bytes().removeprefix(BOM_UTF8)
@@ -45,10 +54,18 @@ def pe_inspection_event(source: Path, guest_path: str, observed_at: datetime) ->
             sha256=inspection.image.sha256,
             size_bytes=inspection.size_bytes,
         )
+        map_data = {}
+        if symbols is not None:
+            current = symbols
+            mapping = SymbolMap.model_validate_json(
+                symbols.read_bytes().removeprefix(BOM_UTF8)
+            )
+            resolve_symbols(inspection, mapping, [])
+            map_data["symbol_map"] = mapping.model_dump(mode="json")
     except ValidationError as error:
         issue = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(map(str, issue["loc"])) or "document"
-        raise ValueError(f"{source}: {field}: {issue['msg']}") from error
+        raise ValueError(f"{current}: {field}: {issue['msg']}") from error
     return Event(
         t_ns=0,
         wall_time=observed_at.astimezone(UTC),
@@ -57,6 +74,7 @@ def pe_inspection_event(source: Path, guest_path: str, observed_at: datetime) ->
         data={
             **inspection.image.model_dump(mode="json"),
             **fingerprint.model_dump(mode="json", exclude_none=True),
+            **map_data,
             "sections": [
                 section.model_dump(mode="json") for section in inspection.sections
             ],
@@ -70,10 +88,16 @@ def import_pe_inspection(
         str, typer.Option(help="Original absolute Windows file path.")
     ],
     observed_at: CaptureOption,
+    symbols: Annotated[
+        Path | None,
+        typer.Option(exists=True, dir_okay=False, help="Matching symbol map."),
+    ] = None,
 ) -> None:
     """Import the JSON from static inspect-pe as a timeline event."""
     try:
-        event = pe_inspection_event(source, guest_path, capture_time(observed_at))
+        event = pe_inspection_event(
+            source, guest_path, capture_time(observed_at), symbols=symbols
+        )
     except (OSError, ValueError, OverflowError) as error:
         typer.echo(f"Unable to import PE inspection: {error}", err=True)
         raise typer.Exit(1) from error

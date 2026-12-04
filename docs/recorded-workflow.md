@@ -501,6 +501,12 @@ and excludes its end. The map must describe the same PE SHA-256 and every
 range must fit inside one recorded section. The command uses metadata
 already supplied by the analyst.
 
+To retain the map with a saved PE inspection, add `symbols = "symbols.json"`
+to its `[[observed.pe_inspections]]` or `[[baseline.pe_inspections]]` table.
+For a standalone `snare static import-pe` event, pass `--symbols symbols.json`.
+Snare validates the map against the inspection before recording it and
+includes the map in the input fingerprint.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)
@@ -579,6 +585,11 @@ thread view links to the section. This is a candidate based on the recorded
 path and PE layout. File identity and runtime permissions require separate
 memory evidence. Conflicting inspection versions or overlapping sections
 are shown as ambiguous.
+
+If the matching PE inspection carries a symbol map, the thread view can
+show a candidate name and offset, linked to the event that holds the map.
+When saved maps disagree or symbol ranges overlap at the same address,
+the view reports ambiguity.
 
 From a module or VAD row with recorded bounds, open **Thread starts in this
 range** to find recorded start addresses covered by those bounds. The view

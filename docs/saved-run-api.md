@@ -56,6 +56,9 @@ identify ambiguous matches. When a unique module covers the address,
 `pe_section_candidate` gives the inspection's timeline index and the one-based
 section number for a path-based match. `ambiguous_pe_section` is set when
 conflicting PE inspections or overlapping virtual sections prevent a match.
+When a symbol map resolves the relative address, `pe_symbol_candidate`
+reports its name, offset, and the map's inspection index.
+`ambiguous_pe_symbol` signals competing maps or symbol ranges.
 The file view accepts `q` to search paths or digests and `path` to restrict
 results to one exact Windows guest path, with case and slash direction normalized.
 

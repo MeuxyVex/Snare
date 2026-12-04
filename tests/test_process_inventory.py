@@ -142,7 +142,20 @@ def _pe_inspection() -> Event:
 
 
 def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -> None:
-    run = save_run(tmp_path, load_run(METADATA), [*_rows(), _pe_inspection()], [])
+    pe = _pe_inspection()
+    recorded = pe.model_copy(
+        update={
+            "t_ns": 15,
+            "data": {
+                **pe.data,
+                "symbol_map": {
+                    "sha256": "a" * 64,
+                    "symbols": [{"name": "DemoFunction", "rva": 0xFC, "size": 4}],
+                },
+            },
+        }
+    )
+    run = save_run(tmp_path, load_run(METADATA), [*_rows(), pe, recorded], [])
     with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
         api = f"/api/v1/runs/{run.name}/processes"
         result = client.get(api, params={"q": "42", "limit": 1})
@@ -192,10 +205,17 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
             "name": ".text",
             "executable": True,
         }
+        assert context["pe_symbol_candidate"] == {
+            "inspection_index": 15,
+            "name": "DemoFunction",
+            "offset": 3,
+        }
         context_page = client.get(details_path, params={"kind": "threads"})
         assert f"/runs/{run.name}/timeline?offset=2#event-2" in context_page.text
         assert f"/runs/{run.name}/timeline?offset=3#event-3" in context_page.text
         assert f"/runs/{run.name}/timeline/14/pe#section-1" in context_page.text
+        assert "DemoFunction+0x3" in context_page.text
+        assert f"/runs/{run.name}/timeline?offset=15#event-15" in context_page.text
         assert 'id="section-1"' in client.get(f"/runs/{run.name}/timeline/14/pe").text
         assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []
 
@@ -229,6 +249,28 @@ def test_pe_section_lookup_marks_conflicts_and_excludes_raw_padding() -> None:
         locate_pe_sections([context], events)
         assert context.pe_section_candidate is None
         assert context.ambiguous_pe_section
+
+    def with_names(*names: str) -> Event:
+        return image.model_copy(
+            update={
+                "data": {
+                    **image.data,
+                    "symbol_map": {
+                        "sha256": "a" * 64,
+                        "symbols": [
+                            {"name": name, "rva": 0xF0, "size": 16} for name in names
+                        ],
+                    },
+                }
+            }
+        )
+
+    for events in ([with_names("One", "Two")], [with_names("One"), with_names("Two")]):
+        context = initial.model_copy()
+        locate_pe_sections([context], events)
+        assert context.pe_section_candidate is not None
+        assert context.pe_symbol_candidate is None
+        assert context.ambiguous_pe_symbol
 
 
 def test_range_view_requires_matching_owner_and_preserves_thread_indices(

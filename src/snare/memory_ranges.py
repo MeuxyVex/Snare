@@ -8,11 +8,16 @@ from typing import Literal
 from pydantic import JsonValue, ValidationError
 
 from snare.acquisition.file_hashes import file_path_key
-from snare.acquisition.pe_inspections import pe_inspection_key, recorded_pe_image
+from snare.acquisition.pe_inspections import (
+    pe_inspection_key,
+    recorded_pe_image,
+    recorded_pe_symbols,
+)
 from snare.detectors.regions import private_executable_key
 from snare.event_io import TimelineRow
 from snare.models import Artifact, Event
 from snare.pe import PeImage
+from snare.profiles.symbols import RVA_LIMIT, SymbolMap, resolve_symbols
 
 AddressField = Literal["win32_start_address", "start_address"]
 RangeKind = Literal["module", "region"]
@@ -24,6 +29,12 @@ class PeSectionCandidate(Artifact):
     section_number: int
     name: str
     executable: bool
+
+
+class PeSymbolCandidate(Artifact):
+    inspection_index: int
+    name: str
+    offset: int
 
 
 class ThreadStartContext(Artifact):
@@ -38,6 +49,8 @@ class ThreadStartContext(Artifact):
     module_path: str | None = None
     pe_section_candidate: PeSectionCandidate | None = None
     ambiguous_pe_section: bool = False
+    pe_symbol_candidate: PeSymbolCandidate | None = None
+    ambiguous_pe_symbol: bool = False
 
 
 def _address(value: JsonValue) -> int | None:
@@ -135,6 +148,7 @@ def locate_pe_sections(
         return
 
     inspections: dict[str, tuple[int, PeImage] | None] = {}
+    symbol_maps: dict[str, tuple[int, SymbolMap] | None] = {}
     for index, event in enumerate(events):
         fingerprint = pe_inspection_key(event)
         if fingerprint is None:
@@ -152,6 +166,18 @@ def locate_pe_sections(
             previous[1].image != image.image or previous[1].sections != image.sections
         ):
             inspections[path] = None
+        if inspections[path] is None:
+            continue
+        try:
+            mapping = recorded_pe_symbols(event)
+            if mapping is not None:
+                resolve_symbols(image, mapping, [])
+        except ValueError:
+            continue
+        if mapping is not None:
+            recorded = symbol_maps.setdefault(path, (index, mapping))
+            if recorded is not None and recorded[1].ranges() != mapping.ranges():
+                symbol_maps[path] = None
 
     for path, threads in targets.items():
         if path not in inspections:
@@ -179,3 +205,37 @@ def locate_pe_sections(
                 )
             elif len(sections) > 1:
                 context.ambiguous_pe_section = True
+        if inspection is not None and path in symbol_maps:
+            _locate_symbols(threads, inspection[1], symbol_maps[path])
+
+
+def _locate_symbols(
+    threads: list[ThreadStartContext],
+    image: PeImage,
+    recorded: tuple[int, SymbolMap] | None,
+) -> None:
+    candidates = [
+        (context, rva)
+        for context in threads
+        if context.pe_section_candidate is not None
+        and context.module_rva is not None
+        and 0 <= (rva := int(context.module_rva, 16)) < RVA_LIMIT
+    ]
+    if not candidates:
+        return
+    if recorded is None:
+        for context, _ in candidates:
+            context.ambiguous_pe_symbol = True
+        return
+    index, mapping = recorded
+    addresses = resolve_symbols(
+        image, mapping, [rva for _, rva in candidates]
+    ).addresses
+    for (context, _), address in zip(candidates, addresses, strict=True):
+        if address.status == "matched":
+            (symbol,) = address.symbols
+            context.pe_symbol_candidate = PeSymbolCandidate(
+                inspection_index=index, name=symbol.name, offset=symbol.offset
+            )
+        elif address.status == "ambiguous":
+            context.ambiguous_pe_symbol = True

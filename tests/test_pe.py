@@ -169,6 +169,16 @@ def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
     export = tmp_path / "inspection.json"
     export.write_text(inspected.stdout, encoding="utf-8-sig")
     report = PeImage.model_validate_json(inspected.stdout)
+    symbol_map = tmp_path / "symbols.json"
+    symbol_map.write_text(
+        json.dumps(
+            {
+                "sha256": report.image.sha256,
+                "symbols": [{"name": "RecordedFunction", "rva": 4096, "size": 8}],
+            }
+        ),
+        encoding="utf-8",
+    )
     guest_path = "C:/Demo/owned.exe"
     standalone = runner.invoke(
         app,
@@ -180,6 +190,8 @@ def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
             guest_path,
             "--observed-at",
             "2026-11-30T12:00:00.060000Z",
+            "--symbols",
+            str(symbol_map),
         ],
     )
     assert standalone.exit_code == 0, standalone.output
@@ -219,6 +231,7 @@ observed_at = 2026-11-30T12:00:00.060000Z
         + f'''
 [[observed.pe_inspections]]
 path = "inspection.json"
+symbols = "symbols.json"
 guest_path = "{guest_path}"
 observed_at = 2026-11-30T12:00:00.060000Z
 ''',
@@ -234,6 +247,10 @@ observed_at = 2026-11-30T12:00:00.060000Z
     )
     output = tmp_path / "runs"
     assert "baseline.pe_inspections.1" in fingerprint.files
+    assert (
+        fingerprint.files["observed.pe_inspections.1.symbols"]
+        == sha256(symbol_map.read_bytes()).hexdigest()
+    )
     saved = runner.invoke(app, [*args, "--runs-dir", str(output)])
     assert saved.exit_code == 0, saved.output
     timeline = Path(saved.stdout.strip()) / "timeline.jsonl"
@@ -242,6 +259,7 @@ observed_at = 2026-11-30T12:00:00.060000Z
         i for i, event in enumerate(events) if event.kind == "file.pe_inspection"
     )
     assert events[index].data == Event.model_validate_json(standalone.stdout).data
+    assert events[index].data["symbol_map"] == json.loads(symbol_map.read_bytes())
     findings = [
         Finding.model_validate(row)
         for row in json.loads((timeline.parent / "findings.json").read_bytes())
@@ -264,6 +282,16 @@ observed_at = 2026-11-30T12:00:00.060000Z
         assert reverse is not None
         assert index in {match.index for match in reverse.matches}
 
+    original_symbols = symbol_map.read_bytes()
+    symbol_map.write_text(
+        original_symbols.decode().replace(report.image.sha256, "f" * 64)
+    )
+    invalid_mapping = runner.invoke(app, [*args, "--check"])
+    assert (
+        invalid_mapping.exit_code == 1
+        and "differs from the PE inspection" in invalid_mapping.stderr
+    )
+    symbol_map.write_bytes(original_symbols)
     export.write_text(inspected.stdout.replace(report.image.sha256, "invalid"))
     output = tmp_path / "invalid-runs"
     invalid = runner.invoke(app, [*args, "--runs-dir", str(output)])

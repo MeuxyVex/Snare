@@ -32,6 +32,9 @@ class SymbolMap(Artifact):
     sha256: Sha256
     symbols: list[SymbolRange]
 
+    def ranges(self) -> set[tuple[int, int, str]]:
+        return {(row.rva, row.size, row.name) for row in self.symbols}
+
 
 class SymbolLocation(Artifact):
     name: str
@@ -59,8 +62,7 @@ def resolve_symbols(
         raise ValueError("RVAs must be unsigned 32-bit values.")
     requested = sorted(set(rvas))
     matches: dict[int, list[SymbolLocation]] = defaultdict(list)
-    ranges = sorted({(row.rva, row.size, row.name) for row in mapping.symbols})
-    for start, size, name in ranges:
+    for start, size, name in sorted(mapping.ranges()):
         stop = start + size
         containing_sections = [
             section
