@@ -592,7 +592,7 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
-- **Progress:** P3.16 resolves RVAs using a recorded symbol map matched to a PE inspection by SHA-256.
+- **Progress:** P3.16 resolves RVAs using a recorded symbol map matched to a PE inspection by SHA-256. P3.17 shows candidate names and offsets beside saved thread starts.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
@@ -701,11 +701,12 @@ runs/<run_id>/
 - **Acceptance:** Reject a map from a different PE revision or a range outside the recorded section layout. Preserve unmapped and ambiguous results without inferring a symbol.
 - **Done:** 2026-12-04, commit `1b26995`. Verified offsets, overlap and section boundaries, and mismatched exports with synthetic PE metadata on Python 3.11 and 3.13.
 
-### [~] P3.17 Show recorded symbol candidates beside thread starts
+### [x] P3.17 Show recorded symbol candidates beside thread starts
 
 - **Depends on:** P3.16, P6.11, P7.21
 - **Deliverables:** Carry validated symbol maps in PE inspection events and use them to label recorded thread start candidates in the local dashboard and API.
 - **Acceptance:** A matching symbol links to the inspection that carries its map. Conflicting maps and overlapping names produce an ambiguity indication. Replays fingerprint the supplied symbol maps.
+- **Done:** 2026-12-04, commit `141ba1d`. Verified CLI and manifest import, source fingerprints, ambiguity handling, and dashboard and API evidence links on Python 3.11 and 3.13.
 
 ---
 
