@@ -200,6 +200,32 @@ locally to Volatility. A new process appears in the comparison if it was present
 in the observed snapshot and absent from the reference. Both sessions must
 declare the same inventories and matching network input coverage.
 
+### Compare two capture series
+
+To compare multiple snapshots at corresponding points in two sessions, put
+one `memory_series` table per dump in the manifest. Use each receipt's
+`requested_at` for its `observed_at`. Repeat these tables in capture order:
+
+```toml
+[[baseline.memory_series]]
+path = "reference/capture-0001.elf"
+observed_at = 2026-12-04T08:00:00Z
+plugins = ["pslist", "dlllist"]
+
+[[observed.memory_series]]
+path = "observed/capture-0001.elf"
+observed_at = 2026-12-04T09:00:00Z
+plugins = ["pslist", "dlllist"]
+```
+
+Both sessions need the same number of dumps, distinct paths, strictly
+increasing snapshot times, and the same inventories per capture. Omit
+`memory_observed_at` and the single-snapshot memory inputs when using this
+format. The importer keeps all observations in wall-clock order, but compares
+the first observed snapshot with the first reference snapshot, the second
+with the second, and so on. The timeline records the one-based position as
+`capture_index`.
+
 ### Include VM lifecycle events
 
 Add `--event` to `snare vm start`, `pause`, `resume`, `stop`, or `revert`

@@ -20,7 +20,7 @@ from snare.report.html import render_html
 from snare.runs import load_run, save_run
 
 app = typer.Typer(help="Inspect offline JSONL timelines.")
-RevisionIdentity = tuple[str, tuple[str, ...]]
+RevisionIdentity = tuple[str, int | None, tuple[str, ...]]
 ProfileOption = Annotated[
     Path | None,
     typer.Option(exists=True, dir_okay=False, help="Optional YAML profile."),
@@ -53,28 +53,38 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
         yield event
 
 
+def _capture_index(event: Event) -> int | None:
+    value = event.data.get("capture_index")
+    return (
+        value
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0
+        else None
+    )
+
+
 def _recorded_revision(event: Event) -> tuple[RevisionIdentity, str] | None:
     revision = version_key(event) or file_hash_key(event)
     if revision is None:
         return None
     identity, value = revision
-    return (event.kind, identity), value
+    return (event.kind, _capture_index(event), identity), value
 
 
 def findings_with_events(
     baseline: Iterable[Event], observed: Iterable[Event], profile: Profile | None = None
 ) -> Iterator[tuple[int, Finding, Event]]:
-    covered: set[str] = set()
-    reference_vad_images: set[str] = set()
+    covered: set[tuple[str, int | None]] = set()
+    reference_vad_images: set[tuple[str, int | None]] = set()
     reference_revisions: dict[RevisionIdentity, set[str]] = defaultdict(set)
     emitted_revisions: set[tuple[RevisionIdentity, str]] = set()
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
+            capture = _capture_index(event)
             if inventory_key(event) is not None:
-                covered.add(event.kind)
+                covered.add((event.kind, capture))
             if (image := vad_image(event)) is not None:
-                reference_vad_images.add(image)
+                reference_vad_images.add((image, capture))
             if (revision := _recorded_revision(event)) is not None:
                 identity, value = revision
                 reference_revisions[identity].add(value)
@@ -83,10 +93,10 @@ def findings_with_events(
     def analysis_signature(event: Event) -> tuple[str, str, str]:
         key = inventory_key(event)
         if key is not None:
-            return event.source, event.kind, json.dumps(key)
+            return event.source, event.kind, json.dumps((_capture_index(event), key))
         region = private_executable_key(event)
         if region is not None:
-            return event.source, event.kind, json.dumps(region)
+            return event.source, event.kind, json.dumps((_capture_index(event), region))
         flow = upload_key(event)
         if flow is not None:
             return event.source, event.kind, json.dumps(flow)
@@ -98,11 +108,13 @@ def findings_with_events(
     for index, event in indexed_additions(
         reference_events(), observed, signature_for=analysis_signature
     ):
-        if inventory_key(event) is not None and event.kind not in covered:
+        capture = _capture_index(event)
+        if inventory_key(event) is not None and (event.kind, capture) not in covered:
             continue
-        if (region := private_executable_key(event)) is not None and region[
-            0
-        ] not in reference_vad_images:
+        if (region := private_executable_key(event)) is not None and (
+            region[0],
+            capture,
+        ) not in reference_vad_images:
             continue
         if (revision := _recorded_revision(event)) is not None:
             identity, value = revision

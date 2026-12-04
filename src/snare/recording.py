@@ -57,6 +57,10 @@ class MemoryDump(Artifact):
         return self
 
 
+class TimedMemoryDump(MemoryDump):
+    observed_at: AwareDatetime
+
+
 class FileHashesExport(Artifact):
     path: NonEmptyStr
     observed_at: AwareDatetime
@@ -69,7 +73,7 @@ class SuricataReplay:
 
 
 class Session(Artifact):
-    memory_observed_at: AwareDatetime
+    memory_observed_at: AwareDatetime | None = None
     guest_ips: list[IPvAnyAddress] = Field(default_factory=list)
     pslist: NonEmptyStr | None = None
     conn: NonEmptyStr | None = None
@@ -84,6 +88,9 @@ class Session(Artifact):
     eve: NonEmptyStr | None = None
     file_hashes: FileHashesExport | None = None
     memory_dump: MemoryDump | None = None
+    memory_series: (
+        Annotated[tuple[TimedMemoryDump, ...], Field(min_length=1)] | None
+    ) = None
     pcap: NonEmptyStr | None = None
     lifecycle: NonEmptyStr | None = None
 
@@ -95,6 +102,8 @@ class Session(Artifact):
         }
 
     def memory_plugins(self) -> set[InventoryPlugin]:
+        if self.memory_series is not None:
+            return set(self.memory_series[0].plugins)
         if self.memory_dump is not None:
             return set(self.memory_dump.plugins)
         return set(self.memory_exports())
@@ -112,13 +121,46 @@ class Session(Artifact):
                 yield f"{side}.{name}", directory / path
         if self.memory_dump is not None:
             yield f"{side}.memory_dump", directory / self.memory_dump.path
+        for index, capture in enumerate(self.memory_series or (), start=1):
+            yield f"{side}.memory_series.{index}", directory / capture.path
         if self.file_hashes is not None:
             yield f"{side}.file_hashes", directory / self.file_hashes.path
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
-        if self.memory_dump is None and self.pslist is None:
-            raise ValueError("Provide pslist or memory_dump.")
+        if self.memory_series is not None:
+            if (
+                self.memory_dump is not None
+                or self.memory_exports()
+                or self.memory_observed_at is not None
+            ):
+                raise ValueError(
+                    "Provide memory_series on its own, with a time for each dump."
+                )
+            if any(
+                current.observed_at <= earlier.observed_at
+                for earlier, current in zip(self.memory_series, self.memory_series[1:])
+            ):
+                raise ValueError(
+                    "memory_series timestamps must be strictly increasing."
+                )
+            if len({capture.path for capture in self.memory_series}) != len(
+                self.memory_series
+            ):
+                raise ValueError(
+                    "Use a different dump path for each memory_series capture."
+                )
+            if any(
+                set(capture.plugins) != self.memory_plugins()
+                for capture in self.memory_series
+            ):
+                raise ValueError(
+                    "Use the same inventory plugins in each memory_series capture."
+                )
+        elif self.memory_observed_at is None:
+            raise ValueError("Provide memory_observed_at for a single snapshot.")
+        elif self.memory_dump is None and self.pslist is None:
+            raise ValueError("Provide pslist, memory_dump or memory_series.")
         if self.memory_dump is not None and self.memory_exports():
             raise ValueError(
                 "Choose one memory source: memory_dump or Volatility JSON exports."
@@ -152,16 +194,32 @@ class Session(Artifact):
                         f"{lifecycle_path}:{row}: Expected an orchestrator event."
                     )
                 yield event
-        if self.memory_dump is not None:
-            plugins = self.memory_plugins()
+        plugins = tuple(
+            plugin for plugin in INVENTORY_ORDER if plugin in self.memory_plugins()
+        )
+        if self.memory_series is not None:
+            for index, snapshot in enumerate(self.memory_series, start=1):
+                for event in memory_dump_events(
+                    directory / snapshot.path,
+                    snapshot.observed_at,
+                    plugins,
+                    config=config,
+                    timeout=timeout,
+                ):
+                    yield event.model_copy(
+                        update={"data": {**event.data, "capture_index": index}}
+                    )
+        elif self.memory_dump is not None:
+            assert self.memory_observed_at is not None
             yield from memory_dump_events(
                 directory / self.memory_dump.path,
                 self.memory_observed_at,
-                (plugin for plugin in INVENTORY_ORDER if plugin in plugins),
+                plugins,
                 config=config,
                 timeout=timeout,
             )
         else:
+            assert self.memory_observed_at is not None
             for plugin, path in self.memory_exports().items():
                 yield from snapshot_events(
                     directory / path, self.memory_observed_at, plugin
@@ -206,6 +264,12 @@ class Recording(Artifact):
 
     @model_validator(mode="after")
     def check_coverage(self) -> Self:
+        if len(self.baseline.memory_series or ()) != len(
+            self.observed.memory_series or ()
+        ):
+            raise ValueError(
+                "Provide the same number of memory_series captures for both sessions."
+            )
         if self.baseline.memory_plugins() != self.observed.memory_plugins():
             raise ValueError("Provide the same memory inventories for both sessions.")
         for field in (
