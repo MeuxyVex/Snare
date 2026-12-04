@@ -677,6 +677,12 @@ runs/<run_id>/
 - **Acceptance:** File hashes are deduplicated and retain resolvable evidence. Broken file finding references prevent export. Rules match the observed file bytes and exclude a different file.
 - **Done:** 2026-12-04, commit `250756c`. Verified both output formats, evidence validation, and exact matching including an empty file with YARA 4.5.4.
 
+### [~] P3.14 Baseline the saved finding schema
+
+- **Depends on:** P3.12
+- **Deliverables:** Publish and package a versioned finding schema, document the emitted finding types, and provide a structural diff against the published baseline.
+- **Acceptance:** The installed CLI compares the bundled v1 schema with the current model. Annotation-only changes pass. A narrower candidate schema exits nonzero and identifies the changed validation path.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

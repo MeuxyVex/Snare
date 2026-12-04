@@ -17,6 +17,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | `kernel.module_new` | One more occurrence of a named kernel module appeared in a recorded loaded-module inventory. Comparison uses the module name and recorded path. Review the observation with the capture configuration and other evidence. |
 | `module.version_new` | A complete PE product version appears for a named module with known versions in the reference. The match uses scope, process image when available, and module name. The version does not establish binary identity or integrity. |
 | `file.hash_changed` | A captured Windows file path has a SHA-256 value absent from that path in the reference inventory. Path matching treats case and slash direction as equivalent. |
+| `file.pe_sections_changed` | An inspection has added, removed, or changed executable sections relative to a uniquely identified reference image at the same Windows path, PE format, and machine type. The finding lists both file hashes and the changes, and links to the observed inspection. |
 
 Inventory findings are informational. Compare inventories taken at a similar
 point in equivalent sessions. If the reference timeline contains no named rows
@@ -27,3 +28,22 @@ The version rule reports a distinct added version once per module identity.
 
 To inspect the recorded evidence, follow a `timeline#N` reference in an HTML
 report. The number identifies a zero-based row in the observed timeline.
+
+## JSON contract
+
+Each recorded run stores an array of findings in `findings.json`. The
+[v1 schema](../schemas/finding.schema.json) describes one finding. Its
+`target` and nullable `destination` carry details defined by the finding
+type. The type list above describes the values emitted by Snare today.
+
+```sh
+uv run --locked snare schema diff v1 current
+uv run --locked snare schema diff v1 candidate.schema.json
+```
+
+The comparison reports changed JSON Pointers and exits with status 1 when
+there is a structural difference. It ignores documentation annotations and
+ordering of values in `required`, `enum`, and `type` arrays. Structural
+changes require review even when they may preserve compatibility. The check
+compares documents directly, without resolving external references.
+[JSON Schema annotations](https://json-schema.org/understanding-json-schema/reference/annotations)

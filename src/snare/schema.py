@@ -2,6 +2,7 @@
 
 import json
 from enum import StrEnum
+from importlib.resources import files
 from pathlib import Path
 from typing import Annotated
 
@@ -21,8 +22,10 @@ from snare.recording import RecordingPreview
 from snare.report.indicators import RunIndicators
 from snare.run_fingerprint import FingerprintChanges, RunFingerprint
 from snare.run_verification import RunVerification
+from snare.schema_diff import compare_schemas
 
 app = typer.Typer(help="Manage analysis artifact schemas.")
+FINDING_SCHEMA_ID = "https://github.com/MeuxyVex/Snare/schemas/finding/v1"
 
 
 class SchemaName(StrEnum):
@@ -71,6 +74,41 @@ MODELS: dict[SchemaName, type[BaseModel]] = {
 }
 
 
+def _schema(name: SchemaName) -> dict[str, object]:
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **MODELS[name].model_json_schema(
+            mode="validation" if name in DEFAULT_SCHEMAS else "serialization"
+        ),
+    }
+    if name is SchemaName.FINDING:
+        schema["$id"] = FINDING_SCHEMA_ID
+    return schema
+
+
+def _read_schema(source: str) -> object:
+    if source == "current":
+        return _schema(SchemaName.FINDING)
+    if source == "v1":
+        document = files("snare.models").joinpath("finding-v1.schema.json").read_bytes()
+    else:
+        document = Path(source).read_bytes()
+    return json.loads(document)
+
+
+@app.command()
+def diff(reference: str, candidate: str) -> None:
+    """Compare JSON Schema documents, using v1 or current for bundled inputs."""
+    try:
+        changes = compare_schemas(_read_schema(reference), _read_schema(candidate))
+    except (OSError, ValueError, RecursionError) as error:
+        typer.echo(f"Unable to compare schemas: {error}", err=True)
+        raise typer.Exit(2) from error
+    typer.echo(json.dumps({"equal": not changes, "changes": changes}, indent=2))
+    if changes:
+        raise typer.Exit(1)
+
+
 @app.command()
 def export(
     output_dir: Annotated[
@@ -85,12 +123,7 @@ def export(
     output_dir.mkdir(parents=True, exist_ok=True)
     names = kind or DEFAULT_SCHEMAS
     for name in dict.fromkeys(names):
-        schema = {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            **MODELS[name].model_json_schema(
-                mode="validation" if name in DEFAULT_SCHEMAS else "serialization"
-            ),
-        }
+        schema = _schema(name)
         path = output_dir / f"{name}.schema.json"
         path.write_text(
             json.dumps(schema, indent=2, sort_keys=True) + "\n",

@@ -30,6 +30,7 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy --strict
+      - run: uv run --locked snare schema diff v1 current
       - run: uv run --locked pytest
       - name: Build wheel
         run: uv build --wheel
@@ -45,6 +46,7 @@ jobs:
           uv sync --locked --no-install-project --python '${{ matrix.python-version }}'
           uv pip install --python "$env:UV_PROJECT_ENVIRONMENT" --no-deps "$($wheels[0].FullName)"
           uv run --no-sync snare --version
+          uv run --no-sync snare schema diff v1 current
           uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
           $smokeTests = @(
             'tests/test_recorded_workflow.py'
