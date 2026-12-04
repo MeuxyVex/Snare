@@ -5,6 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 from snare.cli import app
+from snare.models import Event
 
 CONFIG = Path(__file__).resolve().parents[1] / "snare.example.toml"
 DOMAIN_ID = "274f0082-179b-4c1d-bd0c-dd5303ef2e80"
@@ -24,15 +25,19 @@ SNAPSHOT = (
     [
         ("status", "normal", [], None),
         ("start", "normal", ["start", "resume"], None),
+        ("start", "event", ["start", "resume"], None),
         ("start", "saved", [], "managed save image"),
         ("start", "wrong-uuid", [], "UUID differ"),
         ("start", "paused-drift", ["start"], "Guest network interface"),
         ("start", "state-race", [], "state changed"),
         ("stop", "normal", ["shutdown"], None),
+        ("stop", "event", ["shutdown"], None),
         ("stop", "already-stopping", [], None),
         ("stop", "timeout", ["shutdown"], "did not reach 'shut off'"),
         ("pause", "normal", ["suspend"], None),
+        ("pause", "event", ["suspend"], None),
         ("resume", "normal", ["resume"], None),
+        ("resume", "event", ["resume"], None),
         ("resume", "paused-drift", [], "Guest network interface"),
     ],
 )
@@ -106,6 +111,8 @@ def test_lifecycle_verifies_the_target_and_transition(
     args = ["vm", action, "--config", str(CONFIG)]
     if action != "status":
         args.extend(["--timeout", "1"])
+        if scenario == "event" or diagnostic:
+            args.append("--event")
     response = CliRunner().invoke(app, args)
     assert [command[0] for command in calls] == mutations
     if diagnostic:
@@ -113,8 +120,25 @@ def test_lifecycle_verifies_the_target_and_transition(
         assert diagnostic in response.stderr
     else:
         assert response.exit_code == 0, response.output
+        data = json.loads(response.stdout)
+        if scenario == "event":
+            event = Event.model_validate_json(response.stdout)
+            assert event.source == "orchestrator"
+            assert event.kind == f"vm.{action}" and event.t_ns > 0
+            assert event.wall_time.utcoffset() is not None
+            assert event.data["guest_uuid"] == DOMAIN_ID
+            assert (
+                event.data["previous_state"]
+                == {
+                    "start": "shut off",
+                    "resume": "paused",
+                    "pause": "running",
+                    "stop": "running",
+                }[action]
+            )
+            data = event.data
         assert (
-            json.loads(response.stdout)["state"]
+            data["state"]
             == {
                 "start": "running",
                 "resume": "running",
@@ -129,6 +153,7 @@ def test_lifecycle_verifies_the_target_and_transition(
     ("scenario", "mutated", "diagnostic"),
     [
         ("normal", True, None),
+        ("event", True, None),
         ("no-authorization", False, "Pass --discard-changes"),
         ("running", False, "must be shut off"),
         ("managed-save", False, "managed save image"),
@@ -205,6 +230,8 @@ def test_restore_only_targets_the_configured_internal_baseline(
     args = ["vm", "revert", "--config", str(CONFIG), "--timeout", "21"]
     if scenario != "no-authorization":
         args.append("--discard-changes")
+    if scenario == "event" or diagnostic:
+        args.append("--event")
     result = CliRunner().invoke(app, args)
     assert len(mutation) == int(mutated)
     if diagnostic:
@@ -214,7 +241,13 @@ def test_restore_only_targets_the_configured_internal_baseline(
             assert not calls
     else:
         assert result.exit_code == 0, result.output
-        assert json.loads(result.stdout) == {
+        data = json.loads(result.stdout)
+        if scenario == "event":
+            event = Event.model_validate_json(result.stdout)
+            assert event.source == "orchestrator" and event.kind == "vm.revert"
+            data = dict(event.data)
+            assert data.pop("previous_state") == "shut off"
+        assert data == {
             "guest": "snare-windows",
             "guest_uuid": DOMAIN_ID,
             "snapshot": "clean",

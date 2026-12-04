@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from snare.acquisition.dump import MemoryCapture
 from snare.cli import app
 from snare.event_io import read_events
+from snare.models import Event
 from snare.runs import load_run
 
 CONFIG = Path(__file__).resolve().parents[1] / "snare.example.toml"
@@ -137,6 +138,8 @@ def test_memory_capture_checks_guest_and_publishes_exclusively(
     ("problem", "diagnostic"),
     [
         ("", ""),
+        ("events", ""),
+        ("invalid-events", ""),
         ("different-guest", "same guest UUID"),
         ("same-dump", "different files"),
         ("overlap", "follow the completed reference capture"),
@@ -195,22 +198,48 @@ def test_prepare_recording_from_memory_capture_receipts(
 
         monkeypatch.setattr(Path, "open", fail_manifest)
 
+    args = [
+        "runs",
+        "prepare-memory-recording",
+        str(reference),
+        str(observed),
+        str(output),
+        "--profile-name",
+        "windows-reference",
+        "--plugin",
+        "pslist",
+    ]
+    if problem in {"events", "invalid-events"}:
+        reference_log = tmp_path / "reference.jsonl"
+        observed_log = tmp_path / "observed.jsonl"
+        event = Event(
+            t_ns=500,
+            wall_time=start - timedelta(seconds=1),
+            source="orchestrator",
+            kind="vm.start",
+            data={"state": "running"},
+        )
+        reference_log.write_text(event.model_dump_json() + "\n", encoding="utf-8-sig")
+        observed_event = event.model_copy(
+            update={
+                "wall_time": second.requested_at - timedelta(seconds=1),
+                "source": "network" if problem == "invalid-events" else "orchestrator",
+            }
+        )
+        observed_log.write_text(
+            observed_event.model_dump_json() + "\n", encoding="utf-8"
+        )
+        args.extend(
+            [
+                "--reference-events",
+                str(reference_log),
+                "--observed-events",
+                str(observed_log),
+            ]
+        )
     runner = CliRunner()
-    reply = runner.invoke(
-        app,
-        [
-            "runs",
-            "prepare-memory-recording",
-            str(reference),
-            str(observed),
-            str(output),
-            "--profile-name",
-            "windows-reference",
-            "--plugin",
-            "pslist",
-        ],
-    )
-    if problem:
+    reply = runner.invoke(app, args)
+    if diagnostic:
         assert reply.exit_code == 1, reply.output
         assert not reply.stdout and diagnostic in reply.stderr
         if problem == "existing":
@@ -242,17 +271,38 @@ def test_prepare_recording_from_memory_capture_receipts(
         "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
     )
     monkeypatch.setattr("snare.acquisition.volatility.run_tool", replay)
-    result = runner.invoke(
-        app,
-        [
-            "runs",
-            "import-recording",
-            str(manifest),
-            "--runs-dir",
-            str(tmp_path / "runs"),
-        ],
-    )
+    args = [
+        "runs",
+        "import-recording",
+        str(manifest),
+        "--runs-dir",
+        str(tmp_path / "runs"),
+    ]
+    if problem == "events":
+        result = runner.invoke(app, [*args, "--fingerprint-inputs"])
+        assert result.exit_code == 0, result.output
+        assert {"baseline.lifecycle", "observed.lifecycle"} <= json.loads(
+            result.stdout
+        )["files"].keys()
+        preview = runner.invoke(app, [*args, "--check"])
+        assert preview.exit_code == 0, preview.output
+        assert json.loads(preview.stdout)["observed"]["events_by_kind"]["vm.start"] == 1
+        seen_dumps.clear()
+    result = runner.invoke(app, args)
+    if problem == "invalid-events":
+        assert (
+            result.exit_code == 1 and "Expected an orchestrator event" in result.stderr
+        )
+        assert not (tmp_path / "runs").exists()
+        return
     assert result.exit_code == 0, result.output
     timeline = list(read_events(Path(result.stdout.strip()) / "timeline.jsonl"))
     assert seen_dumps == [first_dump, second_dump]
-    assert {event.wall_time for event in timeline} == {second.requested_at}
+    if problem == "events":
+        assert [event.source for event in timeline] == ["orchestrator"] + [
+            "process"
+        ] * 3
+        assert timeline[0].t_ns == 0
+        assert all(event.t_ns == 1_000_000_000 for event in timeline[1:])
+    else:
+        assert {event.wall_time for event in timeline} == {second.requested_at}

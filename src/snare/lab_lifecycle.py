@@ -1,8 +1,9 @@
 """Manage the lifecycle of the configured local offline guest."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic, monotonic_ns, sleep
 from typing import Annotated, Literal, NoReturn
 from xml.etree.ElementTree import ParseError
 
@@ -11,10 +12,15 @@ import typer
 from snare.config import load_config
 from snare.external import run_tool
 from snare.lab_preflight import GuestInspection, inspect_guest
+from snare.models import Event
 
 ConfigOption = Annotated[Path, typer.Option("--config", "-c")]
 WaitOption = Annotated[
     int, typer.Option(min=1, max=300, help="Seconds to wait for the requested state.")
+]
+EventOption = Annotated[
+    bool,
+    typer.Option("--event", help="Print the verified action as an Event JSONL row."),
 ]
 
 
@@ -50,8 +56,37 @@ def _lifecycle_error(action: str, error: Exception) -> NoReturn:
     raise typer.Exit(1) from error
 
 
+def _report_action(
+    action: str,
+    guest: str,
+    domain_uuid: str,
+    state: str,
+    *,
+    event: bool,
+    previous_state: str,
+    snapshot: str | None = None,
+) -> None:
+    result = {"guest": guest, "guest_uuid": domain_uuid, "state": state}
+    if snapshot is not None:
+        result["snapshot"] = snapshot
+    if event:
+        typer.echo(
+            Event(
+                t_ns=monotonic_ns(),
+                wall_time=datetime.now(UTC),
+                source="orchestrator",
+                kind=f"vm.{action}",
+                data={**result, "previous_state": previous_state},
+            ).model_dump_json()
+        )
+    else:
+        typer.echo(json.dumps(result))
+
+
 def start_guest(
-    config: ConfigOption = Path("snare.toml"), timeout: WaitOption = 60
+    config: ConfigOption = Path("snare.toml"),
+    timeout: WaitOption = 60,
+    event: EventOption = False,
 ) -> None:
     """Start the verified offline guest and confirm it is running."""
     try:
@@ -86,15 +121,20 @@ def start_guest(
         _wait_for_state(active, domain_uuid, "running", timeout)
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("start", error)
-    typer.echo(
-        json.dumps(
-            {"guest": settings.vm.name, "guest_uuid": domain_uuid, "state": "running"}
-        )
+    _report_action(
+        "start",
+        settings.vm.name,
+        domain_uuid,
+        "running",
+        event=event,
+        previous_state=guest.state,
     )
 
 
 def stop_guest(
-    config: ConfigOption = Path("snare.toml"), timeout: WaitOption = 60
+    config: ConfigOption = Path("snare.toml"),
+    timeout: WaitOption = 60,
+    event: EventOption = False,
 ) -> None:
     """Request a graceful ACPI shutdown and wait for the guest to stop."""
     try:
@@ -111,15 +151,18 @@ def stop_guest(
         _wait_for_state(guest, domain_uuid, "shut off", timeout)
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("stop", error)
-    typer.echo(
-        json.dumps(
-            {"guest": settings.vm.name, "guest_uuid": domain_uuid, "state": "shut off"}
-        )
+    _report_action(
+        "stop",
+        settings.vm.name,
+        domain_uuid,
+        "shut off",
+        event=event,
+        previous_state=state,
     )
 
 
 def _change_execution_state(
-    config: Path, action: Literal["pause", "resume"], timeout: int
+    config: Path, action: Literal["pause", "resume"], timeout: int, *, event: bool
 ) -> None:
     before, after = (
         ("running", "paused") if action == "pause" else ("paused", "running")
@@ -136,25 +179,27 @@ def _change_execution_state(
         _wait_for_state(guest, domain_uuid, after, timeout)
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error(action, error)
-    typer.echo(
-        json.dumps(
-            {"guest": settings.vm.name, "guest_uuid": domain_uuid, "state": after}
-        )
+    _report_action(
+        action, settings.vm.name, domain_uuid, after, event=event, previous_state=before
     )
 
 
 def pause_guest(
-    config: ConfigOption = Path("snare.toml"), timeout: WaitOption = 60
+    config: ConfigOption = Path("snare.toml"),
+    timeout: WaitOption = 60,
+    event: EventOption = False,
 ) -> None:
     """Pause the verified offline guest."""
-    _change_execution_state(config, "pause", timeout)
+    _change_execution_state(config, "pause", timeout, event=event)
 
 
 def resume_guest(
-    config: ConfigOption = Path("snare.toml"), timeout: WaitOption = 60
+    config: ConfigOption = Path("snare.toml"),
+    timeout: WaitOption = 60,
+    event: EventOption = False,
 ) -> None:
     """Recheck the paused guest's isolation and resume it."""
-    _change_execution_state(config, "resume", timeout)
+    _change_execution_state(config, "resume", timeout, event=event)
 
 
 def revert_guest(
@@ -169,6 +214,7 @@ def revert_guest(
         int,
         typer.Option(min=1, max=3600, help="Maximum snapshot restore command time."),
     ] = 300,
+    event: EventOption = False,
 ) -> None:
     """Restore the configured internal baseline while the guest is shut off."""
     if not discard_changes:
@@ -212,13 +258,12 @@ def revert_guest(
             ) from error
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("restore", error)
-    typer.echo(
-        json.dumps(
-            {
-                "guest": settings.vm.name,
-                "guest_uuid": domain_uuid,
-                "snapshot": snapshot,
-                "state": "shut off",
-            }
-        )
+    _report_action(
+        "revert",
+        settings.vm.name,
+        domain_uuid,
+        "shut off",
+        event=event,
+        previous_state=guest.state,
+        snapshot=snapshot,
     )

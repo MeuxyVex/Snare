@@ -59,6 +59,22 @@ def prepare_memory_recording(
             help="Inventory for both dumps. Repeat as needed, including pslist."
         ),
     ] = None,
+    reference_events: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            help="Lifecycle JSONL from the reference session.",
+        ),
+    ] = None,
+    observed_events: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            help="Lifecycle JSONL from the observed session.",
+        ),
+    ] = None,
 ) -> None:
     """Prepare the manifest and metadata for two disconnected guest captures."""
     try:
@@ -88,19 +104,22 @@ def prepare_memory_recording(
         )
         directory = output.absolute()
         lines = ["version = 1", 'metadata = "metadata.json"']
-        for side, capture, dump in (
-            ("baseline", first, reference_dump),
-            ("observed", second, observed_dump),
+        for side, capture, dump, lifecycle in (
+            ("baseline", first, reference_dump, reference_events),
+            ("observed", second, observed_dump, observed_events),
         ):
             time = capture.requested_at.astimezone(UTC).isoformat()
             serialized_path = json.dumps(
                 _dump_reference(dump, directory), ensure_ascii=False
             )
+            lines.extend(["", f"[{side}]", f"memory_observed_at = {time}"])
+            if lifecycle is not None:
+                log = json.dumps(
+                    _dump_reference(lifecycle.absolute(), directory), ensure_ascii=False
+                )
+                lines.append(f"lifecycle = {log}")
             lines.extend(
                 [
-                    "",
-                    f"[{side}]",
-                    f"memory_observed_at = {time}",
                     "",
                     f"[{side}.memory_dump]",
                     f"path = {serialized_path}",

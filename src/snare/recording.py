@@ -25,7 +25,7 @@ from snare.acquisition.volatility import (
     memory_dump_events,
     snapshot_events,
 )
-from snare.event_io import rebase_wall_time
+from snare.event_io import read_events, rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
 from snare.network.suricata import eve_events, suricata_pcap_events
 from snare.network.zeek import pcap_events, zeek_events
@@ -85,6 +85,7 @@ class Session(Artifact):
     file_hashes: FileHashesExport | None = None
     memory_dump: MemoryDump | None = None
     pcap: NonEmptyStr | None = None
+    lifecycle: NonEmptyStr | None = None
 
     def memory_exports(self) -> dict[InventoryPlugin, str]:
         return {
@@ -106,7 +107,7 @@ class Session(Artifact):
         """Identify the files this session asks its analyzers to read."""
         for plugin, path in self.memory_exports().items():
             yield f"{side}.{plugin}", directory / path
-        for name in ("pcap", "conn", "dns", "ssl", "http", "eve"):
+        for name in ("pcap", "conn", "dns", "ssl", "http", "eve", "lifecycle"):
             if isinstance(path := getattr(self, name), str):
                 yield f"{side}.{name}", directory / path
         if self.memory_dump is not None:
@@ -143,6 +144,14 @@ class Session(Artifact):
         timeout: int,
         suricata: SuricataReplay | None = None,
     ) -> Iterator[Event]:
+        if self.lifecycle is not None:
+            lifecycle_path = directory / self.lifecycle
+            for row, event in enumerate(read_events(lifecycle_path), start=1):
+                if event.source != "orchestrator":
+                    raise ValueError(
+                        f"{lifecycle_path}:{row}: Expected an orchestrator event."
+                    )
+                yield event
         if self.memory_dump is not None:
             plugins = self.memory_plugins()
             yield from memory_dump_events(
@@ -207,6 +216,7 @@ class Recording(Artifact):
             "http",
             "eve",
             "file_hashes",
+            "lifecycle",
         ):
             if (getattr(self.baseline, field) is None) != (
                 getattr(self.observed, field) is None

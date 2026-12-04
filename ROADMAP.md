@@ -190,7 +190,7 @@ runs/<run_id>/
 - **Goal:** Drive the VM lifecycle.
 - **Deliverables:** `src/snare/orchestrator/vm.py` (libvirt-python): `revert(snapshot)`, `start()`, `pause()`, `resume()`, `stop()`, `state()`. CLI: `snare vm revert|start|stop|status`. Every action writes an `orchestrator` Event.
 - **Acceptance:** Tests with a mocked libvirt connection; manual test log in the PR showing revert → start → stop.
-- **Progress:** P1.11 and P1.12 implement checked start, graceful stop, status, revert, pause and resume for the offline lab. Run events and live verification remain open.
+- **Progress:** P1.11 and P1.12 implement checked start, graceful stop, status, revert, pause and resume for the offline lab. P1.13 exports confirmed actions for the recorded run timeline. Live verification remains open.
 
 ### [ ] P1.5 Sample delivery without a guest agent
 - **Depends on:** P1.4
@@ -255,6 +255,14 @@ runs/<run_id>/
 - **Deliverables:** Add checked pause, resume, and restoration of the configured powered-off internal snapshot.
 - **Acceptance:** Restore requires explicit authorization to discard guest changes, only targets the configured UUID and snapshot, and verifies the post-restore snapshot and state. Pause and resume recheck the requested transition on the same guest.
 - **Done:** 2026-12-04, commit `20c9bc7`. Tested simulated restore, pause, resume, and rejection paths. P1.4 tracks the live sequence.
+
+---
+
+### [~] P1.13 Record VM lifecycle evidence
+
+- **Depends on:** P1.11, P1.12, P2.31
+- **Deliverables:** Export confirmed VM actions as orchestrator events and import the logs with paired memory captures.
+- **Acceptance:** Failed actions emit no success event. Checked and saved timelines include the same lifecycle events in wall-clock order and fingerprinting covers the source logs.
 
 ---
 
@@ -545,6 +553,7 @@ runs/<run_id>/
 - **Goal:** One ordered stream of everything that happened.
 - **Deliverables:** `src/snare/timeline/build.py`: merge `orchestrator`, `process` (from Volatility pslist deltas), `memory` (dumps, new regions, hook sites), `network` (from PCAP: TCP/UDP flows, DNS queries, TLS handshakes) and `analyst` events into `timeline.jsonl`, sorted by `t_ns` (host monotonic). Guest-time events are translated with the clock offset recorded at snapshot start.
 - **Acceptance:** The demo cheat run's timeline contains, in order: VM revert → start → game pid seen → cheat loader pid → first `access.cross_process` → `hook.inline`.
+- **Progress:** P1.13 adds recorded lifecycle observations to comparisons ordered by host wall time.
 
 ### [ ] P3.5 Analyst markers
 - **Depends on:** P3.4

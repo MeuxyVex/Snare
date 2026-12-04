@@ -200,6 +200,29 @@ locally to Volatility. A new process appears in the comparison if it was present
 in the observed snapshot and absent from the reference. Both sessions must
 declare the same inventories and matching network input coverage.
 
+### Include VM lifecycle events
+
+Add `--event` to `snare vm start`, `pause`, `resume`, `stop`, or `revert`
+to print a single JSONL row after the action is confirmed. Keep one log per
+session. For example, start an already prepared, powered-off lab guest and
+append its event to the reference log:
+
+```sh
+uv run --locked snare vm start --config snare.toml --event >> /path/to/lab/reference.jsonl
+```
+
+Keep each log on the same host and boot so the monotonic timestamps are
+comparable. Add `--reference-events /path/to/lab/reference.jsonl` and
+`--observed-events /path/to/lab/observed.jsonl` to
+`runs prepare-memory-recording`. For a hand-written manifest, add a
+`lifecycle = "reference.jsonl"` path in `[baseline]` and a corresponding
+path in `[observed]`.
+
+The importer orders the lifecycle events and memory or network observations
+by wall time. The saved timeline can be filtered by the **Orchestrator**
+source. The capture receipts still determine the window in the generated run
+metadata.
+
 ### Verify comparison inputs
 
 Create a fingerprint before copying a recording to another host. Snare prints
