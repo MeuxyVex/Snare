@@ -774,7 +774,7 @@ runs/<run_id>/
 - **Deliverables:** Report section "Network": flow table, DNS queries, HTTP(S) targets with JA3/JA4, Suricata alerts, suspicious uploads; each row links to the right offset in the PCAP via `rawshark` filter.
 - **Acceptance:** The demo report's network section is non-empty for a cheat run, empty for a cut-mode baseline.
 - **Progress:** P4.17 adds outbound indicators and recorded alerts to the standalone report with links to the normalized timeline. P4.15 adds exact frame filters for alerts with packet numbers. P4.18 adds conversation filters for events with complete TCP or UDP tuples.
-- **Flow volumes:** P4.19 shows the outbound bytes reported for each displayed destination and how many flows contributed to the total.
+- **Flow volumes:** P4.19 shows the outbound bytes reported for each displayed destination and how many flows contributed to the total. P4.22 lists individual flows and links their endpoints and byte counts to the recorded evidence.
 
 ### [x] P4.6 Import recorded Zeek telemetry
 - **Depends on:** P0.3, P2.10
@@ -902,6 +902,13 @@ runs/<run_id>/
 - **Acceptance:** The Linux CI step runs Zeek without network access and checks the flow, DNS response, HTTP transaction, file metadata and connection identifiers.
 - **Implemented:** 2026-12-04, commit `657126b`. Validated the generated capture and its Community IDs with Suricata 8.0.8, and checked the CI wrapper's Bash syntax.
 - **Verification pending:** First Linux CI run with the pinned Zeek image. The local Windows host has no installed WSL distribution or Docker runtime.
+
+### [x] P4.22 Show recorded flows in HTML reports
+
+- **Depends on:** P4.17, P4.18, P4.19
+- **Deliverables:** Add a bounded flow table with endpoints, direction, transport, recorded byte counts and links to evidence.
+- **Acceptance:** Inbound and unknown-direction flows remain visible, zero and unavailable counts are distinct, and a complete TCP or UDP tuple links to a usable conversation filter.
+- **Done:** 2026-12-04, commit `084601c`. Verified reports from synthetic recordings, IPv6 and incomplete tuples, measured zeros, truncation and evidence anchors, and report rendering at desktop and narrow widths.
 
 ---
 
