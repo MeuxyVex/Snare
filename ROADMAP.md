@@ -751,7 +751,7 @@ runs/<run_id>/
 - **Goal:** Structured protocol logs out of every PCAP.
 - **Deliverables:** `src/snare/network/zeek.py`: run Zeek offline against `network/capture.pcapng`, parse `conn.log`, `dns.log`, `http.log`, `ssl.log`, `files.log` into Events (`source=network`); emit findings for suspicious uploads (`network.suspicious_upload`: outbound bytes > 1 MB to a non-CDN destination within 60 s of process start).
 - **Acceptance:** Sample PCAPs in `tests/fixtures/network/` produce the recorded Events; the upload rule matches the staged fixture, not the baseline browsing fixture.
-- **Progress:** Imports cover connection, DNS, HTTP, TLS and file logs. P4.16 links file observations to their recorded connections. Validation with a real Zeek replay remains open.
+- **Progress:** Imports cover connection, DNS, HTTP, TLS and file logs. P4.16 links file observations to their recorded connections. The Linux CI replay in P4.21 is ready for its first run.
 
 ### [~] P4.3 Suricata integration
 - **Depends on:** P4.2
@@ -894,6 +894,14 @@ runs/<run_id>/
 - **Deliverables:** Normalize TLS observations and their JA3, JA3S and JA4 fingerprints from recorded EVE logs and Suricata PCAP replay.
 - **Acceptance:** Preserve TCP endpoints and Community ID, classify direction using the guest addresses, and include outbound fingerprint evidence in saved indicators and reports.
 - **Done:** 2026-12-04, commit `95b6abd`. Suricata 8.0.8 computed JA3, JA3S and JA4 from a generated TLS 1.2 capture. Verified report and indicator links with a recorded EVE fixture.
+
+### [~] P4.21 Exercise Zeek offline replay in Linux CI
+
+- **Depends on:** P4.8, P4.12, P4.16
+- **Deliverables:** Generate a benign PCAP at test time, replay it with an official Zeek build, and check the normalized logs through Snare's CLI.
+- **Acceptance:** The Linux CI step runs Zeek without network access and checks the flow, DNS response, HTTP transaction, file metadata and connection identifiers.
+- **Implemented:** 2026-12-04, commit `657126b`. Validated the generated capture and its Community IDs with Suricata 8.0.8, and checked the CI wrapper's Bash syntax.
+- **Verification pending:** First Linux CI run with the pinned Zeek image. The local Windows host has no installed WSL distribution or Docker runtime.
 
 ---
 
