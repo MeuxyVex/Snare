@@ -7,6 +7,7 @@ from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
 import typer
 
+from snare.acquisition.dump import capture_memory_command
 from snare.lab_baseline import check_baseline
 from snare.lab_preflight import preflight
 from snare.vm_isolation import GUEST_NAME_PATTERN, check_xml
@@ -15,6 +16,7 @@ app = typer.Typer(help="Prepare an offline virtual machine definition.")
 app.command("check-xml")(check_xml)
 app.command("preflight")(preflight)
 app.command("check-baseline")(check_baseline)
+app.command("capture-memory")(capture_memory_command)
 
 
 def host_path(value: str) -> str:

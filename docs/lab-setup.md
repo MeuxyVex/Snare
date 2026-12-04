@@ -225,6 +225,27 @@ verify that the guest can actually restore. The
 [libvirt snapshot format](https://libvirt.org/formatsnapshot.html) documents
 the fields used by the check.
 
+## Capture guest memory on demand
+
+On the Linux lab host, start the disposable offline guest and capture to an
+existing local directory with space for the guest memory and permission to
+write through libvirt. Use a fresh filename on a filesystem that supports
+hard links.
+
+```sh
+uv run --locked snare vm capture-memory /path/to/lab/reference.elf --config snare.toml
+```
+
+Snare checks the saved and active guest definitions and baseline snapshot
+against the offline policy, then captures by the verified domain UUID.
+Libvirt can pause the guest during the memory-only dump. Snare checks for
+the running state before publishing the ELF file. The JSON result includes
+`requested_at`, which you can use as the capture timestamp in the recorded
+comparison manifest, and `duration_seconds`, the total dump command time.
+Measure guest downtime separately during lab validation. If the capture fails
+or times out, check the running state and libvirt job before retrying.
+[libvirt dump command](https://www.libvirt.org/manpages/virsh.html#dump)
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),

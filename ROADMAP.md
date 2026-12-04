@@ -454,6 +454,14 @@ runs/<run_id>/
 
 ---
 
+### [~] P2.29 Acquire an on-demand dump of the isolated lab guest
+
+- **Depends on:** P1.9, P2.28
+- **Deliverables:** A CLI command captures memory from the explicitly configured offline guest and supplies a capture timestamp for the comparison manifest.
+- **Acceptance:** The capture runs only after the saved and active guest checks pass. A completed ELF dump is published without replacing existing evidence. Tests verify error handling and the post-capture guest state.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution
