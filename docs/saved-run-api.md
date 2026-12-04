@@ -51,7 +51,11 @@ For process detail, select `kind=modules`, `kind=regions`, or `kind=threads`. It
 matching observations, and each returned item includes its original timeline index.
 For `kind=threads`, `thread_context` maps each thread's timeline index to
 the recorded address and available module or region indices. Overlap flags
-identify ambiguous matches.
+identify ambiguous matches. When a unique module covers the address,
+`module_rva` gives the relative address as hexadecimal. A
+`pe_section_candidate` gives the inspection's timeline index and the one-based
+section number for a path-based match. `ambiguous_pe_section` is set when
+conflicting PE inspections or overlapping virtual sections prevent a match.
 The file view accepts `q` to search paths or digests and `path` to restrict
 results to one exact Windows guest path, with case and slash direction normalized.
 

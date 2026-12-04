@@ -24,7 +24,7 @@
       </tr></thead>
       <tbody>
       {% for section in inspection.sections %}
-        <tr>
+        <tr id="section-{{ loop.index }}">
           <th scope="row">{{ loop.index }} · <code>{{ section.name or "Unnamed" }}</code></th>
           <td>{{ "Yes" if section.executable else "No" }}</td>
           <td><code>0x{{ "%08X" | format(section.rva) }}</code></td>

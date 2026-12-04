@@ -12,6 +12,7 @@ from snare.event_io import TimelineRow, read_events, read_timeline_page
 from snare.memory_ranges import (
     AddressField,
     ThreadStartContext,
+    locate_pe_sections,
     recorded_memory_range,
     recorded_thread_start,
     resolve_thread_starts,
@@ -218,6 +219,7 @@ def process_details(
     thread_context = {}
     if kind == "threads" and results:
         thread_context = resolve_thread_starts(results, _process_ranges(path, process))
+        locate_pe_sections(thread_context.values(), read_events(path))
     return ProcessDetails(
         process=process,
         kind=kind,

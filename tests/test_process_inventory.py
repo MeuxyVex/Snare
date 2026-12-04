@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import JsonValue
 
 from snare.detectors.offline import classify
+from snare.memory_ranges import ThreadStartContext, locate_pe_sections
 from snare.models import Event
 from snare.process_inventory import ProcessPage, process_page
 from snare.runs import load_run, save_run
@@ -20,7 +21,13 @@ def _rows() -> list[Event]:
         (
             0,
             "memory.module_snapshot",
-            {"pid": 42, "image": "demogame.exe", "base": "0x500", "size": 256},
+            {
+                "pid": 42,
+                "image": "demogame.exe",
+                "base": "0x500",
+                "size": 256,
+                "path": "C:/Demo/Game.exe",
+            },
         ),
         (
             0,
@@ -104,8 +111,38 @@ def test_process_inventory_scopes_observations_to_one_snapshot() -> None:
     assert duplicate_a.regions is None
 
 
+def _pe_inspection() -> Event:
+    return Event(
+        source="analyst",
+        kind="file.pe_inspection",
+        t_ns=14,
+        wall_time=datetime(2026, 11, 30, 12, tzinfo=UTC),
+        data={
+            "path": r"C:\DEMO\GAME.EXE",
+            "format": "PE32+",
+            "machine": 0x8664,
+            "entry_point_rva": 0xF0,
+            "sha256": "a" * 64,
+            "size_bytes": 1024,
+            "sections": [
+                {
+                    "name": ".text",
+                    "name_hex": "2e74657874",
+                    "rva": 0xF0,
+                    "virtual_size": 16,
+                    "raw_offset": 512,
+                    "raw_size": 512,
+                    "characteristics": 0x60000020,
+                    "executable": True,
+                    "raw_sha256": "b" * 64,
+                }
+            ],
+        },
+    )
+
+
 def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -> None:
-    run = save_run(tmp_path, load_run(METADATA), _rows(), [])
+    run = save_run(tmp_path, load_run(METADATA), [*_rows(), _pe_inspection()], [])
     with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
         api = f"/api/v1/runs/{run.name}/processes"
         result = client.get(api, params={"q": "42", "limit": 1})
@@ -148,10 +185,50 @@ def test_process_inventory_is_searchable_and_links_to_evidence(tmp_path: Path) -
         assert context["address_field"] == "win32_start_address"
         assert context["module_index"] == 2 and context["region_index"] == 3
         assert not context["ambiguous_module"]
+        assert context["module_rva"] == "0xff"
+        assert context["pe_section_candidate"] == {
+            "inspection_index": 14,
+            "section_number": 1,
+            "name": ".text",
+            "executable": True,
+        }
         context_page = client.get(details_path, params={"kind": "threads"})
         assert f"/runs/{run.name}/timeline?offset=2#event-2" in context_page.text
         assert f"/runs/{run.name}/timeline?offset=3#event-3" in context_page.text
+        assert f"/runs/{run.name}/timeline/14/pe#section-1" in context_page.text
+        assert 'id="section-1"' in client.get(f"/runs/{run.name}/timeline/14/pe").text
         assert client.get(f"{api}/8", params={"kind": "threads"}).json()["items"] == []
+
+
+def test_pe_section_lookup_marks_conflicts_and_excludes_raw_padding() -> None:
+    image = _pe_inspection()
+    initial = ThreadStartContext(
+        address="0x5ff",
+        address_field="win32_start_address",
+        module_index=2,
+        region_index=None,
+        ambiguous_module=False,
+        ambiguous_region=False,
+        module_rva="0xff",
+        module_path="C:/Demo/Game.exe",
+    )
+    padding = initial.model_copy(update={"module_rva": "0x100"})
+    unrelated = initial.model_copy(update={"module_path": "C:/Other/Game.exe"})
+    locate_pe_sections([padding, unrelated], [image])
+    assert padding.pe_section_candidate is None
+    assert unrelated.pe_section_candidate is None
+
+    conflicting = image.model_copy(update={"data": {**image.data, "sha256": "c" * 64}})
+    duplicate_sections = image.data["sections"]
+    assert isinstance(duplicate_sections, list)
+    overlapping = image.model_copy(
+        update={"data": {**image.data, "sections": duplicate_sections * 2}}
+    )
+    for events in ([image, conflicting], [overlapping]):
+        context = initial.model_copy()
+        locate_pe_sections([context], events)
+        assert context.pe_section_candidate is None
+        assert context.ambiguous_pe_section
 
 
 def test_range_view_requires_matching_owner_and_preserves_thread_indices(

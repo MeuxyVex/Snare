@@ -43,6 +43,7 @@
       {% if row.index in details.thread_context %}
         {% set context = details.thread_context[row.index] %}
         <p class="muted">{{ "Win32 start" if context.address_field == "win32_start_address" else "Recorded start" }} <code>{{ context.address }}</code></p>
+        {% if context.module_rva is not none %}<p>Module RVA <code>{{ context.module_rva }}</code></p>{% endif %}
         {% if context.private_executable_region %}<p>Recorded start in a private executable region</p>{% endif %}
         <nav class="links" aria-label="Thread start evidence">
           {% for label, index, ambiguous in [
@@ -55,6 +56,13 @@
               <span class="muted">Multiple matching {{ label | lower }} rows</span>
             {% endif %}
           {% endfor %}
+          {% if context.pe_section_candidate %}
+            {% set section = context.pe_section_candidate %}
+            <a href="/runs/{{ run.run_id }}/timeline/{{ section.inspection_index }}/pe#section-{{ section.section_number }}">Candidate PE section {{ section.name or section.section_number }}</a>
+            <span class="muted">Matched by path · {{ "Executable" if section.executable else "Non-executable" }} on disk</span>
+          {% elif context.ambiguous_pe_section %}
+            <span class="muted">Multiple candidate PE images or sections</span>
+          {% endif %}
           {% if context.module_index is none and context.region_index is none and not context.ambiguous_module and not context.ambiguous_region %}
             <span class="muted">No recorded range covers this address.</span>
           {% endif %}

@@ -498,6 +498,13 @@ The thread view links the Win32 start address, or the recorded native start
 address when the Win32 value is unavailable, to module and VAD rows for that
 process. It highlights linked private executable regions and shows overlapping
 ranges as ambiguous. Interpret each address using the saved capture evidence.
+When a unique module covers the address, Snare shows its RVA. If a saved PE
+inspection has the same Windows path and one section covers that RVA, the
+thread view links to the section. This is a candidate based on the recorded
+path and PE layout. File identity and runtime permissions require separate
+memory evidence. Conflicting inspection versions or overlapping sections
+are shown as ambiguous.
+
 From a module or VAD row with recorded bounds, open **Thread starts in this
 range** to find recorded start addresses covered by those bounds. The view
 requires a unique matching owner in the same snapshot. The dashboard report

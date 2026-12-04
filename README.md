@@ -323,6 +323,8 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Import PE inspections into recorded sessions and find file and network evidence with the same SHA-256.
   - [x] Report executable section changes between recorded PE inspections of the same guest file.
   - [x] Browse recorded PE section details from the dashboard timeline or from a loaded module's path.
+  - [x] Locate a recorded thread start in a module and link to the candidate section in a saved PE inspection.
+  - [x] Link recorded thread starts to candidate PE sections by module path and relative address.
   - [x] Browse recorded file fingerprints and look them up from a process module by its path.
   - [x] Compare saved file fingerprints across runs and open the original evidence on each side.
   - [x] Find matching SHA-256 observations across Zeek and the guest file inventory in a saved run.
