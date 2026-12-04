@@ -1,4 +1,5 @@
 import json
+import struct
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ CORE = (
     + b"\0" * 12
     + b"\x40\x00\x38\x00\x01\x00"
     + b"\0" * 6
-    + b"\0" * 56
+    + struct.pack("<II6Q", 1, 0, 120, 0, 0, 9, 9, 1)
     + b"synthetic"
 )
 
@@ -42,6 +43,8 @@ CORE = (
         ("invalid", "64-bit x86 ELF"),
         ("partial", "before retrying"),
         ("truncated", "incomplete program header table"),
+        ("truncated-segment", "segment extends beyond the end of the file"),
+        ("note-only", "no file-backed memory segment"),
         ("race", "destination already exists"),
     ],
 )
@@ -82,7 +85,12 @@ def test_memory_capture_checks_guest_and_publishes_exclusively(
         if problem in ("invalid", "partial"):
             stage.write_bytes(b"partial")
         else:
-            stage.write_bytes(CORE[:80] if problem == "truncated" else CORE)
+            data = {
+                "truncated": CORE[:80],
+                "truncated-segment": CORE[:-1],
+                "note-only": CORE[:64] + b"\x04" + CORE[65:],
+            }.get(problem, CORE)
+            stage.write_bytes(data)
         if problem == "partial":
             raise ValueError("Simulated timeout.")
         if problem == "race":

@@ -268,6 +268,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Capture an on-demand memory-only ELF dump from the isolated Linux lab guest. The capture command is covered by simulated libvirt tests.
   - [x] Compare two memory captures from a disconnected guest without a network capture.
   - [x] Generate a comparison manifest from the results of two lab memory captures.
+  - [x] Check that Volatility can read a saved Windows dump before importing inventories.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.

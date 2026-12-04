@@ -20,7 +20,7 @@ from pydantic import (
 
 from snare.acquisition import CaptureOption, capture_time
 from snare.external import find_analysis_tool, run_tool
-from snare.models import Event, EventSource, NonEmptyStr
+from snare.models import Artifact, Event, EventSource, NonEmptyStr
 
 app = typer.Typer(help="Import recorded memory analysis metadata.")
 ProcessId = Annotated[int, Field(strict=True, ge=0)]
@@ -30,6 +30,7 @@ Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal[
     "pslist", "dlllist", "modules", "threads", "vadinfo", "verinfo"
 ]
+DumpPlugin = InventoryPlugin | Literal["info"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
@@ -38,6 +39,26 @@ class SnapshotRow(BaseModel):
     children: list[object] = Field(
         default_factory=list, max_length=0, alias="__children"
     )
+
+
+class InfoRow(SnapshotRow):
+    variable: NonEmptyStr = Field(alias="Variable")
+    value: str | None = Field(alias="Value")
+
+
+class WindowsDumpInfo(Artifact):
+    major_version: Annotated[int, Field(gt=0)]
+    minor_version: Annotated[int, Field(ge=0)]
+    machine: Annotated[int, Field(gt=0, le=65535)]
+    architecture: Literal["x86", "x64", "arm64", "unknown"]
+
+
+INFO_ROWS = TypeAdapter(list[InfoRow])
+MACHINE_ARCHITECTURES: dict[int, Literal["x86", "x64", "arm64"]] = {
+    0x014C: "x86",
+    0x8664: "x64",
+    0xAA64: "arm64",
+}
 
 
 class ProcessRow(SnapshotRow):
@@ -311,6 +332,35 @@ def import_threads(source: SnapshotOption, observed_at: CaptureOption) -> None:
     _print_inventory(source, observed_at, "threads")
 
 
+def _dump_source(dump: Path) -> Path:
+    source = dump.resolve(strict=True)
+    if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
+        raise ValueError("Expected a saved .dmp, .raw, .elf, or .vmem memory capture.")
+    return source
+
+
+def _volatility_json(
+    executable: str, source: Path, plugin: DumpPlugin, *, timeout: int, directory: Path
+) -> str:
+    return run_tool(
+        [
+            executable,
+            "--offline",
+            "-q",
+            "-r",
+            "json",
+            "-f",
+            str(source),
+            "-o",
+            str(directory),
+            f"windows.{plugin}",
+        ],
+        label=f"Volatility windows.{plugin}",
+        timeout=timeout,
+        directory=directory,
+    )
+
+
 def memory_dump_events(
     dump: Path,
     captured: datetime,
@@ -320,33 +370,61 @@ def memory_dump_events(
     timeout: int,
 ) -> Iterator[Event]:
     """Read inventories from a saved dump through the offline Volatility CLI."""
-    source = dump.resolve(strict=True)
-    if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
-        raise ValueError("Expected a saved .dmp, .raw, .elf, or .vmem memory capture.")
+    source = _dump_source(dump)
     executable = find_analysis_tool("volatility", config)
     with TemporaryDirectory(prefix="snare-volatility-") as temp:
         directory = Path(temp)
         for plugin in plugins:
-            raw = run_tool(
-                [
-                    executable,
-                    "--offline",
-                    "-q",
-                    "-r",
-                    "json",
-                    "-f",
-                    str(source),
-                    "-o",
-                    str(directory),
-                    f"windows.{plugin}",
-                ],
-                label=f"Volatility windows.{plugin}",
-                timeout=timeout,
-                directory=directory,
+            raw = _volatility_json(
+                executable, source, plugin, timeout=timeout, directory=directory
             )
             inventory = directory / "inventory.json"
             inventory.write_text(raw, encoding="utf-8")
             yield from snapshot_events(inventory, captured, plugin)
+
+
+def _windows_dump_info(raw: str) -> WindowsDumpInfo:
+    fields = {"NtMajorVersion", "NtMinorVersion", "PE Machine"}
+    values: dict[str, str | None] = {}
+    for row in INFO_ROWS.validate_json(raw):
+        if row.variable in fields:
+            if row.variable in values:
+                raise ValueError(f"Volatility returned duplicate {row.variable} rows.")
+            values[row.variable] = row.value
+    numbers: dict[str, int] = {}
+    for field in sorted(fields):
+        value = values.get(field)
+        if value is None or not value.isascii() or not value.isdecimal():
+            raise ValueError(f"Volatility did not report a numeric {field}.")
+        numbers[field] = int(value)
+    machine = numbers["PE Machine"]
+    return WindowsDumpInfo(
+        major_version=numbers["NtMajorVersion"],
+        minor_version=numbers["NtMinorVersion"],
+        machine=machine,
+        architecture=MACHINE_ARCHITECTURES.get(machine, "unknown"),
+    )
+
+
+@app.command("check-dump")
+def check_dump(
+    dump: SnapshotOption,
+    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    timeout: Annotated[int, typer.Option(min=1, max=3600)] = 300,
+) -> None:
+    """Check that Volatility can read the Windows kernel in an offline capture."""
+    try:
+        source = _dump_source(dump)
+        executable = find_analysis_tool("volatility", config)
+        with TemporaryDirectory(prefix="snare-volatility-") as temp:
+            raw = _volatility_json(
+                executable, source, "info", timeout=timeout, directory=Path(temp)
+            )
+        result = _windows_dump_info(raw)
+    except (OSError, ValueError) as error:
+        typer.echo(f"Unable to verify Windows memory capture: {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(result.model_dump_json(indent=2))
 
 
 @app.command("inspect-dump")

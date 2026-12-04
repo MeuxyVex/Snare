@@ -1,6 +1,7 @@
 """Capture memory from the configured, offline libvirt lab guest."""
 
 import os
+import struct
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +18,9 @@ from snare.external import run_tool
 from snare.lab_preflight import inspect_guest
 from snare.models import Artifact
 
+PROGRAM_HEADER = struct.Struct("<II6Q")
+PT_LOAD = 1
+
 
 class MemoryCapture(Artifact):
     guest: str
@@ -28,13 +32,7 @@ class MemoryCapture(Artifact):
     size_bytes: int
 
 
-def core_dump_size(path: Path) -> int:
-    """Check the ELF core header and return its current file size."""
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Expected a regular dump file.")
-    with path.open("rb") as stream:
-        header = stream.read(64)
-        size = os.fstat(stream.fileno()).st_size
+def _program_table(header: bytes, size: int) -> tuple[int, int]:
     if (
         len(header) != 64
         or size <= len(header)
@@ -49,11 +47,46 @@ def core_dump_size(path: Path) -> int:
     if (
         header_size != len(header)
         or program_offset < header_size
-        or program_size != 56
+        or program_size != PROGRAM_HEADER.size
         or program_count == 0
+        or program_count == 0xFFFF
         or program_offset + program_size * program_count > size
     ):
         raise ValueError("The ELF core dump has an incomplete program header table.")
+    return program_offset, program_count
+
+
+def core_dump_size(path: Path) -> int:
+    """Check the ELF memory segments and return the current file size."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular dump file.")
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        size = os.fstat(stream.fileno()).st_size
+        table_offset, count = _program_table(header, size)
+        stream.seek(table_offset)
+        has_memory = False
+        for _ in range(count):
+            entry = stream.read(PROGRAM_HEADER.size)
+            if len(entry) != PROGRAM_HEADER.size:
+                raise ValueError(
+                    "The ELF core dump has an incomplete program header table."
+                )
+            kind, _, offset, _, _, file_size, memory_size, _ = PROGRAM_HEADER.unpack(
+                entry
+            )
+            if file_size and offset + file_size > size:
+                raise ValueError(
+                    "An ELF core segment extends beyond the end of the file."
+                )
+            if kind == PT_LOAD:
+                if file_size > memory_size:
+                    raise ValueError(
+                        "An ELF memory segment exceeds its declared memory size."
+                    )
+                has_memory |= file_size > 0
+        if not has_memory:
+            raise ValueError("The ELF core dump has no file-backed memory segment.")
     return size
 
 

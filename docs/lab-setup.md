@@ -246,6 +246,18 @@ Measure guest downtime separately during lab validation. If the capture fails
 or times out, check the running state and libvirt job before retrying.
 [libvirt dump command](https://www.libvirt.org/manpages/virsh.html#dump)
 
+Verify that Volatility can read the saved Windows kernel before extracting
+inventories. The check uses already available local Windows symbols and
+prints the Windows version and CPU architecture as JSON:
+
+```sh
+uv run --locked snare memory check-dump /path/to/lab/reference.elf --config snare.toml
+```
+
+A successful run confirms that the
+[`windows.info` plugin](https://volatility3.readthedocs.io/en/v2.28.0/volatility3.plugins.windows.info.html)
+can read the required kernel fields. Record the output alongside the capture.
+
 To compare two dumps while the lab guest is disconnected, follow the
 [memory-only comparison procedure](recorded-workflow.md#compare-two-snapshots-from-a-disconnected-guest).
 It requires Volatility and local Windows symbols on the analysis host.

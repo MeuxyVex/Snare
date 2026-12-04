@@ -263,7 +263,7 @@ runs/<run_id>/
 - **Goal:** Full guest memory snapshots from the host.
 - **Deliverables:** `src/snare/acquisition/dump.py`: pause → `virsh dump --memory-only --format elf` (or QMP `dump-guest-memory`) → resume. Triggers: interval (`--dump-every`), end of run, CLI/API on demand (`snare dump <run_id>`). Each dump emits an Event.
 - **Acceptance:** Dumps are readable by Volatility 3 (`windows.info`); the guest is paused less than 5 s per dump of 16 GB (document the measured value).
-- **Progress:** P2.29 adds a standalone capture command. Run-integrated triggers and event recording are pending.
+- **Progress:** P2.29 adds a standalone capture command. P2.33 adds ELF segment validation and a command to check Volatility readability. Run-integrated triggers and event recording are pending.
 - **Verification pending:** A running Windows guest on a local KVM host is needed to verify Volatility readability and measure guest pause time for a 16 GB dump.
 
 ### [ ] P2.4 Volatility wrapper
@@ -489,6 +489,14 @@ runs/<run_id>/
 - **Deliverables:** Generate a cut-mode recording manifest and metadata from the two JSON outputs of the memory capture command.
 - **Acceptance:** Compatible receipts produce an importable comparison without copying the dumps. Inconsistent capture identity, timing, or size is rejected and existing files are preserved.
 - **Done:** 2026-12-04, commit `93d64a7`. Verified compatible, incompatible, and interrupted preparations, plus import with simulated Volatility.
+
+---
+
+### [~] P2.33 Verify dump readability before comparison
+
+- **Depends on:** P2.28, P2.29
+- **Deliverables:** Validate ELF memory segments and provide an offline Volatility Windows kernel probe.
+- **Acceptance:** Incomplete segments are rejected before publication. The probe reports validated Windows version and architecture data and fails on incomplete or invalid Volatility output.
 
 ---
 
