@@ -2,12 +2,13 @@ import json
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from struct import pack_into
+from struct import pack, pack_into
+from uuid import UUID
 
 import pytest
 from typer.testing import CliRunner
 
-from snare.acquisition.pe_inspections import pe_inspection_event
+from snare.acquisition.pe_inspections import pe_inspection_event, recorded_pe_image
 from snare.cli import app
 from snare.event_io import read_events
 from snare.file_correlation import matching_file_evidence
@@ -20,9 +21,12 @@ from snare.timeline import findings_with_events
 FIXTURE = Path(__file__).parent / "fixtures"
 
 
-def _image(bits: int, sections: list[tuple[bytes, int, int, bytes]]) -> bytearray:
+def _image(
+    bits: int, sections: list[tuple[bytes, int, int, bytes]], *, debug_size: int = 0
+) -> bytearray:
     """Build synthetic PE headers and inert section data for parser tests."""
-    optional_size = 96 if bits == 32 else 112
+    base_size = 96 if bits == 32 else 112
+    optional_size = base_size + (7 * 8 if debug_size else 0)
     start = 0x80
     table = start + 24 + optional_size
     data = bytearray(0x200 * (1 + len(sections)))
@@ -43,6 +47,10 @@ def _image(bits: int, sections: list[tuple[bytes, int, int, bytes]]) -> bytearra
     )
     pack_into("<H", data, start + 24, 0x10B if bits == 32 else 0x20B)
     pack_into("<I", data, start + 24 + 16, 0x1000)
+    if debug_size:
+        directories = start + 24 + base_size
+        pack_into("<I", data, directories - 4, 7)
+        pack_into("<II", data, directories + 6 * 8, 0x1000, debug_size)
     for i, (name, rva, flags, content) in enumerate(sections):
         offset = 0x200 * (i + 1) if content else 0
         pack_into(
@@ -376,3 +384,31 @@ def test_resolve_recorded_symbol_ranges_for_the_matching_pe(tmp_path: Path) -> N
         rejected = runner.invoke(app, [*args, "0x1004"])
         assert rejected.exit_code == 1 and not rejected.stdout
         assert diagnostic in rejected.stderr
+
+
+@pytest.mark.parametrize("bits", [32, 64])
+def test_inspection_preserves_codeview_identity_without_the_build_path(
+    tmp_path: Path, bits: int
+) -> None:
+    guid = UUID("30f981e2-fdb3-4321-81f0-0badf0012300")
+    build_path = rb"C:\Private\Build\Demo.pdb" + b"\0"
+    record = pack("<4s16sI", b"RSDS", guid.bytes_le, 7) + build_path
+    valid = pack("<12xIIII", 2, len(record), 0x1040, 0x240)
+    invalid = pack("<12xIIII", 2, len(record), 0x1060, 0xFFFFFFF0)
+    payload = (valid + invalid).ljust(64, b"\0") + record
+    file = tmp_path / "owned.exe"
+    file.write_bytes(
+        _image(bits, [(b".rdata", 0x1000, 0x40000040, payload)], debug_size=56)
+    )
+    image = inspect_pe(file)
+    (identifier,) = image.codeview
+    assert identifier.guid == guid and identifier.age == 7
+    serialized = image.model_dump_json()
+    assert "Build" not in serialized and "Demo.pdb" not in serialized
+
+    export = tmp_path / "inspection.json"
+    export.write_text(serialized, encoding="utf-8")
+    event = pe_inspection_event(
+        export, "C:/Demo/owned.exe", datetime(2026, 12, 4, tzinfo=UTC)
+    )
+    assert recorded_pe_image(event).codeview == image.codeview

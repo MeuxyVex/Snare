@@ -436,6 +436,11 @@ and section headers and hashes. A section hash covers the raw bytes on disk,
 including any alignment padding. Sections without raw data have no section
 hash. The commands read file contents without executing or loading them.
 
+When a PE contains a readable CodeView RSDS record, Snare includes its GUID
+and age in the inspection. These are the fields a debugger uses to verify
+the matching PDB. Embedded build paths are excluded from the inspection.
+[LLVM PDB matching](https://llvm.org/docs/PDB/PdbStream.html#matching-a-pdb-to-its-executable)
+
 The comparison pairs sections by their recorded name and occurrence in the
 section table. It lists added, removed, and changed sections that are
 executable in either file, with the changed fields named explicitly. Machine

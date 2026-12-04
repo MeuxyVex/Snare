@@ -708,6 +708,12 @@ runs/<run_id>/
 - **Acceptance:** A matching symbol links to the inspection that carries its map. Conflicting maps and overlapping names produce an ambiguity indication. Replays fingerprint the supplied symbol maps.
 - **Done:** 2026-12-04, commit `141ba1d`. Verified CLI and manifest import, source fingerprints, ambiguity handling, and dashboard and API evidence links on Python 3.11 and 3.13.
 
+### [~] P3.18 Record PE CodeView identities
+
+- **Depends on:** P6.10, P6.11
+- **Deliverables:** Capture the GUID and age from PE CodeView RSDS records and show them in saved inspections.
+- **Acceptance:** PE32 and PE32+ inspections decode the expected GUID and age. Malformed or unsupported debug records do not create identities. Embedded filesystem paths are excluded.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network

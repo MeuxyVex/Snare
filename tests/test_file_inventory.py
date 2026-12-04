@@ -1,4 +1,5 @@
 from pathlib import Path
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
@@ -7,7 +8,7 @@ from snare.acquisition.pe_inspections import pe_inspection_event
 from snare.event_io import read_events
 from snare.file_inventory import FilePage
 from snare.models import Event
-from snare.pe import PeIdentity, PeImage, PeSection
+from snare.pe import CodeViewIdentity, PeIdentity, PeImage, PeSection
 from snare.runs import load_run, save_run
 from snare.web.dashboard import create_dashboard
 
@@ -35,6 +36,7 @@ def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) ->
             )
         ],
         size_bytes=4096,
+        codeview=[CodeViewIdentity(guid=UUID(int=42), age=2)],
     )
     export = tmp_path / "inspection.json"
     export.write_text(pe.model_dump_json(), encoding="utf-8")
@@ -99,6 +101,7 @@ def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) ->
         assert f'href="{pe_route}"' in matches.text
         sections = client.get(pe_route)
         assert sections.status_code == 200
+        assert "CodeView GUID" in sections.text and "PDB age 2" in sections.text
         assert "<code>.text</code>" in sections.text and "e" * 64 in sections.text
         assert f"/runs/{directory.name}/timeline?offset=6#event-6" in sections.text
         assert client.get(f"/runs/{directory.name}/timeline/7/pe").status_code == 422

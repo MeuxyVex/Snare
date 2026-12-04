@@ -14,6 +14,9 @@
     <h2 id="inspected-file">{{ event.data.path }}</h2>
     <p>{{ inspection.image.format }} · Machine <code>0x{{ "%04X" | format(inspection.image.machine) }}</code> · Entry point RVA <code>0x{{ "%08X" | format(inspection.image.entry_point_rva) }}</code></p>
     <p>SHA-256 <code>{{ inspection.image.sha256 }}</code></p>
+    {% for record in inspection.codeview %}
+      <p>CodeView GUID <code>{{ record.guid }}</code> · PDB age {{ record.age }}</p>
+    {% endfor %}
     <p class="muted">{{ event.wall_time.isoformat() }}{% if inspection.size_bytes is not none %} · {{ inspection.size_bytes }} bytes{% endif %}</p>
   </section>
   <div class="panel pe-sections" role="region" aria-label="PE sections" tabindex="0">

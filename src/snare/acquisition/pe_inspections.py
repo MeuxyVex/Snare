@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from snare.acquisition import CaptureOption, capture_time
 from snare.acquisition.file_hashes import FileFingerprint, file_fingerprint_key
@@ -32,6 +32,7 @@ def recorded_pe_image(event: Event) -> PeImage:
             },
             "sections": event.data.get("sections"),
             "size_bytes": event.data.get("size_bytes"),
+            "codeview": event.data.get("codeview", []),
         }
     )
 
@@ -54,14 +55,18 @@ def pe_inspection_event(
             sha256=inspection.image.sha256,
             size_bytes=inspection.size_bytes,
         )
-        map_data = {}
+        details: dict[str, JsonValue] = {}
+        if inspection.codeview:
+            details["codeview"] = [
+                item.model_dump(mode="json") for item in inspection.codeview
+            ]
         if symbols is not None:
             current = symbols
             mapping = SymbolMap.model_validate_json(
                 symbols.read_bytes().removeprefix(BOM_UTF8)
             )
             resolve_symbols(inspection, mapping, [])
-            map_data["symbol_map"] = mapping.model_dump(mode="json")
+            details["symbol_map"] = mapping.model_dump(mode="json")
     except ValidationError as error:
         issue = error.errors(include_input=False, include_url=False)[0]
         field = ".".join(map(str, issue["loc"])) or "document"
@@ -74,7 +79,7 @@ def pe_inspection_event(
         data={
             **inspection.image.model_dump(mode="json"),
             **fingerprint.model_dump(mode="json", exclude_none=True),
-            **map_data,
+            **details,
             "sections": [
                 section.model_dump(mode="json") for section in inspection.sections
             ],

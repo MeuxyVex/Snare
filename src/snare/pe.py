@@ -7,6 +7,7 @@ from pathlib import Path
 from stat import S_ISREG
 from struct import Struct
 from typing import Annotated, BinaryIO, Literal, Self
+from uuid import UUID
 
 import typer
 from pydantic import Field, model_validator
@@ -16,6 +17,11 @@ from snare.models import Artifact
 COFF = Struct("<HHIIIHH")
 SECTION = Struct("<8sIIII12xI")
 U32 = Struct("<I")
+DIRECTORY = Struct("<II")
+DEBUG_DIRECTORY = Struct("<12xIIII")
+CODEVIEW_RSDS = Struct("<4s16sI")
+DEBUG_DIRECTORY_INDEX = 6
+IMAGE_DEBUG_TYPE_CODEVIEW = 2
 IMAGE_SCN_MEM_EXECUTE = 0x20000000
 CHUNK_SIZE = 1024 * 1024
 PE_SECTION_LIMIT = 96
@@ -52,12 +58,18 @@ class PeIdentity(Artifact):
     entry_point_rva: UInt32
 
 
+class CodeViewIdentity(Artifact):
+    guid: UUID
+    age: UInt32
+
+
 class PeImage(Artifact):
     image: PeIdentity
     sections: Annotated[
         list[PeSection], Field(min_length=1, max_length=PE_SECTION_LIMIT)
     ]
     size_bytes: Annotated[int, Field(strict=True, ge=0)] | None = None
+    codeview: list[CodeViewIdentity] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def consistent_sections(self) -> Self:
@@ -129,6 +141,61 @@ def _section_headers(stream: BinaryIO, count: int, file_size: int) -> list[PeSec
     return sections
 
 
+def _codeview_identities(
+    stream: BinaryIO,
+    optional: bytes,
+    directories_start: int,
+    sections: list[PeSection],
+    file_size: int,
+) -> list[CodeViewIdentity]:
+    directory_offset = directories_start + DEBUG_DIRECTORY_INDEX * DIRECTORY.size
+    (directory_count,) = U32.unpack_from(optional, directories_start - U32.size)
+    if (
+        directory_count <= DEBUG_DIRECTORY_INDEX
+        or len(optional) < directory_offset + DIRECTORY.size
+    ):
+        return []
+    rva, size = DIRECTORY.unpack_from(optional, directory_offset)
+    if not rva or not size or size % DEBUG_DIRECTORY.size:
+        return []
+    (header_size,) = U32.unpack_from(optional, 60)
+    candidates = [
+        section.raw_offset + rva - section.rva
+        for section in sections
+        if section.raw_size
+        and section.rva <= rva
+        and rva + size <= section.rva + section.raw_size
+    ]
+    if rva + size <= header_size:
+        candidates.append(rva)
+    if len(candidates) != 1:
+        return []
+    (offset,) = candidates
+    if offset + size > file_size:
+        return []
+    identities: dict[tuple[UUID, int], CodeViewIdentity] = {}
+    for entry_offset in range(offset, offset + size, DEBUG_DIRECTORY.size):
+        stream.seek(entry_offset)
+        kind, length, _, pointer = DEBUG_DIRECTORY.unpack(
+            _read(stream, DEBUG_DIRECTORY.size, "PE debug directory")
+        )
+        if (
+            kind != IMAGE_DEBUG_TYPE_CODEVIEW
+            or not pointer
+            or length < CODEVIEW_RSDS.size
+            or pointer + length > file_size
+        ):
+            continue
+        stream.seek(pointer)
+        magic, identity, age = CODEVIEW_RSDS.unpack(
+            _read(stream, CODEVIEW_RSDS.size, "CodeView header")
+        )
+        if magic == b"RSDS":
+            guid = UUID(bytes_le=identity)
+            identities[guid, age] = CodeViewIdentity(guid=guid, age=age)
+    return list(identities.values())
+
+
 def inspect_pe(path: Path) -> PeImage:
     if not path.is_file():
         raise ValueError("Expected a regular PE file.")
@@ -160,6 +227,13 @@ def inspect_pe(path: Path) -> PeImage:
             raise ValueError("Expected a complete PE32 or PE32+ optional header.")
         (entry_point,) = U32.unpack_from(optional, 16)
         sections = _section_headers(stream, count, stats.st_size)
+        codeview = _codeview_identities(
+            stream,
+            optional,
+            96 if format_name == "PE32" else 112,
+            sections,
+            stats.st_size,
+        )
         for section in sections:
             if section.raw_size:
                 stream.seek(section.raw_offset)
@@ -184,6 +258,7 @@ def inspect_pe(path: Path) -> PeImage:
         ),
         sections=sections,
         size_bytes=stats.st_size,
+        codeview=codeview,
     )
 
 
