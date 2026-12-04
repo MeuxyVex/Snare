@@ -1,0 +1,104 @@
+"""Exercise the real Suricata replay path on generated, offline test traffic."""
+
+import os
+import struct
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from snare.cli import app
+from snare.models import Event
+from snare.network.suricata import ALERT_KIND
+
+
+def _write_udp_capture(path: Path, payload: bytes) -> None:
+    ethernet = bytes.fromhex("020000000002 020000000001 0800")
+    udp = struct.pack("!4H", 43210, 54321, 8 + len(payload), 0)
+    ip = struct.pack(
+        "!BBHHHBBH4s4s",
+        0x45,
+        0,
+        20 + len(udp) + len(payload),
+        1,
+        0,
+        64,
+        17,
+        0,
+        bytes((192, 0, 2, 10)),
+        bytes((198, 51, 100, 20)),
+    )
+    total = sum(struct.unpack("!10H", ip))
+    checksum = ~((total & 0xFFFF) + (total >> 16)) & 0xFFFF
+    ip = ip[:10] + struct.pack("!H", checksum) + ip[12:]
+    frame = ethernet + ip + udp + payload
+    header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+    packet = struct.pack("<IIII", 1796040000, 0, len(frame), len(frame))
+    path.write_bytes(header + packet + frame)
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_real_suricata_replays_saved_capture(tmp_path: Path, matches: bool) -> None:
+    executable = os.environ.get("SNARE_TEST_SURICATA")
+    if not executable:
+        pytest.skip("Set SNARE_TEST_SURICATA to run against a real Suricata binary")
+
+    capture = tmp_path / "traffic.pcap"
+    _write_udp_capture(
+        capture, b"snare-offline-check" if matches else b"ordinary payload"
+    )
+    config = tmp_path / "snare.toml"
+    example = Path(__file__).resolve().parents[1] / "snare.example.toml"
+    config.write_text(
+        example.read_text(encoding="utf-8").replace(
+            'suricata = "suricata"', f"suricata = '{Path(executable).resolve()}'"
+        ),
+        encoding="utf-8",
+    )
+    rules = tmp_path / "local.rules"
+    rules.write_text(
+        'alert udp any any -> any 54321 (msg:"Snare replay test"; '
+        'content:"snare-offline-check"; sid:9000100; rev:1;)\n',
+        encoding="utf-8",
+    )
+    engine_config = tmp_path / "suricata.yaml"
+    engine_config.write_text(
+        "%YAML 1.1\n---\n"
+        "outputs:\n"
+        "  - eve-log:\n"
+        "      enabled: yes\n"
+        "      filetype: regular\n"
+        "      filename: eve.json\n"
+        "      community-id: yes\n"
+        "      types: [alert]\n",
+        encoding="utf-8",
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "network",
+            "inspect-suricata-pcap",
+            str(capture),
+            "--config",
+            str(config),
+            "--engine-config",
+            str(engine_config),
+            "--rules",
+            str(rules),
+            "--timeout",
+            "30",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    alerts = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
+    if matches:
+        (alert,) = alerts
+        assert alert.kind == ALERT_KIND
+        assert alert.data["signature_id"] == 9000100
+        assert alert.data["destination_ip"] == "198.51.100.20"
+        assert alert.data["destination_port"] == 54321
+        assert alert.data["packet_number"] == 1
+        assert "community_id" in alert.data
+    else:
+        assert alerts == []

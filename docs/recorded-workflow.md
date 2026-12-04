@@ -228,6 +228,11 @@ for the replay and prints normalized alerts. Use `--config snare.toml` to
 select a configured executable. The replay flags are described in the
 [Suricata CLI guide](https://docs.suricata.io/en/suricata-8.0.8/command-line-options.html).
 
+To check your local installation, set `SNARE_TEST_SURICATA` to the absolute
+path of the executable and run `uv run --locked pytest -q tests/test_suricata_engine.py`.
+The test writes two temporary PCAPs with synthetic UDP payloads and verifies
+that only the matching capture produces an alert.
+
 ## Inspect recorded TLS handshakes
 
 Read a [Zeek JSON `ssl.log`](https://docs.zeek.org/en/current/reference/logs/ssl.html):

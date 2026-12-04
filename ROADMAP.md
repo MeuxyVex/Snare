@@ -565,12 +565,13 @@ runs/<run_id>/
 - **Deliverables:** `src/snare/network/zeek.py`: run Zeek offline against `network/capture.pcapng`, parse `conn.log`, `dns.log`, `http.log`, `ssl.log`, `files.log` into Events (`source=network`); emit findings for suspicious uploads (`network.suspicious_upload`: outbound bytes > 1 MB to a non-CDN destination within 60 s of process start).
 - **Acceptance:** Sample PCAPs in `tests/fixtures/network/` produce the recorded Events; the upload rule matches the staged fixture, not the baseline browsing fixture.
 
-### [ ] P4.3 Suricata integration
+### [~] P4.3 Suricata integration
 - **Depends on:** P4.2
 - **Goal:** Signature-based detection on the captured traffic.
 - **Deliverables:** `src/snare/network/suricata.py`: run Suricata offline with ET Open rules (vendored path configurable); parse `eve.json` alerts into Events; findings `network.suricata_alert` with signature id and classification.
 - **Acceptance:** A canned PCAP containing a benign EICAR-over-HTTP flow triggers at least one alert in the Event stream.
-- **Progress:** Offline replay and EVE import are implemented in P4.10. Full acceptance still requires a real Suricata replay with the selected ruleset.
+- **Progress:** P4.10 implements offline replay and EVE import. Suricata 8.0.8 replayed generated positive and negative UDP captures against a local test rule. The CI workflow runs this integration test on Ubuntu with the distribution package.
+- **Verification pending:** Replay the EICAR-over-HTTP capture with the selected ET Open ruleset.
 
 ### [ ] P4.4 TLS fingerprints and decryption
 - **Depends on:** P4.2
