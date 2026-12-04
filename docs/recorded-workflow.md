@@ -369,6 +369,28 @@ The index is derived from each run's `metadata.json` and stores its SHA-256.
 The dashboard and `snare runs list` read the run directories, so copied
 runs are visible immediately.
 
+## Inspect and compare PE files
+
+Run these commands in the isolated analysis environment on project-owned or
+authorized PE files:
+
+```text
+uv run --locked snare static inspect-pe app.exe
+uv run --locked snare static compare-pe reference.exe observed.exe
+```
+
+The inspection reports the whole-file SHA-256, machine type, entry point RVA,
+and section headers and hashes. A section hash covers the raw bytes on disk,
+including any alignment padding. Sections without raw data have no section
+hash. The commands read file contents without executing or loading them.
+
+The comparison pairs sections by their recorded name and occurrence in the
+section table. It lists added, removed, and changed sections that are
+executable in either file, with the changed fields named explicitly. Machine
+type and whole-file hashes identify the inputs. Differences in hashes or
+layout alone do not establish a change in runtime behavior.
+[Microsoft PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

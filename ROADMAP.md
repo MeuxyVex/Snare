@@ -939,6 +939,12 @@ runs/<run_id>/
 - **Acceptance:** Both views retain the original timeline references. Known incomplete transfers and contradictory file sizes are excluded.
 - **Done:** 2026-12-04, commit `3719aa7`. Verified forward and reverse links, pagination and exclusion cases with synthetic observations.
 
+### [~] P6.10 Inspect and compare executable sections in PE files
+
+- **Depends on:** P6.6, P6.8
+- **Deliverables:** Inspect a PE32 or PE32+ file and compare executable sections in two on-disk images using bounded reads. Export section metadata and hashes as JSON.
+- **Acceptance:** A comparison distinguishes content, layout and permissions changes in executable sections. Non-executable-only changes are excluded from the section diff. Truncated or conflicting file ranges are rejected without partial output.
+
 ---
 
 ## Phase 7 — Web UI, multi-run and release

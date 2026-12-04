@@ -16,7 +16,7 @@ from snare.models import Artifact, Event
 
 SHA256_PATTERN = r"[0-9A-Fa-f]{64}"
 FILE_HASH_KIND = "file.hash_snapshot"
-app = typer.Typer(help="Import recorded static analysis metadata.")
+app = typer.Typer(help="Inspect PE files and import recorded static analysis metadata.")
 
 
 def file_path_key(value: str) -> str | None:

@@ -11,6 +11,8 @@ from snare.compare import compare_runs
 from snare.config import app as config_app
 from snare.markers import app as marker_app
 from snare.network import app as network_app
+from snare.pe import compare_command as compare_pe_command
+from snare.pe import inspect_command as inspect_pe_command
 from snare.prepare_recording import prepare_memory_recording
 from snare.profiles import app as profile_app
 from snare.recording import import_recording
@@ -58,6 +60,8 @@ runs_app.command("fingerprint")(fingerprint_command)
 runs_app.command("verify")(verify_command)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")
+static_app.command("inspect-pe")(inspect_pe_command)
+static_app.command("compare-pe")(compare_pe_command)
 app.add_typer(static_app, name="static")
 app.add_typer(timeline_app, name="timeline")
 app.add_typer(vm_app, name="vm")
