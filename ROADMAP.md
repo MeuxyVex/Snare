@@ -881,11 +881,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P6.9 Link network and static file observations by SHA-256
+### [x] P6.9 Link network and static file observations by SHA-256
 
 - **Depends on:** P4.16, P6.8, P7.16
 - **Deliverables:** Browse file observations in the same run that report equal SHA-256 values across Zeek and the static inventory.
 - **Acceptance:** Both views retain the original timeline references. Known incomplete transfers and contradictory file sizes are excluded.
+- **Done:** 2026-12-04, commit `3719aa7`. Verified forward and reverse links, pagination and exclusion cases with synthetic observations.
 
 ---
 
