@@ -465,11 +465,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.30 Verify recorded comparison inputs
+### [x] P2.30 Verify recorded comparison inputs
 
 - **Depends on:** P2.20, P2.28, P4.14
 - **Deliverables:** Export SHA-256 fingerprints of explicitly supplied comparison inputs and optionally enforce them on a subsequent import.
 - **Acceptance:** Moving unchanged inputs preserves verification. Alternate data or rules and changes during replay prevent publication. Existing imports still work without a fingerprint.
+- **Done:** 2026-12-04, commit `d9d543d`. Verified portable hashes, altered rules, and a capture changed during replay on Python 3.11 and 3.13.
 
 ---
 
