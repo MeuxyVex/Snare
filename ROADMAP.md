@@ -474,11 +474,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.31 Compare memory captures from a disconnected guest
+### [x] P2.31 Compare memory captures from a disconnected guest
 
 - **Depends on:** P2.20, P2.28, P2.29
 - **Deliverables:** Import two recorded memory snapshots from a cut-mode run without requiring network input when the guest has no adapter.
 - **Acceptance:** The import invokes only Volatility for raw dumps, produces linked memory findings, and rejects asymmetric network coverage or missing network data in a connected mode.
+- **Done:** 2026-12-04, commit `5de84ce`. Verified preview, saved findings, and rejection cases using simulated Volatility. P2.3 tracks validation against a real guest dump.
 
 ---
 
