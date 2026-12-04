@@ -414,6 +414,13 @@ guest path. In the dashboard timeline, use **Matching file fingerprints**
 to navigate between a PE inspection, a guest inventory entry, and a network
 file observation with the same SHA-256 and compatible reported sizes.
 
+If both sessions contain an inspection for the same Windows path, PE
+format and machine type, Snare compares the recorded executable sections.
+The finding lists the changes and both file hashes and links to the
+observed inspection. Multiple conflicting reference inspections for the
+same file and architecture leave the expected revision ambiguous. Snare
+reports section changes only when it has a single reference revision.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

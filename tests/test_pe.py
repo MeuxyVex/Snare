@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from struct import pack_into
@@ -6,12 +7,14 @@ from struct import pack_into
 import pytest
 from typer.testing import CliRunner
 
+from snare.acquisition.pe_inspections import pe_inspection_event
 from snare.cli import app
 from snare.event_io import read_events
 from snare.file_correlation import matching_file_evidence
-from snare.models import Event
-from snare.pe import PeComparison, PeImage
+from snare.models import Event, Finding
+from snare.pe import PeComparison, PeImage, inspect_pe
 from snare.recording import RecordingFingerprint
+from snare.timeline import findings_with_events
 
 FIXTURE = Path(__file__).parent / "fixtures"
 
@@ -154,6 +157,13 @@ def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
     )
     inspected = runner.invoke(app, ["static", "inspect-pe", str(owned)])
     assert inspected.exit_code == 0, inspected.output
+    owned.write_bytes(
+        _image(64, [(b".text", 4096, 0x60000020, b"reference!")]).ljust(4096, b"\0")
+    )
+    reference = inspect_pe(owned)
+    (tmp_path / "reference.json").write_text(
+        reference.model_dump_json(), encoding="utf-8"
+    )
     owned.unlink()
     export = tmp_path / "inspection.json"
     export.write_text(inspected.stdout, encoding="utf-8-sig")
@@ -186,6 +196,14 @@ def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
     )
     fixture_dir = FIXTURE.resolve().as_posix()
     raw_manifest = (FIXTURE / "recorded-session.toml").read_text(encoding="utf-8")
+    baseline_inspection = r"""
+[[baseline.pe_inspections]]
+path = "reference.json"
+guest_path = 'C:\DEMO\OWNED.EXE'
+observed_at = 2026-11-30T12:00:00.060000Z
+
+[observed]
+"""
     manifest = tmp_path / "session.toml"
     manifest.write_text(
         raw_manifest.replace('"memory/', f'"{fixture_dir}/memory/')
@@ -196,6 +214,7 @@ def test_replay_pe_inspection_without_binary(tmp_path: Path) -> None:
         .replace(
             f'files = "{fixture_dir}/network/zeek/files.log"', 'files = "files.log"'
         )
+        .replace("[observed]", baseline_inspection)
         + f'''
 [[observed.pe_inspections]]
 path = "inspection.json"
@@ -213,6 +232,7 @@ observed_at = 2026-11-30T12:00:00.060000Z
         == sha256(export.read_bytes()).hexdigest()
     )
     output = tmp_path / "runs"
+    assert "baseline.pe_inspections.1" in fingerprint.files
     saved = runner.invoke(app, [*args, "--runs-dir", str(output)])
     assert saved.exit_code == 0, saved.output
     timeline = Path(saved.stdout.strip()) / "timeline.jsonl"
@@ -221,6 +241,17 @@ observed_at = 2026-11-30T12:00:00.060000Z
         i for i, event in enumerate(events) if event.kind == "file.pe_inspection"
     )
     assert events[index].data == Event.model_validate_json(standalone.stdout).data
+    findings = [
+        Finding.model_validate(row)
+        for row in json.loads((timeline.parent / "findings.json").read_bytes())
+    ]
+    (finding,) = (row for row in findings if row.type == "file.pe_sections_changed")
+    assert finding.evidence == [f"timeline#{index}"]
+    assert finding.target["reference_sha256"] == reference.image.sha256
+    html = runner.invoke(app, ["report", "run", str(timeline.parent)])
+    assert html.exit_code == 0, html.output
+    assert "file.pe_sections_changed" in html.stdout
+    assert f'href="#timeline-{index}"' in html.stdout
     matches = matching_file_evidence(timeline, index, offset=0, limit=20)
     assert matches is not None
     assert {row.event.kind for row in matches.matches} == {
@@ -237,3 +268,34 @@ observed_at = 2026-11-30T12:00:00.060000Z
     invalid = runner.invoke(app, [*args, "--runs-dir", str(output)])
     assert invalid.exit_code == 1 and "image.sha256" in invalid.stderr
     assert not output.exists()
+
+
+def test_timeline_pe_findings_require_one_comparable_reference(tmp_path: Path) -> None:
+    def inspection(bits: int, text: bytes, data: bytes, path: str) -> Event:
+        file = tmp_path / "owned.exe"
+        file.write_bytes(
+            _image(
+                bits,
+                [
+                    (b".text", 4096, 0x60000020, text),
+                    (b".data", 8192, 0x40000040, data),
+                ],
+            )
+        )
+        export = tmp_path / "inspection.json"
+        export.write_text(inspect_pe(file).model_dump_json(), encoding="utf-8")
+        return pe_inspection_event(export, path, datetime(2026, 12, 4, tzinfo=UTC))
+
+    path = "C:/Demo/owned.exe"
+    reference = inspection(64, b"one", b"unchanged", path)
+    other_reference = inspection(64, b"two", b"unchanged", path)
+    observed = inspection(64, b"changed", b"unchanged", path)
+    data_change = inspection(64, b"one", b"changed", path)
+    different_machine = inspection(32, b"changed", b"unchanged", path)
+    unrelated = inspection(64, b"changed", b"unchanged", "C:/Demo/other.exe")
+    assert not list(findings_with_events([reference, other_reference], [observed]))
+    assert not list(
+        findings_with_events([reference], [data_change, different_machine, unrelated])
+    )
+    results = list(findings_with_events([reference, reference], [observed, observed]))
+    assert len(results) == 1 and results[0][1].evidence == ["timeline#0"]

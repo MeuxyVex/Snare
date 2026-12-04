@@ -21,6 +21,7 @@ from snare.detectors.offline import (
     suricata_key,
     upload_key,
 )
+from snare.detectors.pe_sections import RecordedPeComparison
 from snare.detectors.regions import private_executable_key, vad_image
 from snare.event_io import merge_recorded_events, recorded_capture_index
 from snare.event_io import read_events as read_events
@@ -83,6 +84,7 @@ def findings_with_events(
     reference_drivers: dict[int | None, set[DriverAlias]] = defaultdict(set)
     emitted_drivers: dict[int | None, set[DriverAlias]] = defaultdict(set)
     handle_rights: dict[tuple[int | None, str, str], set[str]] = defaultdict(set)
+    pe_comparison = RecordedPeComparison()
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
@@ -103,6 +105,7 @@ def findings_with_events(
             if (handle := recorded_handle_access(event)) is not None:
                 source, target, rights = handle
                 handle_rights[capture, source, target].update(rights)
+            pe_comparison.record_reference(event)
             yield event
 
     def analysis_signature(event: Event) -> tuple[str, str, str]:
@@ -165,7 +168,7 @@ def findings_with_events(
             observation = event.model_copy(
                 update={"data": {**event.data, "access": additional}}
             )
-        finding = classify(index, observation)
+        finding = classify(index, observation) or pe_comparison.finding(index, event)
         if finding is not None:
             if profile is not None:
                 finding = label_finding(finding, profile)
