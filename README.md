@@ -275,6 +275,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Collect a bounded series of memory dumps with a receipt and timeline event per capture.
   - [x] Compare two ordered series of memory dumps and retain all snapshots in the timeline.
   - [x] Generate a comparison manifest directly from two capture-series directories.
+  - [x] Record a disconnected reference session with VM startup, memory capture, and graceful shutdown.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
   - [x] Maintain a SQLite index of saved analyses and rebuild it from existing runs.

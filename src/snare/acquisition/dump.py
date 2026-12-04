@@ -2,6 +2,7 @@
 
 import os
 import struct
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -213,7 +214,27 @@ def capture_series_command(
         typer.echo(f"Unable to prepare the capture series: {error}", err=True)
         raise typer.Exit(1) from error
 
-    guest_uuid = None
+    try:
+        for event in capture_series(
+            settings, directory, count=count, interval=interval, timeout=timeout
+        ):
+            typer.echo(event.model_dump_json())
+    except (OSError, ParseError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+def capture_series(
+    settings: SnareSettings,
+    directory: Path,
+    *,
+    count: int,
+    interval: int,
+    timeout: int,
+    expected_uuid: str | None = None,
+) -> Iterator[Event]:
+    """Capture into a directory and yield events for published pairs."""
+    guest_uuid = expected_uuid
     for index in range(1, count + 1):
         if index > 1:
             sleep(interval)
@@ -224,28 +245,24 @@ def capture_series_command(
                 settings, dump, timeout=timeout, expected_uuid=guest_uuid
             )
         except (OSError, ParseError, ValueError) as error:
-            typer.echo(f"Capture {index}/{count} failed: {error}", err=True)
-            raise typer.Exit(1) from error
+            raise ValueError(f"Capture {index}/{count} failed: {error}") from error
         guest_uuid = capture.guest_uuid
         try:
             _publish_capture_receipt(receipt, capture)
         except OSError as error:
-            typer.echo(
-                f"Saved {dump}, but could not publish its receipt: {error}", err=True
-            )
-            raise typer.Exit(1) from error
-        typer.echo(
-            Event(
-                t_ns=monotonic_ns(),
-                wall_time=capture.completed_at,
-                source="orchestrator",
-                kind="vm.capture_memory",
-                data={
-                    "guest": capture.guest,
-                    "guest_uuid": capture.guest_uuid,
-                    "file": dump.name,
-                    "size_bytes": capture.size_bytes,
-                    "duration_seconds": capture.duration_seconds,
-                },
-            ).model_dump_json()
+            raise ValueError(
+                f"Saved {dump}, but could not publish its receipt: {error}"
+            ) from error
+        yield Event(
+            t_ns=monotonic_ns(),
+            wall_time=capture.completed_at,
+            source="orchestrator",
+            kind="vm.capture_memory",
+            data={
+                "guest": capture.guest,
+                "guest_uuid": capture.guest_uuid,
+                "file": dump.name,
+                "size_bytes": capture.size_bytes,
+                "duration_seconds": capture.duration_seconds,
+            },
         )

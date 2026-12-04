@@ -9,7 +9,7 @@ from xml.etree.ElementTree import ParseError
 
 import typer
 
-from snare.config import load_config
+from snare.config import SnareSettings, load_config
 from snare.external import run_tool
 from snare.lab_preflight import GuestInspection, inspect_guest
 from snare.models import Event
@@ -56,31 +56,75 @@ def _lifecycle_error(action: str, error: Exception) -> NoReturn:
     raise typer.Exit(1) from error
 
 
-def _report_action(
+def _action_event(
     action: str,
     guest: str,
     domain_uuid: str,
     state: str,
     *,
-    event: bool,
     previous_state: str,
     snapshot: str | None = None,
-) -> None:
+) -> Event:
     result = {"guest": guest, "guest_uuid": domain_uuid, "state": state}
     if snapshot is not None:
         result["snapshot"] = snapshot
-    if event:
-        typer.echo(
-            Event(
-                t_ns=monotonic_ns(),
-                wall_time=datetime.now(UTC),
-                source="orchestrator",
-                kind=f"vm.{action}",
-                data={**result, "previous_state": previous_state},
-            ).model_dump_json()
-        )
+    return Event(
+        t_ns=monotonic_ns(),
+        wall_time=datetime.now(UTC),
+        source="orchestrator",
+        kind=f"vm.{action}",
+        data={**result, "previous_state": previous_state},
+    )
+
+
+def _report_action(result: Event, as_event: bool) -> None:
+    if as_event:
+        typer.echo(result.model_dump_json())
     else:
-        typer.echo(json.dumps(result))
+        data = {
+            name: value
+            for name, value in result.data.items()
+            if name != "previous_state"
+        }
+        typer.echo(json.dumps(data))
+
+
+def start_offline_guest(settings: SnareSettings, *, timeout: int) -> tuple[str, Event]:
+    guest = inspect_guest(settings, check_layout=True)
+    domain_uuid = guest.verified_uuid()
+    if guest.state != "shut off":
+        raise ValueError(f"The guest must be shut off (state: {guest.state}).")
+    if guest.has_managed_save(domain_uuid):
+        raise ValueError(
+            "The guest has a managed save image. Review it before starting."
+        )
+    if guest.current_state(domain_uuid) != "shut off":
+        raise ValueError("The guest state changed during preflight.")
+
+    _lifecycle_command(guest, "start", domain_uuid, "--paused")
+    try:
+        active = inspect_guest(settings, check_layout=True)
+        if active.verified_uuid() != domain_uuid or active.state != "paused":
+            raise ValueError(
+                "The active UUID or state differs from the expected paused guest."
+            )
+        if active.current_state(domain_uuid) != "paused":
+            raise ValueError(
+                "The guest state changed after checking its active definition."
+            )
+    except (OSError, ParseError, ValueError) as error:
+        raise ValueError(
+            f"Check the paused guest in libvirt before resuming. {error}"
+        ) from error
+    _lifecycle_command(active, "resume", domain_uuid)
+    _wait_for_state(active, domain_uuid, "running", timeout)
+    return domain_uuid, _action_event(
+        "start",
+        settings.vm.name,
+        domain_uuid,
+        "running",
+        previous_state=guest.state,
+    )
 
 
 def start_guest(
@@ -90,44 +134,27 @@ def start_guest(
 ) -> None:
     """Start the verified offline guest and confirm it is running."""
     try:
-        settings = load_config(config)
-        guest = inspect_guest(settings, check_layout=True)
-        domain_uuid = guest.verified_uuid()
-        if guest.state != "shut off":
-            raise ValueError(f"The guest must be shut off (state: {guest.state}).")
-        if guest.has_managed_save(domain_uuid):
-            raise ValueError(
-                "The guest has a managed save image. Review it before starting."
-            )
-        if guest.current_state(domain_uuid) != "shut off":
-            raise ValueError("The guest state changed during preflight.")
-
-        _lifecycle_command(guest, "start", domain_uuid, "--paused")
-        try:
-            active = inspect_guest(settings, check_layout=True)
-            if active.verified_uuid() != domain_uuid or active.state != "paused":
-                raise ValueError(
-                    "The active UUID or state differs from the expected paused guest."
-                )
-            if active.current_state(domain_uuid) != "paused":
-                raise ValueError(
-                    "The guest state changed after checking its active definition."
-                )
-        except (OSError, ParseError, ValueError) as error:
-            raise ValueError(
-                f"Check the paused guest in libvirt before resuming. {error}"
-            ) from error
-        _lifecycle_command(active, "resume", domain_uuid)
-        _wait_for_state(active, domain_uuid, "running", timeout)
+        _, result = start_offline_guest(load_config(config), timeout=timeout)
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("start", error)
-    _report_action(
-        "start",
-        settings.vm.name,
-        domain_uuid,
-        "running",
-        event=event,
-        previous_state=guest.state,
+    _report_action(result, event)
+
+
+def stop_offline_guest(
+    settings: SnareSettings, *, timeout: int, expected_uuid: str | None = None
+) -> Event:
+    guest = inspect_guest(settings)
+    domain_uuid = guest.verified_uuid()
+    if expected_uuid is not None and domain_uuid != expected_uuid:
+        raise ValueError("The verified guest UUID changed during the session.")
+    state = guest.current_state(domain_uuid)
+    if state == "running":
+        _lifecycle_command(guest, "shutdown", domain_uuid, "--mode", "acpi")
+    elif state not in {"in shutdown", "shut off"}:
+        raise ValueError(f"The guest cannot shut down gracefully from state: {state}.")
+    _wait_for_state(guest, domain_uuid, "shut off", timeout)
+    return _action_event(
+        "stop", settings.vm.name, domain_uuid, "shut off", previous_state=state
     )
 
 
@@ -138,27 +165,10 @@ def stop_guest(
 ) -> None:
     """Request a graceful ACPI shutdown and wait for the guest to stop."""
     try:
-        settings = load_config(config)
-        guest = inspect_guest(settings)
-        domain_uuid = guest.verified_uuid()
-        state = guest.current_state(domain_uuid)
-        if state == "running":
-            _lifecycle_command(guest, "shutdown", domain_uuid, "--mode", "acpi")
-        elif state not in {"in shutdown", "shut off"}:
-            raise ValueError(
-                f"The guest cannot shut down gracefully from state: {state}."
-            )
-        _wait_for_state(guest, domain_uuid, "shut off", timeout)
+        result = stop_offline_guest(load_config(config), timeout=timeout)
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("stop", error)
-    _report_action(
-        "stop",
-        settings.vm.name,
-        domain_uuid,
-        "shut off",
-        event=event,
-        previous_state=state,
-    )
+    _report_action(result, event)
 
 
 def _change_execution_state(
@@ -180,7 +190,10 @@ def _change_execution_state(
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error(action, error)
     _report_action(
-        action, settings.vm.name, domain_uuid, after, event=event, previous_state=before
+        _action_event(
+            action, settings.vm.name, domain_uuid, after, previous_state=before
+        ),
+        event,
     )
 
 
@@ -259,11 +272,13 @@ def revert_guest(
     except (OSError, ParseError, ValueError) as error:
         _lifecycle_error("restore", error)
     _report_action(
-        "revert",
-        settings.vm.name,
-        domain_uuid,
-        "shut off",
-        event=event,
-        previous_state=guest.state,
-        snapshot=snapshot,
+        _action_event(
+            "revert",
+            settings.vm.name,
+            domain_uuid,
+            "shut off",
+            previous_state=guest.state,
+            snapshot=snapshot,
+        ),
+        event,
     )

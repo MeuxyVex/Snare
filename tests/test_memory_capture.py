@@ -35,6 +35,127 @@ CORE = (
 
 
 @pytest.mark.parametrize(
+    ("problem", "actions", "kinds", "diagnostic"),
+    [
+        (
+            "",
+            ["start", "resume", "dump", "dump", "shutdown"],
+            ["vm.start", "vm.capture_memory", "vm.capture_memory", "vm.stop"],
+            "",
+        ),
+        (
+            "dump-error",
+            ["start", "resume", "dump", "dump", "shutdown"],
+            ["vm.start", "vm.capture_memory", "vm.stop"],
+            "Capture 2/2 failed",
+        ),
+        (
+            "uuid-change",
+            ["start", "resume", "dump"],
+            ["vm.start", "vm.capture_memory"],
+            "Could not confirm and record guest shutdown",
+        ),
+        (
+            "shutdown-error",
+            ["start", "resume", "dump", "dump", "shutdown"],
+            ["vm.start", "vm.capture_memory", "vm.capture_memory"],
+            "Could not confirm and record guest shutdown",
+        ),
+        ("active", [], [], "guest must be shut off"),
+    ],
+)
+def test_reference_session_records_lifecycle_and_stops_only_its_guest(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    problem: str,
+    actions: list[str],
+    kinds: list[str],
+    diagnostic: str,
+) -> None:
+    output = tmp_path / "reference"
+    state = "running" if problem == "active" else "shut off"
+    called: list[str] = []
+    intervals: list[float] = []
+    domain = DOMAIN.replace(
+        "<devices/>",
+        '<devices><disk type="file" device="disk"><driver type="qcow2"/>'
+        '<source file="/var/lib/libvirt/images/reference.qcow2"/><target dev="sda"/>'
+        "</disk></devices>",
+    )
+
+    def query(executable: str, uri: str, *command: str) -> str:
+        if command[0] == "domstate":
+            return state
+        if command[0] == "list":
+            return ""
+        current = domain
+        if problem == "uuid-change" and "dump" in called:
+            current = current.replace(UUID, "e170a6cc-c1fb-48f9-9d4e-fe0f474404ce")
+        if command[0] == "snapshot-dumpxml":
+            return (
+                "<domainsnapshot><name>clean</name><state>shutoff</state>"
+                f"{current}</domainsnapshot>"
+            )
+        return current
+
+    def mutate(args: list[str], *, label: str, timeout: int) -> str:
+        nonlocal state
+        action = args[3]
+        called.append(action)
+        assert args[:3] == ["virsh", "--connect", "qemu:///system"] and args[4] == UUID
+        if action == "start":
+            assert args[5:] == ["--paused"]
+            state = "paused"
+        elif action == "resume":
+            assert state == "paused"
+            state = "running"
+        elif action == "shutdown":
+            assert state == "running" and args[5:] == ["--mode", "acpi"]
+            if problem == "shutdown-error":
+                raise ValueError("Simulated ACPI failure")
+            state = "shut off"
+        else:
+            assert action == "dump" and timeout == 42 and state == "running"
+            if problem == "dump-error" and called.count("dump") == 2:
+                raise ValueError("Simulated capture failure")
+            Path(args[5]).write_bytes(CORE)
+        return ""
+
+    monkeypatch.setattr("snare.lab_preflight.shutil.which", lambda _: "virsh")
+    monkeypatch.setattr("snare.lab_preflight._query", query)
+    monkeypatch.setattr("snare.lab_lifecycle.run_tool", mutate)
+    monkeypatch.setattr("snare.acquisition.dump.run_tool", mutate)
+    monkeypatch.setattr("snare.acquisition.dump.sleep", intervals.append)
+    monkeypatch.setattr("snare.lab_recording.sleep", intervals.append)
+    args = [
+        "vm",
+        "record-reference",
+        str(output),
+        "--config",
+        str(CONFIG),
+        "--count",
+        "2",
+        "--warmup",
+        "8",
+        "--interval",
+        "7",
+        "--capture-timeout",
+        "42",
+    ]
+    result = CliRunner().invoke(app, args)
+    assert called == actions
+    if diagnostic:
+        assert result.exit_code == 1 and diagnostic in result.stderr
+        assert not result.stdout
+    else:
+        assert result.exit_code == 0, result.output
+        assert Path(result.stdout.strip()) == output
+        assert intervals == [8, 7]
+    assert [event.kind for event in read_events(output / "events.jsonl")] == kinds
+    assert len(list(output.glob("capture-*.json"))) == kinds.count("vm.capture_memory")
+
+
+@pytest.mark.parametrize(
     ("problem", "pairs", "dumps", "diagnostic"),
     [
         ("", 3, 3, ""),

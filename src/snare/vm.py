@@ -17,6 +17,7 @@ from snare.lab_lifecycle import (
     stop_guest,
 )
 from snare.lab_preflight import preflight
+from snare.lab_recording import record_reference_command
 from snare.vm_isolation import GUEST_NAME_PATTERN, check_xml
 
 app = typer.Typer(help="Prepare an offline virtual machine definition.")
@@ -31,6 +32,7 @@ app.command("revert")(revert_guest)
 app.command("check-baseline")(check_baseline)
 app.command("capture-memory")(capture_memory_command)
 app.command("capture-series")(capture_series_command)
+app.command("record-reference")(record_reference_command)
 
 
 def host_path(value: str) -> str:

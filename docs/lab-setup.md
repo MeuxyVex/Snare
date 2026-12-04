@@ -310,6 +310,28 @@ as [lifecycle evidence](recorded-workflow.md#include-vm-lifecycle-events).
 If a capture fails, the series stops and keeps the completed pairs. Check
 the guest state and libvirt job before starting another series.
 
+### Record a reference session with automatic shutdown
+
+With the prepared guest shut off, run:
+
+```sh
+uv run --locked snare vm record-reference /path/to/lab/reference --config snare.toml \
+    --count 2 --warmup 60 --interval 30
+```
+
+The session starts the verified offline guest from its current disk state,
+waits the requested warm-up, captures the memory series, and requests ACPI
+shutdown. Use the separate baseline restore procedure before starting if
+you need a fresh snapshot state. Set the warm-up long enough for Windows and
+your reference workload to be ready.
+
+Use the resulting directory as the reference for
+`runs prepare-memory-recording`. Pass its `events.jsonl` with
+`--reference-events` and pass the observed event log with
+`--observed-events` to include the start, capture, and shutdown evidence.
+If collection stops early, completed artifacts remain available. Check the
+guest state before another session if Snare reports a shutdown failure.
+
 ## Import existing network logs
 
 Once you have recorded [Zeek JSON logs](https://docs.zeek.org/en/current/tutorial/logs.html),

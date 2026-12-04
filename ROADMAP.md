@@ -285,7 +285,7 @@ runs/<run_id>/
 - **Goal:** One command produces one complete run directory.
 - **Deliverables:** `snare run --profile <yaml> [--sample <file>] --mode baseline|cheat --network cut|sim|vpn --duration <s>`; creates the run directory (section 2 contract), writes `metadata.json`, the timeline and the index entry; `snare runs list`.
 - **Acceptance:** A baseline run of the demo game produces a valid run directory; the index lists it.
-- **Progress:** P7.19 indexes published offline runs and rebuilds the index from disk. The live run command remains open.
+- **Progress:** P7.19 indexes published offline runs. P2.37 records a disconnected reference session from startup through capture and shutdown. General live run orchestration remains open.
 
 ### [ ] P2.3 Memory acquisition v0
 - **Depends on:** P2.2
@@ -554,6 +554,14 @@ runs/<run_id>/
 - **Deliverables:** Generate a comparison manifest from two relocated or local directories produced by `vm capture-series`.
 - **Acceptance:** Pair numbered dumps with their receipts, reject incomplete or incompatible series, and import a generated manifest without manual edits.
 - **Done:** 2026-12-04, commit `608778c`. Verified moved series, receipt and sequence validation, and preview with simulated Volatility.
+
+---
+
+### [~] P2.37 Record a complete disconnected reference session
+
+- **Depends on:** P1.11, P1.13, P2.34, P2.36
+- **Deliverables:** Start the verified powered-off VM, capture a finite memory series, write lifecycle evidence and request a graceful shutdown.
+- **Acceptance:** A complete session produces replayable receipts and lifecycle events. Failed collection preserves completed captures and attempts an orderly shutdown only for the verified guest.
 
 ---
 
