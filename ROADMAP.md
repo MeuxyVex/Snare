@@ -538,11 +538,12 @@ runs/<run_id>/
 
 ---
 
-### [~] P2.35 Compare a sequence of recorded memory snapshots
+### [x] P2.35 Compare a sequence of recorded memory snapshots
 
 - **Depends on:** P2.28, P2.31, P2.34
 - **Deliverables:** Replay a memory series per side and pair the snapshots in capture order while retaining every observation in the saved timeline.
 - **Acceptance:** An observation at one capture position can only match its counterpart in the reference series. Validate times and inventory coverage, preserve evidence indices, and fingerprint every dump.
+- **Done:** 2026-12-04, commit `aee7613`. Verified simulated snapshot replay, corresponding-position matching, preview, saved evidence, and input fingerprinting.
 
 ---
 
