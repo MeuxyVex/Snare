@@ -32,6 +32,15 @@ jobs:
       - run: uv run --locked mypy --strict
       - run: uv run --locked snare schema diff v1 current
       - run: uv run --locked pytest
+      - name: Audit locked Python dependencies
+        if: matrix.python-version == '3.13'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $auditInput = Join-Path $env:RUNNER_TEMP 'snare-audit-requirements.txt'
+          uv export --locked --all-groups --all-extras --no-emit-project --no-header --no-annotate --output-file "$auditInput" | Out-Null
+          uvx --python 3.13 pip-audit==2.10.1 --strict --require-hashes --disable-pip --requirement "$auditInput"
       - name: Build wheel
         run: uv build --wheel
       - name: Test installed wheel

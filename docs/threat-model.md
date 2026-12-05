@@ -48,8 +48,11 @@ controls and exposure that remains at each boundary.
 - Verify host confinement with the real Linux lab, including privileged
   capture operations and the first container replay. Use fixtures for
   format validation and dependency checks in CI. [Lab setup](lab-setup.md) · [Release roadmap](../ROADMAP.md)
+- CI audits pinned runtime and development versions, including the optional MCP SDK, against
+  known PyPI advisories on Ubuntu and Windows. The audit sends package names
+  and versions to PyPI. [CI workflow](../.github/workflows/ci.yml) · [PyPA pip-audit](https://github.com/pypa/pip-audit)
 - Track shared API authorization, durable action logs, parser fuzzing,
-  dependency auditing, and per-analyzer filesystem and resource isolation
+  and per-analyzer filesystem and resource isolation
   under P8.5. Revisit this review when the project adds live guest
   observation, remote artifact access or dashboard write operations.
   [Security roadmap](../ROADMAP.md)
