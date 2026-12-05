@@ -1312,6 +1312,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
+- **Progress:** P8.13 verifies locally signed manifests for the normalized saved run artifacts after transfer.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
@@ -1360,6 +1361,13 @@ runs/<run_id>/
 - **Deliverables:** Search the saved indicator exports, select a recorded session, and display exact file and network matches with evidence links.
 - **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
 - **Done:** 2026-12-04, commit `a478db9`. Verified search, pagination, and evidence links across saved sessions on Python 3.11 and 3.13 and checked both templates in the wheel.
+
+### [x] P8.13 Sign normalized run fingerprints with a local key
+
+- **Depends on:** P7.6 saved runs and transfer fingerprints
+- **Deliverables:** Sign a saved fingerprint with Cosign and verify both the signature and the transferred run against an independently trusted public key.
+- **Acceptance:** Verify offline, reject a wrong key or altered manifest, and identify changed run files separately from signature failures.
+- **Done:** 2026-12-05, commit `0e5fdbd`. Verified with Cosign 3.1.6 on Windows, using synthetic transfer data and keys. Tested wrong-key rejection, manifest byte changes, modified run files and protection against bundle overwrite.
 
 ---
 
