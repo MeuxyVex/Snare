@@ -327,6 +327,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Export a finding's evidence, neighboring timeline rows and optional profile matches for review.
   - [x] Open a finding's evidence review from the dashboard and retrieve it through the local JSON API.
   - [x] Sign saved run fingerprints with Cosign and verify transferred files against a trusted public key.
+  - [x] Document current trust boundaries and portable HTML controls in the [threat model](./docs/threat-model.md).
   - [x] Compare exported guest file hashes and link changes to their static observations.
   - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
   - [x] Compare named memory watch digests across recorded captures with linked evidence.

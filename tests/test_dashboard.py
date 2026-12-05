@@ -48,6 +48,7 @@ def test_dashboard_lists_run_and_opens_report(tmp_path: Path) -> None:
             f'attachment; filename="snare-{directory.name}.html"'
         )
         assert 'href="#timeline-4"' in download.text
+        assert '<meta http-equiv="Content-Security-Policy"' in download.text
         assert f"/runs/{directory.name}/" not in download.text
         assert "<script>" not in download.text
 

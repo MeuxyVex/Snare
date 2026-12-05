@@ -19,6 +19,8 @@ def test_offline_report_includes_synthetic_findings_and_evidence() -> None:
     assert result.exit_code == 0, result.output
     page = result.stdout
     assert "<!doctype html>" in page
+    assert '<meta http-equiv="Content-Security-Policy"' in page
+    assert "default-src 'none'; style-src 'unsafe-inline'" in page
     assert "3 findings" in page
     assert 'class="medium">Medium</h2>' in page
     assert "<script" not in page
