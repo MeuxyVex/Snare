@@ -345,7 +345,7 @@ def test_suricata_replay_rejects_invalid_inputs(
     ]
     if input_kind != "config-only":
         args.extend(["--suricata-rules", str(rules)])
-    result = CliRunner().invoke(app, args)
+    result = CliRunner().invoke(app, args, env={"NO_COLOR": "1", "COLUMNS": "120"})
     assert result.exit_code != 0
     assert diagnostic in result.stderr
 

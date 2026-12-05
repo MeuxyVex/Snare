@@ -232,7 +232,7 @@ def test_restore_only_targets_the_configured_internal_baseline(
         args.append("--discard-changes")
     if scenario == "event" or diagnostic:
         args.append("--event")
-    result = CliRunner().invoke(app, args)
+    result = CliRunner().invoke(app, args, env={"NO_COLOR": "1", "COLUMNS": "120"})
     assert len(mutation) == int(mutated)
     if diagnostic:
         assert result.exit_code != 0 and not result.stdout
