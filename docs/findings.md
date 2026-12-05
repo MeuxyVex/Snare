@@ -11,6 +11,7 @@ profile, collection settings, and evidence before drawing conclusions.
 | `memory.image_changed` | The recording reports a change in a module image. The cause is unknown. |
 | `memory.private_executable` | A process image covered by the reference has another private region with executable protection. The comparison matches by image name, region size and base protection. Legitimate code generators can create these regions. |
 | `memory.watch_changed` | Comparable digests for a named memory watch differ across recorded captures. The finding carries both hashes, the byte width and the observed timeline reference. |
+| `memory.watch_transition` | The digest of a named watch with the same byte width differs between consecutive captures in one recorded session. Both timeline rows are linked. |
 | `network.suspicious_upload` | An additional recorded outbound flow exceeds the offline byte threshold of 1 MiB. Large reference flows match by destination IP, destination port, and protocol when available. This rule alone does not determine whether the transfer was unauthorized. |
 | `network.suricata_alert` | One more Suricata alert occurrence was recorded for the same rule generator, signature ID, source IP, destination IP, destination port, and protocol. Snare reports it as informational and preserves the engine's classification and severity for review. |
 | `process.new` | One more occurrence of a named process was recorded in the selected snapshot than in the reference inventory. Process IDs and timestamps are outside the match. |

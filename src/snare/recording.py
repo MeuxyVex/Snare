@@ -109,6 +109,7 @@ class Session(Artifact):
     eve: NonEmptyStr | None = None
     file_hashes: TimedExport | None = None
     watch_digests: TimedExport | None = None
+    watch_series: Annotated[tuple[TimedExport, ...], Field(min_length=2)] | None = None
     pe_inspections: tuple[PeInspectionExport, ...] = ()
     memory_dump: MemoryDump | None = None
     memory_series: (
@@ -150,6 +151,8 @@ class Session(Artifact):
             yield f"{side}.file_hashes", directory / self.file_hashes.path
         if self.watch_digests is not None:
             yield f"{side}.watch_digests", directory / self.watch_digests.path
+        for index, watch_export in enumerate(self.watch_series or (), start=1):
+            yield f"{side}.watch_series.{index}", directory / watch_export.path
         for index, inspection in enumerate(self.pe_inspections, start=1):
             yield f"{side}.pe_inspections.{index}", directory / inspection.path
             if inspection.symbols is not None:
@@ -162,6 +165,18 @@ class Session(Artifact):
 
     @model_validator(mode="after")
     def check_inputs(self) -> Self:
+        if self.watch_series is not None:
+            if self.watch_digests is not None:
+                raise ValueError(
+                    "Choose one watch input: watch_digests or watch_series."
+                )
+            if any(
+                current.observed_at <= previous.observed_at
+                for previous, current in zip(self.watch_series, self.watch_series[1:])
+            ):
+                raise ValueError(
+                    "Watch series capture times must be strictly increasing."
+                )
         if self.memory_series is not None:
             if (
                 self.memory_dump is not None
@@ -300,6 +315,10 @@ class Session(Artifact):
         if self.watch_digests is not None:
             yield from watch_events(
                 directory / self.watch_digests.path, self.watch_digests.observed_at
+            )
+        for index, watch_export in enumerate(self.watch_series or (), start=1):
+            yield from watch_events(
+                directory / watch_export.path, watch_export.observed_at, capture=index
             )
         for inspection in self.pe_inspections:
             yield pe_inspection_event(

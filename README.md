@@ -329,6 +329,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Compare exported guest file hashes and link changes to their static observations.
   - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
   - [x] Compare named memory watch digests across recorded captures with linked evidence.
+  - [x] Trace changes across consecutive captures in an observed watch series.
   - [x] Resolve module-relative addresses using symbol ranges recorded for an exact PE revision.
   - [x] Link recorded thread starts to candidate names from saved symbol maps.
   - [x] Verify a local native PDB against a PE inspection using the CodeView GUID and age.

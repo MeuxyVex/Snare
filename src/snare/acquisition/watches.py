@@ -14,6 +14,7 @@ from snare.models import Artifact, Event
 
 WATCH_KIND = "memory.watch_snapshot"
 WATCH_CHANGED = "memory.watch_changed"
+WATCH_CAPTURE = "watch_capture"
 
 
 class WatchDigest(Artifact):
@@ -33,7 +34,9 @@ class WatchDigest(Artifact):
 WATCH_ROWS = TypeAdapter(list[WatchDigest])
 
 
-def watch_events(path: Path, observed_at: datetime) -> list[Event]:
+def watch_events(
+    path: Path, observed_at: datetime, *, capture: int | None = None
+) -> list[Event]:
     try:
         rows = WATCH_ROWS.validate_json(path.read_bytes().removeprefix(BOM_UTF8))
     except ValidationError as error:
@@ -42,13 +45,18 @@ def watch_events(path: Path, observed_at: datetime) -> list[Event]:
         raise ValueError(f"{path}: {field}: {issue['msg']}") from error
     if len({row.name.casefold() for row in rows}) != len(rows):
         raise ValueError(f"{path}: Watch names must be unique within a capture.")
+    series = {WATCH_CAPTURE: capture} if capture is not None else {}
     return [
         Event(
             t_ns=0,
             wall_time=observed_at.astimezone(UTC),
             source="memory",
             kind=WATCH_KIND,
-            data={**row.model_dump(mode="json"), "sha256": row.sha256.lower()},
+            data={
+                **row.model_dump(mode="json"),
+                "sha256": row.sha256.lower(),
+                **series,
+            },
         )
         for row in rows
     ]

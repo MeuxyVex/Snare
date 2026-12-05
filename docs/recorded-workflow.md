@@ -582,6 +582,26 @@ hashes and a link to the observed row. A mismatch records that the captured
 bytes differed. Identifying a read or attributing a write requires additional
 evidence.
 
+To compare a sequence within the observed session, use at least two
+`[[observed.watch_series]]` tables with increasing timestamps at a precision
+of up to one microsecond:
+
+```toml
+[[observed.watch_series]]
+path = "memory/watches-1.json"
+observed_at = 2026-11-30T12:00:00.100000Z
+
+[[observed.watch_series]]
+path = "memory/watches-2.json"
+observed_at = 2026-11-30T12:00:00.200000Z
+```
+
+Use the series in place of the paired `watch_digests` tables. Snare reports
+`memory.watch_transition` when a watch with the same name and byte width
+changes in adjacent captures. Each transition links both rows and carries
+both hashes. An empty capture can record a gap. The input fingerprint covers
+each export in capture order.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

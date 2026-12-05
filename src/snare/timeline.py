@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 import typer
 
 from snare.acquisition.file_hashes import file_hash_key
-from snare.acquisition.watches import WATCH_KIND, watch_key
+from snare.acquisition.watches import WATCH_CAPTURE, WATCH_KIND, watch_key
 from snare.detectors.inventory import (
     DriverAlias,
     driver_aliases,
@@ -24,7 +24,12 @@ from snare.detectors.offline import (
 )
 from snare.detectors.pe_sections import RecordedPeComparison
 from snare.detectors.regions import private_executable_key, vad_image
-from snare.event_io import merge_recorded_events, recorded_capture_index
+from snare.detectors.watch_series import WatchSeriesComparison
+from snare.event_io import (
+    merge_recorded_events,
+    recorded_capture_index,
+    referenced_events,
+)
 from snare.event_io import read_events as read_events
 from snare.models import Event, Finding, Run
 from snare.profiles import Profile, label_finding, load_profile
@@ -66,6 +71,8 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
 
 
 def _recorded_revision(event: Event) -> tuple[RevisionIdentity, str] | None:
+    if event.kind == WATCH_KIND and WATCH_CAPTURE in event.data:
+        return None
     revision = version_key(event) or file_hash_key(event) or watch_key(event)
     if revision is None:
         return None
@@ -86,6 +93,12 @@ def findings_with_events(
     emitted_drivers: dict[int | None, set[DriverAlias]] = defaultdict(set)
     handle_rights: dict[tuple[int | None, str, str], set[str]] = defaultdict(set)
     pe_comparison = RecordedPeComparison()
+    watch_series = WatchSeriesComparison()
+
+    def observed_events() -> Iterator[Event]:
+        for index, event in enumerate(observed):
+            watch_series.record(index, event)
+            yield event
 
     def reference_events() -> Iterator[Event]:
         for event in baseline:
@@ -133,7 +146,7 @@ def findings_with_events(
         return _signature(event)
 
     for index, event in indexed_additions(
-        reference_events(), observed, signature_for=analysis_signature
+        reference_events(), observed_events(), signature_for=analysis_signature
     ):
         capture = recorded_capture_index(event)
         reference_digest = None
@@ -182,6 +195,13 @@ def findings_with_events(
                 finding = label_finding(finding, profile)
             yield index, finding, event
 
+    for index, finding, event in watch_series.changes():
+        yield (
+            index,
+            label_finding(finding, profile) if profile is not None else finding,
+            event,
+        )
+
 
 @app.command()
 def diff(
@@ -229,13 +249,14 @@ def analyze(
     try:
         rules = load_profile(profile) if profile is not None else None
         findings: list[Finding] = []
-        evidence: dict[str, Event] = {}
-        for index, finding, event in findings_with_events(
+        for _, finding, _ in findings_with_events(
             read_events(baseline), read_events(observed), rules
         ):
             findings.append(finding)
-            if output_format == "html":
-                evidence[f"timeline#{index}"] = event
+        if output_format == "html":
+            evidence = referenced_events(
+                observed, (ref for item in findings for ref in item.evidence)
+            )
     except (OSError, ValueError) as error:
         typer.echo(f"Timeline analysis failed: {error}", err=True)
         raise typer.Exit(1) from error
