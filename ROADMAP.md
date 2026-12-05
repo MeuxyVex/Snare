@@ -606,7 +606,7 @@ runs/<run_id>/
 - **Goal:** Catch reads/writes of profile data between two dumps, even without VMI.
 - **Deliverables:** `src/snare/detectors/data_access.py`: resolve every profile `data` address in both dumps, hash the surrounding region, compare; cross-reference with any process holding a handle to the game with `VM_READ`/`VM_WRITE` at the second dump; emit `access.data_read`/`access.data_write` with the foreign process name. Dump cadence raised automatically when a profile declares `watch: hot` items.
 - **Acceptance:** `external_reader.exe` yields `access.data_read` on `EntityList`.
-- **Progress:** P3.22 compares analyst-provided digests from matching named memory watches and reports recorded changes with evidence.
+- **Progress:** P3.22 compares analyst-provided digests across a baseline and observed capture. P3.23 tracks matching watches across consecutive captures within one session.
 
 ### [ ] P3.4 Timeline
 - **Depends on:** P2.4, P2.5, P1.6
@@ -743,6 +743,13 @@ runs/<run_id>/
 - **Deliverables:** Import analyst-named SHA-256 memory observations and compare the same watch and byte width across baseline and observed recordings.
 - **Acceptance:** Report changed digests with an evidence link, suppress unpaired widths and ambiguous reference digests, and include the exports in replay fingerprints.
 - **Done:** 2026-12-05, commit `f1f67c1`. Verified synthetic manifest replay, SHA-256 input fingerprints, ambiguity rejection and linked HTML evidence.
+
+### [x] P3.23 Compare consecutive captures in a watch series
+
+- **Depends on:** P3.22, P6.14
+- **Deliverables:** Replay ordered watch digest exports and report changes between adjacent captures from the same observed session.
+- **Acceptance:** Link both timeline rows, distinguish gaps and changed widths, and fingerprint each source export.
+- **Done:** 2026-12-05, commit `707a029`. Verified a four-capture replay, ordered input hashes, unchanged and missing observations, size changes, duplicate evidence rejection and both HTML evidence anchors.
 
 ---
 
