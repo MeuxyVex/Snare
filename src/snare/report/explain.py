@@ -9,8 +9,10 @@ from typing import Annotated, Literal
 import typer
 from pydantic import Field
 
+from snare.detectors.offline import upload_key
 from snare.event_io import TimelineRow, read_events, timeline_reference_index
 from snare.models import Artifact, Finding, Run
+from snare.network.process_timing import FlowStartContext, starts_near_flow
 from snare.profiles import Profile, Rule, load_profile, matching_rules
 from snare.runs import load_findings, open_local_run
 
@@ -44,6 +46,7 @@ class FindingContext(Artifact):
     unresolved_timeline_references: list[str]
     other_evidence_references: list[str]
     supplied_profile: SuppliedProfileEvidence | None
+    upload_timing: list[FlowStartContext] = Field(default_factory=list)
 
 
 def _window_indices(anchors: Iterable[int], radius: int) -> set[int]:
@@ -91,20 +94,23 @@ def finding_context(
     timeline_refs: list[str] = []
     other_refs: list[str] = []
     for ref in dict.fromkeys(finding.evidence):
-        index = timeline_reference_index(ref)
-        if index is None:
+        canonical_index = timeline_reference_index(ref)
+        if canonical_index is None:
             other_refs.append(ref)
         else:
             timeline_refs.append(ref)
-            if (len(index), index) <= (len(MAX_INDEX), MAX_INDEX):
-                references[int(index)].append(ref)
+            if (len(canonical_index), canonical_index) <= (len(MAX_INDEX), MAX_INDEX):
+                references[int(canonical_index)].append(ref)
 
     wanted = _window_indices(references, radius)
-    selected = {
-        index: event
-        for index, event in enumerate(read_events(directory / "timeline.jsonl"))
-        if index in wanted
-    }
+    selected = {}
+    snapshots = []
+    is_upload = finding.type == "network.suspicious_upload"
+    for index, event in enumerate(read_events(directory / "timeline.jsonl")):
+        if index in wanted:
+            selected[index] = event
+        if is_upload and (event.source, event.kind) == ("process", "process.snapshot"):
+            snapshots.append(TimelineRow(index=index, event=event))
     available_anchors = references.keys() & selected.keys()
     resolved = {ref for anchor in available_anchors for ref in references[anchor]}
     valid_window = _window_indices(available_anchors, radius)
@@ -123,6 +129,11 @@ def finding_context(
             ref for ref in timeline_refs if ref not in resolved
         ],
         other_evidence_references=other_refs,
+        upload_timing=[
+            starts_near_flow(index, selected[index], snapshots)
+            for index in sorted(available_anchors)
+            if is_upload and upload_key(selected[index]) is not None
+        ],
         supplied_profile=_match_profile(finding, profile)
         if profile is not None
         else None,

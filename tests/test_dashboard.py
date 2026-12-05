@@ -63,6 +63,37 @@ def test_empty_dashboard_and_invalid_requests(tmp_path: Path) -> None:
         assert client.get("/", headers={"Host": "outside.example"}).status_code == 400
 
 
+def test_upload_finding_review_shows_recorded_process_timing(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from snare.cli import app
+    from snare.runs import load_findings
+
+    fixture = FIXTURE.parents[1] / "recorded-session.toml"
+    imported = CliRunner().invoke(
+        app, ["runs", "import-recording", str(fixture), "--runs-dir", str(tmp_path)]
+    )
+    assert imported.exit_code == 0, imported.output
+    run = Path(imported.stdout.strip())
+    finding = next(
+        row
+        for row in load_findings(run / "findings.json")
+        if row.type == "network.suspicious_upload"
+    )
+    path = f"/runs/{run.name}/finding-context"
+    with TestClient(create_dashboard(tmp_path), base_url="http://127.0.0.1") as client:
+        review = client.get(path, params={"finding_id": finding.id, "radius": 0})
+        assert review.status_code == 200
+        assert "Process starts near the upload" in review.text
+        assert "DemoHelper.exe" in review.text and "30 s before" in review.text
+        assert "Flow ownership requires separate evidence." in review.text
+        response = client.get(f"/api/v1{path}", params={"finding_id": finding.id})
+        context = FindingContext.model_validate(response.json())
+        (timing,) = context.upload_timing
+        assert timing.total == 2 and timing.candidates[0].pid == 4400
+        assert context.finding.evidence == finding.evidence
+
+
 def test_dashboard_reviews_finding_evidence_and_supports_opaque_ids(
     tmp_path: Path,
 ) -> None:

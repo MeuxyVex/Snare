@@ -1,10 +1,12 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 from snare.cli import app
+from snare.event_io import TimelineRow
 from snare.models import Event, Finding
+from snare.network.process_timing import starts_near_flow
 from snare.report.explain import FindingContext
 from snare.runs import load_run, save_run
 
@@ -111,3 +113,56 @@ def test_finding_review_preserves_evidence_and_labels_profile_matches(
     (run / "findings.json").write_text(f"[{contents},{contents}]", encoding="utf-8")
     duplicate = runner.invoke(app, args)
     assert duplicate.exit_code == 1 and "ambiguous" in duplicate.stderr
+
+
+def test_upload_timing_keeps_only_plausible_process_starts() -> None:
+    flow_time = datetime(2026, 11, 30, 12, tzinfo=UTC)
+    flow = Event(
+        t_ns=0, wall_time=flow_time, source="network", kind="network.flow", data={}
+    )
+
+    def snapshot(
+        index: int, pid: int, seconds_earlier: int, *, exited: bool = False
+    ) -> TimelineRow:
+        created = flow_time - timedelta(seconds=seconds_earlier)
+        return TimelineRow(
+            index=index,
+            event=Event(
+                t_ns=index,
+                wall_time=flow_time + timedelta(seconds=10),
+                source="process",
+                kind="process.snapshot",
+                data={
+                    "pid": pid,
+                    "image": f"Process{pid}.exe",
+                    "created_at": created.isoformat(),
+                    "exited_at": (created + timedelta(seconds=2)).isoformat()
+                    if exited
+                    else None,
+                },
+            ),
+        )
+
+    rows = [
+        snapshot(0, 101, 60),
+        snapshot(1, 102, 61),
+        snapshot(2, 103, -1),
+        snapshot(3, 101, 60),
+        snapshot(4, 104, 3),
+        snapshot(5, 104, 3, exited=True),
+        snapshot(6, 110, 30),
+        snapshot(7, 110, 20),
+    ]
+    result = starts_near_flow(9, flow, rows)
+    assert result.flow_index == 9 and result.total == 3
+    assert [
+        (row.snapshot_index, row.seconds_before_flow) for row in result.candidates
+    ] == [
+        (7, 20),
+        (6, 30),
+        (0, 60),
+    ]
+    bounded = starts_near_flow(
+        9, flow, rows + [snapshot(index, 200 + index, 1) for index in range(10, 40)]
+    )
+    assert bounded.total == 33 and len(bounded.candidates) == 20

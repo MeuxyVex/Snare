@@ -29,6 +29,30 @@
     </label>
     <button type="submit">Update context</button>
   </form>
+  {% if result.upload_timing %}
+    <section aria-labelledby="review-process-timing">
+      <h2 id="review-process-timing">Process starts near the upload</h2>
+      <p class="muted">Timing context from recorded clocks. Flow ownership requires separate evidence.</p>
+      {% for timing in result.upload_timing %}
+        <article class="panel record">
+          <h3>Flow <a href="#review-event-{{ timing.flow_index }}">#{{ timing.flow_index }}</a></h3>
+          {% if timing.candidates %}
+            <p class="muted">{{ timing.candidates | length }} of {{ timing.total }} recorded starts within {{ timing.window_seconds }} seconds.</p>
+            <ul class="event-list">
+              {% for start in timing.candidates %}
+                <li>
+                  <a href="/runs/{{ run.run_id }}/timeline?offset={{ start.snapshot_index }}#event-{{ start.snapshot_index }}">{{ start.image }} · PID {{ start.pid }}</a>
+                  <span>{{ '%g' | format(start.seconds_before_flow) }} s before</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">No process starts recorded in the {{ timing.window_seconds }}-second window.</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
   <section aria-labelledby="review-timeline">
     <h2 id="review-timeline">Timeline</h2>
     {% for row in result.timeline %}

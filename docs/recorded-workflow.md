@@ -736,6 +736,11 @@ In the dashboard report, select **Review evidence** beside a finding. Use
 **Rows around each evidence event** to adjust its context, select a row to
 open it in the timeline, or choose **JSON** for the structured review.
 
+For a large outbound transfer, the review lists recorded process starts up to
+60 seconds before the flow timestamp. It shows the closest 20 starts with
+links to the original snapshots. The timestamps provide context for
+investigating the flow. Identifying its owner requires separate evidence.
+
 For the command line, copy the finding ID from the report or `findings.json`
 and choose the saved run:
 
