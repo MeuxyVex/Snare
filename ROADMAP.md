@@ -1249,6 +1249,13 @@ runs/<run_id>/
 - **Acceptance:** The runtime uses a non-root UID. A container run imports synthetic evidence and renders an HTML report with a read-only root filesystem and no external network. The build context excludes local case data.
 - **Progress:** The Containerfile, restricted build context and CI replay are implemented. Verified Bash syntax and all 25 locked Linux runtime dependency hashes on 2026-12-04. A Linux container engine or a hosted CI run is required to verify the image build and replay.
 
+### [x] P7.25 Review one finding's evidence in the dashboard
+
+- **Depends on:** P6.14
+- **Deliverables:** Link report findings to a local evidence review with adjustable timeline context and a matching JSON API response.
+- **Acceptance:** Preserve absolute timeline references, distinguish direct evidence from neighbors, show unresolved references, and keep downloaded reports portable.
+- **Done:** 2026-12-05, commit `ef7e345`. Verified HTML and JSON evidence links, opaque finding IDs, context selection, unresolved references, and rendering at desktop and narrow widths.
+
 ---
 
 ## Phase 8 — Ongoing stealth, scale and hardening
