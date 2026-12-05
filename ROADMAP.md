@@ -1004,6 +1004,7 @@ runs/<run_id>/
 - **Goal:** Programmatic access to every run artifact.
 - **Deliverables:** FastAPI app under `src/snare/web/api.py`; endpoints: `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/timeline`, `GET /runs/{id}/findings`, `GET /runs/{id}/pcap`, `GET /runs/{id}/dumps/{t_ms}`, `POST /runs/{id}/marker`, `POST /analyze`, `GET /schemas/finding/v1`. OpenAPI published at `/openapi.json`; token auth from `snare.toml`.
 - **Acceptance:** `schemathesis run` against `/openapi.json` passes; curl examples in `docs/api.md` execute cleanly.
+- **Progress:** P6.15 publishes OpenAPI and authenticates the saved-run JSON routes in a standalone loopback service. The live actions, raw artifact endpoints and main configuration integration remain open.
 
 ### [ ] P6.4 MCP server (read-only by default)
 - **Depends on:** P6.3, P6.2
@@ -1087,6 +1088,13 @@ runs/<run_id>/
 - **Deliverables:** Assemble a structured evidence bundle for a selected finding, with timeline references, nearby rows and optional local profile matches. Expose it through the CLI and read-only MCP.
 - **Acceptance:** Preserve exact event indices, distinguish evidence from neighboring rows, report unresolved timeline references and export an offline Markdown review of the bundle.
 - **Done:** 2026-12-05, commit `14d32f2`. Verified a synthetic saved run from CLI and MCP, exact and overlapping evidence windows, unresolved references, optional profile matches, and a lossless Markdown export.
+
+### [x] P6.15 Serve the saved-run API with scoped local tokens
+
+- **Depends on:** P6.7, P6.14
+- **Deliverables:** Add a local API-only service that verifies bearer tokens against stored digests and scopes access to run metadata and evidence.
+- **Acceptance:** Reject invalid tokens, deny missing scopes, protect every saved-run route, and publish the standalone service's JSON contract.
+- **Done:** 2026-12-05, commit `3b7f1d5`. Checked authentication on every saved-run route and verified OpenAPI and bearer authentication over loopback with the standalone CLI.
 
 ---
 
@@ -1312,7 +1320,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
-- **Progress:** P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories.
+- **Progress:** P6.15 adds scoped authentication to the standalone saved-run API. P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
