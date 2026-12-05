@@ -606,6 +606,7 @@ runs/<run_id>/
 - **Goal:** Catch reads/writes of profile data between two dumps, even without VMI.
 - **Deliverables:** `src/snare/detectors/data_access.py`: resolve every profile `data` address in both dumps, hash the surrounding region, compare; cross-reference with any process holding a handle to the game with `VM_READ`/`VM_WRITE` at the second dump; emit `access.data_read`/`access.data_write` with the foreign process name. Dump cadence raised automatically when a profile declares `watch: hot` items.
 - **Acceptance:** `external_reader.exe` yields `access.data_read` on `EntityList`.
+- **Progress:** P3.22 compares analyst-provided digests from matching named memory watches and reports recorded changes with evidence.
 
 ### [ ] P3.4 Timeline
 - **Depends on:** P2.4, P2.5, P1.6
@@ -735,6 +736,13 @@ runs/<run_id>/
 - **Deliverables:** Accept a local PDB in standalone PE event imports and recording manifests, store the derived symbol map, and fingerprint the PDB with the other recording inputs.
 - **Acceptance:** Resolve a recorded thread start from a matching PDB and reject conflicting inputs, mismatched PDB identities and replay input changes.
 - **Done:** 2026-12-04, commit `5b79aeb`. Verified a native MSVC PDB import and a synthetic recording through replay fingerprinting, the saved event, and the process API and dashboard after the PDB was removed.
+
+### [x] P3.22 Compare recorded memory watch digests
+
+- **Depends on:** P2.12, P2.13, P2.20
+- **Deliverables:** Import analyst-named SHA-256 memory observations and compare the same watch and byte width across baseline and observed recordings.
+- **Acceptance:** Report changed digests with an evidence link, suppress unpaired widths and ambiguous reference digests, and include the exports in replay fingerprints.
+- **Done:** 2026-12-05, commit `f1f67c1`. Verified synthetic manifest replay, SHA-256 input fingerprints, ambiguity rejection and linked HTML evidence.
 
 ---
 
