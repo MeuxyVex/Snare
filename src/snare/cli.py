@@ -8,6 +8,7 @@ from snare import __version__
 from snare.acquisition.file_hashes import app as static_app
 from snare.acquisition.pe_inspections import import_pe_inspection
 from snare.acquisition.volatility import app as memory_app
+from snare.acquisition.watches import import_watch_digests
 from snare.compare import compare_runs
 from snare.config import app as config_app
 from snare.doctor import doctor
@@ -61,6 +62,7 @@ app.callback(invoke_without_command=True)(root)
 app.add_typer(config_app, name="config")
 app.add_typer(marker_app, name="marker")
 app.add_typer(mcp_app, name="mcp")
+memory_app.command("import-watch-digests")(import_watch_digests)
 app.add_typer(memory_app, name="memory")
 app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")

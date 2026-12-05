@@ -26,6 +26,7 @@ from snare.acquisition.volatility import (
     memory_dump_events,
     snapshot_events,
 )
+from snare.acquisition.watches import watch_events
 from snare.event_io import read_events, rebase_wall_time
 from snare.models import Artifact, Event, NonEmptyStr
 from snare.network.suricata import eve_events, suricata_pcap_events
@@ -64,7 +65,7 @@ class TimedMemoryDump(MemoryDump):
     observed_at: AwareDatetime
 
 
-class FileHashesExport(Artifact):
+class TimedExport(Artifact):
     path: NonEmptyStr
     observed_at: AwareDatetime
 
@@ -106,7 +107,8 @@ class Session(Artifact):
     http: NonEmptyStr | None = None
     files: NonEmptyStr | None = None
     eve: NonEmptyStr | None = None
-    file_hashes: FileHashesExport | None = None
+    file_hashes: TimedExport | None = None
+    watch_digests: TimedExport | None = None
     pe_inspections: tuple[PeInspectionExport, ...] = ()
     memory_dump: MemoryDump | None = None
     memory_series: (
@@ -146,6 +148,8 @@ class Session(Artifact):
             yield f"{side}.memory_series.{index}", directory / capture.path
         if self.file_hashes is not None:
             yield f"{side}.file_hashes", directory / self.file_hashes.path
+        if self.watch_digests is not None:
+            yield f"{side}.watch_digests", directory / self.watch_digests.path
         for index, inspection in enumerate(self.pe_inspections, start=1):
             yield f"{side}.pe_inspections.{index}", directory / inspection.path
             if inspection.symbols is not None:
@@ -293,6 +297,10 @@ class Session(Artifact):
             yield from file_hash_events(
                 directory / self.file_hashes.path, self.file_hashes.observed_at
             )
+        if self.watch_digests is not None:
+            yield from watch_events(
+                directory / self.watch_digests.path, self.watch_digests.observed_at
+            )
         for inspection in self.pe_inspections:
             yield pe_inspection_event(
                 directory / inspection.path,
@@ -330,6 +338,7 @@ class Recording(Artifact):
             "files",
             "eve",
             "file_hashes",
+            "watch_digests",
             "lifecycle",
         ):
             if (getattr(self.baseline, field) is None) != (

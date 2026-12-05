@@ -3,6 +3,7 @@
 from pydantic import JsonValue
 
 from snare.acquisition.file_hashes import file_hash_key
+from snare.acquisition.watches import WATCH_CHANGED, WATCH_KIND, watch_key
 from snare.detectors.inventory import driver_aliases, inventory_key, version_key
 from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
@@ -76,7 +77,9 @@ def recorded_handle_access(event: Event) -> tuple[str, str, set[str]] | None:
     )
 
 
-def classify(index: int, event: Event) -> Finding | None:
+def classify(
+    index: int, event: Event, *, reference_digest: str | None = None
+) -> Finding | None:
     """Describe the recorded observation without inferring malicious intent."""
     data = event.data
     target: dict[str, JsonValue]
@@ -84,6 +87,17 @@ def classify(index: int, event: Event) -> Finding | None:
     severity: Severity = "medium"
 
     match event.source, event.kind:
+        case "memory", kind if kind == WATCH_KIND:
+            watch = watch_key(event)
+            if watch is None or reference_digest is None:
+                return None
+            finding_type, detector, severity = WATCH_CHANGED, "inventory", "info"
+            target = {
+                "name": data["name"],
+                "size_bytes": data["size_bytes"],
+                "sha256": watch[1],
+                "reference_sha256": reference_digest,
+            }
         case "analyst", "file.hash_snapshot":
             if file_hash_key(event) is None:
                 return None

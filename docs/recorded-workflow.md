@@ -554,6 +554,34 @@ derived map in the event. The manifest resolves the PDB path relative to itself.
 Snare validates the map against the inspection before recording it and
 includes the map in the input fingerprint.
 
+## Compare recorded memory watches
+
+Use a JSON array of named digest observations from each capture. Export each
+digest over the same byte span for that watch in the reference and observed
+session:
+
+```json
+[
+  {
+    "name": "Demo counters",
+    "size_bytes": 32,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+]
+```
+
+Add `[baseline.watch_digests]` and `[observed.watch_digests]` to the recording
+manifest. Each table takes a JSON `path` and an `observed_at` timestamp with
+an offset. Replay fingerprints include both exports. You can also import
+one export as timeline JSONL with `snare memory import-watch-digests snapshot.json
+--observed-at 2026-11-30T12:00:00Z`.
+
+Snare matches watch names without regard to case and compares observations of
+the same byte width. Changed digests produce `memory.watch_changed`, with both
+hashes and a link to the observed row. A mismatch records that the captured
+bytes differed. Identifying a read or attributing a write requires additional
+evidence.
+
 ## Compare exported file fingerprints
 
 Use an [exported JSON inventory](../tests/fixtures/memory/file-hashes-observed.json)

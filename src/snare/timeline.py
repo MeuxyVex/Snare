@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 import typer
 
 from snare.acquisition.file_hashes import file_hash_key
+from snare.acquisition.watches import WATCH_KIND, watch_key
 from snare.detectors.inventory import (
     DriverAlias,
     driver_aliases,
@@ -65,7 +66,7 @@ def additions(baseline: Iterable[Event], observed: Iterable[Event]) -> Iterator[
 
 
 def _recorded_revision(event: Event) -> tuple[RevisionIdentity, str] | None:
-    revision = version_key(event) or file_hash_key(event)
+    revision = version_key(event) or file_hash_key(event) or watch_key(event)
     if revision is None:
         return None
     identity, value = revision
@@ -135,6 +136,7 @@ def findings_with_events(
         reference_events(), observed, signature_for=analysis_signature
     ):
         capture = recorded_capture_index(event)
+        reference_digest = None
         if inventory_key(event) is not None and (event.kind, capture) not in covered:
             continue
         if (region := private_executable_key(event)) is not None and (
@@ -147,6 +149,10 @@ def findings_with_events(
             known = reference_revisions.get(identity)
             if not known or value in known or revision in emitted_revisions:
                 continue
+            if event.kind == WATCH_KIND:
+                if len(known) != 1:
+                    continue
+                reference_digest = next(iter(known))
             emitted_revisions.add(revision)
         observation = event
         if aliases := driver_aliases(event):
@@ -168,7 +174,9 @@ def findings_with_events(
             observation = event.model_copy(
                 update={"data": {**event.data, "access": additional}}
             )
-        finding = classify(index, observation) or pe_comparison.finding(index, event)
+        finding = classify(
+            index, observation, reference_digest=reference_digest
+        ) or pe_comparison.finding(index, event)
         if finding is not None:
             if profile is not None:
                 finding = label_finding(finding, profile)
