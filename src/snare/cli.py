@@ -28,6 +28,7 @@ from snare.report.explain import explain_command
 from snare.report.html import app as report_app
 from snare.report.indicators import export_run_indicators
 from snare.run_fingerprint import fingerprint_command
+from snare.run_signature import sign_fingerprint_command, verify_signature_command
 from snare.run_verification import verify_command
 from snare.runs import app as runs_app
 from snare.schema import app as schema_app
@@ -71,6 +72,8 @@ app.add_typer(report_app, name="report")
 runs_app.command("import-recording")(import_recording)
 runs_app.command("prepare-memory-recording")(prepare_memory_recording)
 runs_app.command("fingerprint")(fingerprint_command)
+runs_app.command("sign-fingerprint")(sign_fingerprint_command)
+runs_app.command("verify-signature")(verify_signature_command)
 runs_app.command("verify")(verify_command)
 app.add_typer(runs_app, name="runs")
 app.add_typer(schema_app, name="schema")

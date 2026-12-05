@@ -50,6 +50,29 @@ The comparison lists missing, changed, and added files and exits with status
 1 when any differ. Verify against a fingerprint you obtained from the
 original run.
 
+### Sign a transferred run fingerprint
+
+With Cosign 3.1.6 and a local Cosign key pair, sign the fingerprint file
+created above and verify it on the receiving machine:
+
+```powershell
+uv run --locked snare runs sign-fingerprint fingerprint.json --key owner.key --bundle fingerprint.sigstore.json
+uv run --locked snare runs verify-signature "copied-runs/<run_id>" fingerprint.json --key owner.pub --bundle fingerprint.sigstore.json
+```
+
+Keep the private key on the signing machine. Provide its passphrase to
+Cosign through `COSIGN_PASSWORD` in the signing session. On the receiving
+machine, obtain the trusted public key through an independent channel.
+Transfer the exact fingerprint bytes along with the bundle and the run.
+You can use `--cosign` to select an installed executable.
+
+Snare uses a local-key bundle and verifies the signature before computing
+the transferred run's hashes. A signature failure appears on stderr.
+With a valid signature, the JSON output lists changed, missing and added
+normalized run files, and the command returns exit code 1 for a mismatch.
+The trusted public key is the sole trust anchor for this workflow.
+[Sigstore blob signing](https://docs.sigstore.dev/cosign/signing/signing_with_blobs/)
+
 Choose **Verify evidence** in the dashboard report to see unresolved references.
 Choose **Download HTML** to keep a standalone report with its timeline evidence.
 **Network observations** lists outbound destination IPs, DNS questions and
