@@ -753,6 +753,15 @@ path of the executable and run `uv run --locked pytest -q tests/test_suricata_en
 The test writes two temporary PCAPs with synthetic UDP payloads and verifies
 that only the matching capture produces an alert.
 
+To also check the official [ET Open IDS test signature](https://docs.suricata.io/en/suricata-8.0.0/quickstart.html#alerting),
+set `SNARE_TEST_SURICATA_ET_RULES` to a local ET Open rules file containing
+the enabled rule SID 2100498, such as the rules file produced by
+[`suricata-update`](https://docs.suricata.io/en/latest/rule-management/suricata-update.html).
+Run the same pytest command. It replays matching and control HTTP responses
+from generated captures, using the named rule without live traffic. Suricata
+can report the frame that triggered inspection of the reassembled stream
+after the frame carrying the HTTP body. Snare links to the frame Suricata reports.
+
 ## Inspect recorded TLS handshakes
 
 Read a [Zeek JSON `ssl.log`](https://docs.zeek.org/en/current/reference/logs/ssl.html):
