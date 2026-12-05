@@ -36,12 +36,18 @@
     .destinations li { display: block; padding: .4rem 0; overflow-wrap: anywhere }
     .links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .75rem 0 }
     .jump { grid-template-columns: minmax(0, 16rem) auto; justify-content: start }
-    .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) auto }
+    .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto }
     .record { padding: 1rem; margin-bottom: .75rem; overflow-wrap: anywhere }
     .record:target { outline: 2px solid #00e5b0 }
     .record summary { cursor: pointer }
     .record pre { white-space: pre-wrap }
     .record h2 { margin: 0; font-size: 1rem }
+    .pe-sections { overflow-x: auto }
+    .pe-sections table { width: 100%; border-collapse: collapse; text-align: left }
+    .pe-sections th, .pe-sections td { padding: .7rem; border-bottom: 1px solid #41495a }
+    .pe-sections code { overflow-wrap: anywhere }
+    .pe-sections tbody tr:last-child > * { border-bottom: 0 }
+    .pe-sections tr:target { background: #283e46 }
     @media (max-width: 36rem) {
       li, form, .filters, .comparison-meta, .destinations { grid-template-columns: minmax(0, 1fr); gap: .5rem }
       .mode { justify-self: start }
@@ -53,6 +59,7 @@
   <p class="brand">SNARE</p>
   <h1>{% block heading %}Saved runs{% endblock %}</h1>
   {% block intro %}
+    <nav class="links" aria-label="Tools"><a href="/signatures">Signature catalogue</a></nav>
     {% if runs %}<p class="muted">{{ runs | length }} saved {{ "analysis" if runs | length == 1 else "analyses" }}</p>{% endif %}
   {% endblock %}
 </header>

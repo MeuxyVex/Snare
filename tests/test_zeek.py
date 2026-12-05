@@ -138,3 +138,37 @@ def test_http_import_keeps_metadata_and_excludes_credentials() -> None:
         "token=",
     ):
         assert sensitive not in result.stdout
+
+
+def test_file_log_normalizes_modern_and_legacy_connection_ids() -> None:
+    result = RUNNER.invoke(
+        app, ["network", "import-zeek", "--files", str(FIXTURE / "files.log")]
+    )
+    assert result.exit_code == 0, result.output
+    first, second = [
+        Event.model_validate_json(line) for line in result.stdout.splitlines()
+    ]
+    assert first.kind == second.kind == "network.file"
+    assert first.data["connection_uids"] == ["C-http-1"]
+    assert first.data["sha256"] == "ab" * 32
+    assert first.data["missing_bytes"] == 0 and first.data["timed_out"] is False
+    assert second.data["connection_uids"] == ["C-fixture-1", "C-fixture-2"]
+    assert second.data["missing_bytes"] == 3 and second.data["timed_out"] is True
+    assert "sha256" not in second.data
+    assert (
+        "private-filename" not in result.stdout
+        and "private-local-path" not in result.stdout
+    )
+
+
+def test_file_log_rejects_invalid_metadata_without_partial_output(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "files.log"
+    log.write_bytes(
+        (FIXTURE / "files.log").read_bytes()
+        + b'{"ts":0,"fuid":"F-bad","seen_bytes":-1}\n'
+    )
+    result = RUNNER.invoke(app, ["network", "import-zeek", "--files", str(log)])
+    assert result.exit_code == 1 and not result.stdout
+    assert "files.log:3: seen_bytes:" in result.stderr

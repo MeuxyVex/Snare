@@ -223,6 +223,8 @@ rules:
 
 The [finding](./schemas/finding.schema.json) and [event](./schemas/event.schema.json)
 schemas are generated with `uv run snare schema export`.
+To see which profile rules match a saved finding, use
+`snare profile explain`. [Profile rule guide](./docs/findings.md#explain-behaviour-labels)
 
 ---
 
@@ -248,9 +250,11 @@ snare/
 ## Roadmap
 
 **Current stage · Working offline prototype.** You can try the full recorded
-workflow on Windows without a VM. It combines process, module, PE version, and
-network observations into one timeline and produces a saved report with linked
-evidence. The local dashboard can open those reports and compare saved runs.
+workflow on Windows without a VM. It combines recorded process, memory, PE and
+network observations into a timeline and generates an HTML report with linked
+evidence. The local dashboard compares saved runs. The standalone API provides
+scoped access to evidence and analyst notes, and the read-only MCP server exposes
+saved results to local clients.
 
 The checks below mark the parts that are implemented. A phase stays open until
 its remaining work is done. See [ROADMAP.md](./ROADMAP.md) for the detailed
@@ -259,15 +263,31 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
 - [ ] **Phase 0 · Lab**
   - [x] Linux setup guide, offline Windows guest XML, device isolation checks, and a read-only libvirt preflight. The preflight was tested with simulated libvirt responses.
   - [x] Check exported domain and snapshot XML for drift in the documented single-disk baseline layout.
+  - [x] Check status, start and gracefully stop the configured offline guest. Covered by simulated libvirt tests.
+  - [x] Restore the configured internal snapshot and pause or resume the offline guest. Covered by simulated libvirt tests.
+  - [x] Add timestamped VM lifecycle events to the saved analysis timeline.
   - [ ] Validate guest boot, isolation, snapshot restoration, and host-side packet capture together on a Linux lab host. The hardened lab configuration is still planned.
 - [ ] **Phase 1 · MVP analysis**
   - [x] Import matching Volatility and Zeek exports from two sessions with one manifest and save their comparison.
   - [x] Check a recording manifest and preview its event coverage and findings before saving a run.
+  - [x] Replay a saved memory dump and packet capture directly from a comparison manifest using offline analysis tools.
+  - [x] Compare Suricata alerts by replaying both captures with the same local rules.
+  - [x] Capture an on-demand memory-only ELF dump from the isolated Linux lab guest. The capture command is covered by simulated libvirt tests.
+  - [x] Compare two memory captures from a disconnected guest without a network capture.
+  - [x] Generate a comparison manifest from the results of two lab memory captures.
+  - [x] Check that Volatility can read a saved Windows dump before importing inventories.
+  - [x] Collect a bounded series of memory dumps with a receipt and timeline event per capture.
+  - [x] Compare two ordered series of memory dumps and retain all snapshots in the timeline.
+  - [x] Generate a comparison manifest directly from two capture-series directories.
+  - [x] Record a disconnected reference session with VM startup, memory capture, and graceful shutdown.
   - [x] Verify a saved run's files and resolve finding evidence from the CLI or local API.
   - [x] Compare run file fingerprints before and after transferring a saved analysis.
+  - [x] Maintain a SQLite index of saved analyses and rebuild it from existing runs.
+  - [x] Verify the original capture, export, and rule files before replaying a recorded comparison.
   - [x] Compare recorded reference and observed sessions, save runs, and render HTML reports with linked evidence.
   - [x] Import Volatility process, module, and PE version inventories and detect differences in comparable snapshots.
   - [x] Compare recorded VAD inventories for additional private executable regions in process images covered by the reference.
+  - [x] Compare recorded process handles for additional read or write rights between processes.
   - [ ] Automate capture from the guest and validate executable-memory and hook detection on real lab captures.
 - [ ] **Phase 2 · Game-aware analysis**
   - [x] Validate YAML profiles, label matching offline findings, export JSON, and merge recorded timelines by wall time.
@@ -277,6 +297,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Browse and compare saved runs in a local dashboard, see timeline and network differences, and annotate saved events.
   - [x] Browse all saved timeline events and follow links from the network indicator view to their source rows.
   - [x] Filter timeline pages by source, event kind, or PID while keeping original evidence references.
+  - [x] Open the observations from one memory capture directly from the timeline or report.
   - [x] Search recorded processes by image or PID and open parent, module, and memory region evidence.
   - [x] Browse the recorded modules and memory regions of an individual process snapshot.
   - [x] Browse recorded Windows threads under the process identified by their capture time and PID.
@@ -285,26 +306,65 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Verify saved evidence and download a standalone HTML report from the dashboard.
   - [x] Compare DNS and TLS indicators across saved runs and open their first recorded events on each side.
   - [x] Follow recorded Zeek connection UIDs and Community IDs between TLS events, flows, and Suricata alerts.
+  - [x] Find the packet referenced by a saved Suricata alert using a Wireshark display filter.
   - [x] Import Zeek connection and DNS data, summarize destinations, and read saved PCAPs through Zeek. The PCAP wrapper was tested with simulated tool output.
-  - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. The offline PCAP replay wrapper was tested with simulated Suricata output.
+  - [x] Import Suricata EVE alerts into saved comparisons and link the matching timeline evidence. Offline PCAP replay was tested with Suricata 8.0.8 on synthetic traffic.
+  - [x] Verify Suricata's ET Open IDS test signature and its packet evidence on generated HTTP captures.
   - [x] Import Zeek TLS handshake metadata and export observed server names and recorded client fingerprints with evidence links.
+  - [x] Import JA3, JA3S and JA4 from Suricata's TLS logs and offline PCAP replay.
   - [x] Import HTTP transaction metadata from Zeek and include outbound hosts in saved network indicators.
+  - [x] Import Zeek file observations and navigate to their recorded connections.
+  - [x] Include outbound indicators and Suricata alerts in standalone HTML reports with links to timeline evidence.
+  - [x] Show individual flows in HTML reports with endpoints, byte counts and Wireshark evidence links.
+  - [x] Show nearby recorded process starts when reviewing a large outbound transfer.
+  - [x] Locate recorded TCP and UDP conversations in Wireshark from the timeline or HTML report.
+  - [x] Show outbound byte totals and measurement coverage by destination in saved HTML reports.
   - [ ] Validate Suricata replay on the Linux lab with real rules and a benign capture. Add the live VM desktop and deeper protocol and TLS analysis.
 - [ ] **Phase 4 · Live introspection**
   - [x] Compare recorded Windows kernel module inventories with linked evidence.
+  - [x] Compare recorded Windows driver scans by name and link new driver objects to their evidence.
   - [ ] Add live VMI, EPT memory watches, and deeper kernel driver analysis.
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
+  - [x] Serve saved runs through a [standalone loopback API with scoped tokens](./docs/saved-run-api.md#serve-the-api-with-scoped-tokens).
+  - [x] Annotate saved events through the [authenticated API](./docs/saved-run-api.md#annotate-a-saved-event) with an explicit write scope.
+  - [x] Browse saved runs, findings and timeline evidence through [local read-only MCP](./docs/saved-run-api.md#read-saved-results-through-mcp).
+  - [x] Export a finding's evidence, neighboring timeline rows and optional profile matches for review.
+  - [x] Open a finding's evidence review from the dashboard and retrieve it through the local JSON API.
+  - [x] Sign saved run fingerprints with Cosign and verify transferred files against a trusted public key.
+  - [x] Document current trust boundaries and portable HTML controls in the [threat model](./docs/threat-model.md).
   - [x] Compare exported guest file hashes and link changes to their static observations.
+  - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
+  - [x] Compare named memory watch digests across recorded captures with linked evidence.
+  - [x] Trace changes across consecutive captures in an observed watch series.
+  - [x] Resolve module-relative addresses using symbol ranges recorded for an exact PE revision.
+  - [x] Link recorded thread starts to candidate names from saved symbol maps.
+  - [x] Verify a local native PDB against a PE inspection using the CodeView GUID and age.
+  - [x] Export public addresses from a matching native PDB to a reusable symbol map.
+  - [x] Import local PDB symbols with a recorded PE inspection and fingerprint the source for replay.
+  - [x] Import PE inspections into recorded sessions and find file and network evidence with the same SHA-256.
+  - [x] Report executable section changes between recorded PE inspections of the same guest file.
+  - [x] Export file-change SHA-256 indicators as JSON or exact-file YARA rules from saved runs.
+  - [x] Search another saved run for exported file and network indicators, with evidence on both sides.
+  - [x] Store and reuse indicator exports with analyst notes in a local catalogue.
+  - [x] Browse the catalogue in the dashboard and open matching evidence in saved timelines.
+  - [x] Browse recorded PE section details from the dashboard timeline or from a loaded module's path.
+  - [x] Locate a recorded thread start in a module and link to the candidate section in a saved PE inspection.
+  - [x] Link recorded thread starts to candidate PE sections by module path and relative address.
   - [x] Browse recorded file fingerprints and look them up from a process module by its path.
   - [x] Compare saved file fingerprints across runs and open the original evidence on each side.
+  - [x] Find matching SHA-256 observations across Zeek and the guest file inventory in a saved run.
   - [x] Export JSON schemas for the local API and import preview on demand.
-  - [ ] Add the MCP server and Ghidra integration.
-- [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
+  - [ ] Extend MCP beyond the saved-result tools and integrate Ghidra for authorized offline analysis.
+- [ ] **Ongoing · Lab hardening**
+  - [x] Configure CI to audit locked Python dependencies on Windows and Ubuntu.
+  - [x] Add portable parser checks for saved events, findings and YAML profiles.
+  - [ ] Complete the Linux coverage-guided fuzzing campaign and validate containment on the dedicated lab host.
 
-**Next milestone.** Record one benign reference session on a dedicated Linux
-host, verify that the `clean` snapshot restores correctly, then feed its
-network and memory captures through the existing offline workflow.
+**Next milestone.** Confirm the Linux test suite and the short Atheris campaigns,
+then record a benign reference session on a dedicated libvirt host. Verify
+restoration of the `clean` snapshot, compare two memory captures, and check
+host-side packet capture on the isolated lab network.
 
 ---
 
@@ -342,6 +402,9 @@ To browse saved analyses in a local dashboard, run `uv run snare dashboard`
 and open **http://127.0.0.1:8765** in your browser. The dashboard reads the
 `runs/` directory by default. Pass `--runs-dir PATH` to use another location.
 
+The offline CLI has a non-root container build.
+See the [container build and report commands](./CONTRIBUTING.md#run-the-offline-cli-in-a-container).
+
 ## Requirements (target)
 
 The full analysis lab targets Linux. See the [lab setup guide](./docs/lab-setup.md)
@@ -351,6 +414,10 @@ integrations on the analysis host. Use the official instructions for
 [Zeek](https://docs.zeek.org/en/lts/install.html) and
 [Suricata](https://docs.suricata.io/en/latest/install.html). Add their commands
 to PATH or provide executable paths in `snare.toml`.
+
+Run `uv run --locked snare doctor` to check an offline workstation. On the
+Linux lab host, run `uv run --locked snare doctor --mode lab` to check local KVM
+access and the configured libvirt connection.
 
 - Linux host with hardware virtualization (Intel VT-x with EPT recommended; the DRAKVUF backend requires Intel)
 - KVM/libvirt (first backend), Xen (introspection backend)

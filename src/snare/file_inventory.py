@@ -3,11 +3,15 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC
+from typing import Literal
 
 from pydantic import AwareDatetime
 
 from snare.acquisition.file_hashes import file_hash_key, file_path_key
+from snare.acquisition.pe_inspections import pe_inspection_key
 from snare.models import Artifact, Event
+
+FileKind = Literal["hash", "pe"]
 
 
 class FileObservation(Artifact):
@@ -56,15 +60,22 @@ def compare_file_revisions(
 
 
 def file_page(
-    events: Iterable[Event], *, query: str, path: str, offset: int, limit: int
+    events: Iterable[Event],
+    *,
+    query: str,
+    path: str,
+    offset: int,
+    limit: int,
+    kind: FileKind = "hash",
 ) -> FilePage:
     """Page through file observations without reading the referenced paths."""
     needle = query.strip().casefold().replace("/", "\\")
     wanted_path = file_path_key(path) if path else None
     rows: list[FileObservation] = []
     total = 0
+    key_for = pe_inspection_key if kind == "pe" else file_hash_key
     for index, event in enumerate(events):
-        key = file_hash_key(event)
+        key = key_for(event)
         original_path = event.data.get("path")
         if key is None or not isinstance(original_path, str):
             continue

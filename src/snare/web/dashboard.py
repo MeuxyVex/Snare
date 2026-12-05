@@ -1,6 +1,8 @@
 """Serve a read-only local dashboard for saved analyses."""
 
+import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Annotated, get_args
 from urllib.parse import urlencode
@@ -13,13 +15,27 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from snare.acquisition.file_hashes import file_path_key
+from snare.acquisition.file_hashes import SHA256_PATTERN, file_path_key
+from snare.acquisition.pe_inspections import (
+    PE_INSPECTION_KIND,
+    pe_inspection_key,
+    recorded_pe_image,
+)
 from snare.compare import compare_findings
-from snare.event_io import filter_timeline_page, read_events
-from snare.file_inventory import compare_file_revisions, file_page
+from snare.event_io import (
+    filter_timeline_page,
+    read_events,
+    read_timeline_page,
+    recorded_capture_index,
+    timeline_reference_index,
+)
+from snare.file_correlation import matching_file_evidence, recorded_file_digest
+from snare.file_inventory import FileKind, compare_file_revisions, file_page
+from snare.indicator_match import match_indicators
 from snare.memory_ranges import recorded_memory_range
 from snare.models import EventSource
 from snare.network.correlation import network_keys, related_network_events
+from snare.network.display_filter import capture_display_filter
 from snare.network.indicators import collect_indicators
 from snare.process_inventory import (
     DetailKind,
@@ -27,7 +43,13 @@ from snare.process_inventory import (
     process_page,
     range_thread_starts,
 )
+from snare.report.explain import (
+    DEFAULT_CONTEXT_RADIUS,
+    MAX_CONTEXT_RADIUS,
+    finding_context,
+)
 from snare.report.html import render_saved_run
+from snare.report.indicators import RunIndicators
 from snare.run_verification import verify_saved_run
 from snare.runs import (
     list_runs,
@@ -36,7 +58,14 @@ from snare.runs import (
     local_run_directory,
     open_local_run,
 )
+from snare.signature_catalog import (
+    DEFAULT_CATALOG,
+    CatalogOption,
+    catalog_exports,
+    load_catalog_export,
+)
 from snare.web.api import saved_run_api
+from snare.web.finding_query import ContextRadiusQuery, FindingIdQuery
 from snare.web.timeline_filters import TimelineFilterQuery, filter_query
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
@@ -65,8 +94,9 @@ def _timeline(directory: Path) -> TimelineSummary | None:
     return None
 
 
-def create_dashboard(runs_dir: Path) -> FastAPI:
+def create_dashboard(runs_dir: Path, *, catalog: Path = DEFAULT_CATALOG) -> FastAPI:
     root = runs_dir.resolve()
+    catalog = catalog.absolute()
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.include_router(saved_run_api(root))
@@ -84,6 +114,62 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 "Could not read saved run metadata. Check the runs folder.", 422
             )
         page = TEMPLATES.get_template("runs.html").render(runs=runs)
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/signatures", response_class=HTMLResponse)
+    def signatures(
+        q: Annotated[str, Query(max_length=256)] = "", offset: PageOffset = 0
+    ) -> HTMLResponse:
+        try:
+            entries = catalog_exports(catalog, q)
+        except (OSError, sqlite3.Error, ValueError):
+            return message("Could not read the signature catalogue.", 422)
+        page = TEMPLATES.get_template("signatures.html").render(
+            entries=entries[offset : offset + PAGE_SIZE],
+            total=len(entries),
+            search=q,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE
+            if offset + PAGE_SIZE < len(entries)
+            else None,
+            pagination_query=urlencode({"q": q}) if q else "",
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/signatures/{digest}", response_class=HTMLResponse)
+    def signature(
+        digest: Annotated[str, UrlPath(pattern=f"^{SHA256_PATTERN}$")],
+        run_id: Annotated[str, Query(max_length=40)] = "",
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            reference = RunIndicators.from_bytes(load_catalog_export(catalog, digest))
+            runs = list_runs(root)
+            matches = None
+            if run_id:
+                directory, _ = open_local_run(root, run_id, "timeline.jsonl")
+                with closing(read_events(directory / "timeline.jsonl")) as events:
+                    matches = match_indicators(reference, events)
+        except FileNotFoundError:
+            return message("Signature export or saved run not found.", 404)
+        except (OSError, RuntimeError, sqlite3.Error, ValueError):
+            return message("Could not read the signature export or saved run.", 422)
+        total = len(matches) if matches is not None else 0
+        page = TEMPLATES.get_template("signature_matches.html").render(
+            digest=digest,
+            reference=reference,
+            runs=runs,
+            run_id=run_id,
+            reference_available=any(run.run_id == reference.run_id for run in runs),
+            matches=matches[offset : offset + PAGE_SIZE]
+            if matches is not None
+            else None,
+            total=total,
+            timeline_reference_index=timeline_reference_index,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=offset + PAGE_SIZE if offset + PAGE_SIZE < total else None,
+            pagination_query=urlencode({"run_id": run_id}),
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     def saved_report(run_id: str, *, attachment: bool) -> HTMLResponse:
@@ -117,6 +203,23 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
     @app.get("/runs/{run_id}/report.html", response_class=HTMLResponse)
     def download_report(run_id: str) -> HTMLResponse:
         return saved_report(run_id, attachment=True)
+
+    @app.get("/runs/{run_id}/finding-context", response_class=HTMLResponse)
+    def review_finding(
+        run_id: str,
+        finding_id: FindingIdQuery,
+        radius: ContextRadiusQuery = DEFAULT_CONTEXT_RADIUS,
+    ) -> HTMLResponse:
+        try:
+            result = finding_context(root, run_id, finding_id, radius=radius)
+        except FileNotFoundError:
+            return message("Run or finding not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved finding context.", 422)
+        page = TEMPLATES.get_template("finding_context.html").render(
+            result=result, max_radius=MAX_CONTEXT_RADIUS
+        )
+        return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/verification", response_class=HTMLResponse)
     def verification(run_id: str) -> HTMLResponse:
@@ -155,6 +258,10 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             next_offset=items.next_offset,
             has_network_keys=network_keys,
             recorded_memory_range=recorded_memory_range,
+            capture_display_filter=capture_display_filter,
+            recorded_capture_index=recorded_capture_index,
+            recorded_file_digest=recorded_file_digest,
+            pe_inspection_key=pe_inspection_key,
             filters=filters,
             sources=get_args(EventSource),
             pagination_query=filter_query(filters),
@@ -174,7 +281,9 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             return message("Could not read the saved timeline.", 422)
         if result is None:
             return message("Timeline event not found.", 404)
-        page = TEMPLATES.get_template("related.html").render(run=run, result=result)
+        page = TEMPLATES.get_template("related.html").render(
+            run=run, result=result, capture_display_filter=capture_display_filter
+        )
         return HTMLResponse(page, headers=HEADERS)
 
     @app.get(
@@ -201,6 +310,61 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             result=result,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=result.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get(
+        "/runs/{run_id}/timeline/{index}/file-matches", response_class=HTMLResponse
+    )
+    def file_matches(
+        run_id: str,
+        index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
+        offset: PageOffset = 0,
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            result = matching_file_evidence(
+                directory / "timeline.jsonl", index, offset=offset, limit=PAGE_SIZE
+            )
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved timeline.", 422)
+        if result is None:
+            return message("Comparable file observation not found.", 404)
+        page = TEMPLATES.get_template("file_matches.html").render(
+            run=run,
+            result=result,
+            pe_inspection_key=pe_inspection_key,
+            previous=max(0, offset - PAGE_SIZE) if offset else None,
+            next_offset=result.next_offset,
+        )
+        return HTMLResponse(page, headers=HEADERS)
+
+    @app.get("/runs/{run_id}/timeline/{index}/pe", response_class=HTMLResponse)
+    def pe_inspection(
+        run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)]
+    ) -> HTMLResponse:
+        try:
+            directory, run = open_local_run(root, run_id, "timeline.jsonl")
+            timeline = read_timeline_page(directory / "timeline.jsonl", index, 1)
+            if not timeline.items:
+                return message("PE inspection not found.", 404)
+            event = timeline.items[0].event
+            if (event.source, event.kind) != ("analyst", PE_INSPECTION_KIND):
+                return message("PE inspection not found.", 404)
+            if pe_inspection_key(event) is None:
+                return message("Could not read the saved PE inspection.", 422)
+            inspection = recorded_pe_image(event)
+        except FileNotFoundError:
+            return message("Run not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved PE inspection.", 422)
+        page = TEMPLATES.get_template("pe_inspection.html").render(
+            run=run,
+            index=index,
+            event=event,
+            inspection=inspection,
         )
         return HTMLResponse(page, headers=HEADERS)
 
@@ -292,6 +456,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
         offset: PageOffset = 0,
         q: Annotated[str, Query(max_length=256)] = "",
         path: Annotated[str, Query(max_length=2048)] = "",
+        kind: FileKind = "hash",
     ) -> HTMLResponse:
         try:
             directory, run = open_local_run(root, run_id, "timeline.jsonl")
@@ -299,6 +464,7 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
                 read_events(directory / "timeline.jsonl"),
                 query=q,
                 path=path,
+                kind=kind,
                 offset=offset,
                 limit=PAGE_SIZE,
             )
@@ -306,15 +472,17 @@ def create_dashboard(runs_dir: Path) -> FastAPI:
             return message("Run not found.", 404)
         except (OSError, RuntimeError, ValueError):
             return message("Could not read the saved file inventory.", 422)
-        query = urlencode(
-            {key: value for key, value in {"q": q, "path": path}.items() if value}
-        )
+        filters = {key: value for key, value in {"q": q, "path": path}.items() if value}
+        if kind == "pe":
+            filters["kind"] = kind
+        query = urlencode(filters)
         page = TEMPLATES.get_template("files.html").render(
             run=run,
             rows=data.items,
             total=data.total,
             search=q,
             exact_path=path,
+            kind=kind,
             previous=max(0, offset - PAGE_SIZE) if offset else None,
             next_offset=data.next_offset,
             pagination_query=query,
@@ -397,8 +565,12 @@ def serve_dashboard(
         Path, typer.Option(file_okay=False, help="Root directory of saved runs.")
     ] = Path("runs"),
     port: Annotated[int, typer.Option(min=1, max=65535)] = 8765,
+    catalog: CatalogOption = DEFAULT_CATALOG,
 ) -> None:
     """Open a local web dashboard for saved analysis reports."""
     uvicorn.run(
-        create_dashboard(runs_dir), host="127.0.0.1", port=port, proxy_headers=False
+        create_dashboard(runs_dir, catalog=catalog),
+        host="127.0.0.1",
+        port=port,
+        proxy_headers=False,
     )

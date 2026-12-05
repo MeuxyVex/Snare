@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Snare analysis report</title>
   <style>
@@ -15,10 +16,12 @@
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem }
     dd { margin: 0; overflow-wrap: anywhere }
     .table { overflow-x: auto; border: 1px solid #41495a; border-radius: .35rem }
+    .table:focus-visible { outline: 2px solid #00e5b0; outline-offset: 2px }
     table { width: 100%; border-collapse: collapse; text-align: left; background: #1a202c }
     td, th { padding: .7rem; vertical-align: top; border-bottom: 1px solid #41495a }
     tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0 }
     code { white-space: normal; overflow-wrap: anywhere }
+    .flow-endpoint { white-space: nowrap }
     ul { margin: 0; padding-left: 1.25rem }
     .muted { color: #b7c2d0 }
     a { color: #73f7d7 }
@@ -81,6 +84,9 @@
               <td><code>{{ finding.target | tojson }}</code></td>
               <td>{% if finding.destination is not none %}<code>{{ finding.destination | tojson }}</code>{% else %}—{% endif %}</td>
               <td>
+                {% if show_dashboard_link and run %}
+                  <a href="/runs/{{ run.run_id }}/finding-context?{{ {'finding_id': finding.id} | urlencode }}">Review evidence</a>
+                {% endif %}
                 {% if finding.evidence %}
                   <ul>
                   {% for ref in finding.evidence %}
@@ -108,6 +114,80 @@
 {% else %}
   <p>No findings in this report.</p>
 {% endfor %}
+{% if network or (network_flows and network_flows.rows) %}
+  <section aria-labelledby="network-observations">
+    <h2 id="network-observations">Network observations</h2>
+    {% if network_flows and network_flows.rows %}
+      <h3 id="recorded-flows">Recorded flows</h3>
+      {% if show_dashboard_link and run %}
+        <p><a href="/runs/{{ run.run_id }}/timeline?source=network&amp;kind=network.flow">Browse flow events in the timeline</a></p>
+      {% endif %}
+      <div class="table" role="region" aria-labelledby="recorded-flows" tabindex="0">
+        <table aria-labelledby="recorded-flows">
+          <thead><tr>
+            <th scope="col">Originator</th><th scope="col">Responder</th>
+            <th scope="col">Transport and direction</th>
+            <th scope="col">Originator bytes</th><th scope="col">Responder bytes</th>
+            <th scope="col">Evidence</th>
+          </tr></thead>
+          <tbody>
+          {% for flow in network_flows.rows %}
+            <tr>
+              <td><code class="flow-endpoint">{{ flow.originator or "Unavailable" }}</code></td>
+              <td><code class="flow-endpoint">{{ flow.responder or "Unavailable" }}</code></td>
+              <td>{{ flow.protocol or "Unknown" }}<br><small class="muted">{{ flow.direction }}</small></td>
+              <td>{{ "{:,}".format(flow.bytes_sent) if flow.bytes_sent is not none else "Unavailable" }}</td>
+              <td>{{ "{:,}".format(flow.bytes_received) if flow.bytes_received is not none else "Unavailable" }}</td>
+              <td>
+                <a href="#{{ flow.reference | replace('#', '-') }}"><code>{{ flow.reference }}</code></a>
+                <br><small class="muted">{{ flow.observed_at }}</small>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if network_flows.omitted %}
+        <p class="muted">Showing the first {{ network_limit }} flows in timeline order. {{ network_flows.omitted }} more {{ "flow" if network_flows.omitted == 1 else "flows" }} in the timeline.</p>
+      {% endif %}
+    {% endif %}
+    {% for kind, label, group in network %}
+      {% set outbound = kind == "outbound_ip" %}
+      <h3>{{ label }}</h3>
+      <div class="table">
+        <table aria-label="{{ label }}">
+          <thead><tr>
+            <th scope="col">Value</th>
+            <th scope="col">{{ "Flows" if outbound else "Observations" }}</th>
+            {% if outbound %}<th scope="col">Reported bytes sent</th><th scope="col">Flows with byte counts</th>{% endif %}
+            <th scope="col">First evidence</th>
+          </tr></thead>
+          <tbody>
+          {% for value, row in group.rows.items() %}
+            <tr>
+              <th scope="row"><code>{{ value }}</code></th>
+              <td>{{ row.count }}</td>
+              {% if outbound %}
+                <td>{{ "{:,}".format(row.bytes_sent) if row.measured_flows else "Unavailable" }}</td>
+                <td>{{ row.measured_flows }} of {{ row.count }}</td>
+              {% endif %}
+              <td>
+                <a href="#{{ row.reference | replace('#', '-') }}"><code>{{ row.reference }}</code></a>
+                {% if row.first_measured and row.first_measured != row.reference %}
+                  <br><a href="#{{ row.first_measured | replace('#', '-') }}">First flow with byte count</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if group.omitted %}
+        <p class="muted">Showing the first {{ network_limit }} distinct values. {{ group.omitted }} observations of other values omitted.</p>
+      {% endif %}
+    {% endfor %}
+  </section>
+{% endif %}
 {% if evidence %}
   <section aria-labelledby="timeline-evidence">
     <h2 id="timeline-evidence">Timeline evidence</h2>
@@ -115,17 +195,32 @@
       <article id="{{ ref | replace('#', '-') }}">
         <h3>{{ ref }} · {{ event.kind }}</h3>
         <p class="muted">{{ event.source }} · {{ event.wall_time.isoformat() }} · {{ event.t_ns }} ns</p>
+        {% set capture = recorded_capture_index(event) %}
+        {% if capture %}<p class="muted">Memory capture {{ capture }}</p>{% endif %}
         {% if show_dashboard_link and run and ref.startswith("timeline#") %}
           {% set raw_index = ref[9:] %}
           {% if raw_index.isascii() and raw_index.isdecimal() %}
             {% set index = raw_index.lstrip("0") or "0" %}
             <nav aria-label="Evidence navigation">
               <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">Open in timeline</a>
+              {% if capture %}
+                <a href="/runs/{{ run.run_id }}/timeline?capture={{ capture }}">View memory capture {{ capture }}</a>
+              {% endif %}
               {% if recorded_memory_range(event) %}
                 <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/thread-starts">Thread starts in this range</a>
               {% endif %}
+              {% if recorded_file_digest(event) %}
+                <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/file-matches">Matching file fingerprints</a>
+              {% endif %}
+              {% if pe_inspection_key(event) %}
+                <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/pe">PE section details</a>
+              {% endif %}
             </nav>
           {% endif %}
+        {% endif %}
+        {% set packet_filter = capture_display_filter(event) %}
+        {% if packet_filter %}
+          <p>{{ packet_filter.label }} <code>{{ packet_filter.expression }}</code></p>
         {% endif %}
         <pre><code>{{ event.data | tojson(indent=2) }}</code></pre>
       </article>

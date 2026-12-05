@@ -141,3 +141,36 @@ def test_export_selected_schemas_matches_preview_payload(tmp_path: Path) -> None
     Draft202012Validator(generated, format_checker=FormatChecker()).validate(
         json.loads(preview.stdout)
     )
+
+
+def test_finding_schema_diff_checks_validation_changes(tmp_path: Path) -> None:
+    runner = CliRunner()
+    for alias in ("v1", "current"):
+        outcome = runner.invoke(app, ["schema", "diff", "v1", alias])
+        assert outcome.exit_code == 0, outcome.output
+        assert json.loads(outcome.stdout) == {"equal": True, "changes": []}
+
+    baseline = PROJECT / "schemas" / "finding.schema.json"
+    candidate = tmp_path / "candidate.json"
+    schema = json.loads(baseline.read_bytes())
+    schema["title"] = "Documentation title"
+    schema["required"].reverse()
+    schema["properties"]["confidence"]["description"] = "Confidence score."
+    candidate.write_text(json.dumps(schema), encoding="utf-8")
+    compare = ["schema", "diff", "v1", str(candidate)]
+    harmless = runner.invoke(app, compare)
+    assert harmless.exit_code == 0, harmless.output
+
+    schema["properties"]["confidence"]["maximum"] = 0.5
+    schema["properties"]["title"] = {"type": "string"}
+    candidate.write_text(json.dumps(schema), encoding="utf-8")
+    changed = runner.invoke(app, compare)
+    assert changed.exit_code == 1
+    assert json.loads(changed.stdout) == {
+        "equal": False,
+        "changes": ["/properties/confidence/maximum", "/properties/title"],
+    }
+
+    candidate.write_text("[]", encoding="utf-8")
+    invalid = runner.invoke(app, compare)
+    assert invalid.exit_code == 2 and not invalid.stdout

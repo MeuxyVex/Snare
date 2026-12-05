@@ -1,6 +1,6 @@
 {% extends "runs.html" %}
-{% block title %}File fingerprints{% endblock %}
-{% block heading %}Recorded file fingerprints{% endblock %}
+{% block title %}{{ "PE inspections" if kind == "pe" else "File fingerprints" }}{% endblock %}
+{% block heading %}{{ "Recorded PE inspections" if kind == "pe" else "Recorded file fingerprints" }}{% endblock %}
 {% block intro %}
   <nav class="links" aria-label="Run">
     <a href="/runs/{{ run.run_id }}">← Report</a>
@@ -11,10 +11,16 @@
 {% endblock %}
 {% block content %}
   {% if exact_path %}
-    <p>Recorded path <code>{{ exact_path }}</code> · <a href="/runs/{{ run.run_id }}/files">Show all paths</a></p>
+    <p>Recorded path <code>{{ exact_path }}</code> · <a href="/runs/{{ run.run_id }}/files{% if kind == 'pe' %}?kind=pe{% endif %}">Show all paths</a></p>
   {% endif %}
-  <form class="jump" role="search" method="get" action="/runs/{{ run.run_id }}/files">
+  <form role="search" method="get" action="/runs/{{ run.run_id }}/files">
     {% if exact_path %}<input name="path" type="hidden" value="{{ exact_path }}">{% endif %}
+    <label>Evidence
+      <select name="kind">
+        <option value="hash"{% if kind == "hash" %} selected{% endif %}>File fingerprints</option>
+        <option value="pe"{% if kind == "pe" %} selected{% endif %}>PE inspections</option>
+      </select>
+    </label>
     <label>Path or SHA-256 <input name="q" type="search" maxlength="256" value="{{ search }}"></label>
     <button type="submit">Search</button>
   </form>
@@ -22,12 +28,17 @@
   {% include "pagination.html" %}
   {% for row in rows %}
     <article class="panel record">
-      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.path }}</a></h2>
+      {% if kind == "pe" %}
+        <h2><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/pe">{{ row.path }}</a></h2>
+      {% else %}
+        <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.path }}</a></h2>
+      {% endif %}
       <p><code>{{ row.sha256 }}</code></p>
+      <a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/file-matches">Matching file observations</a>
       <p class="muted">{{ row.captured_at.isoformat() }}{% if row.size_bytes is not none %} · {{ row.size_bytes }} bytes{% endif %}</p>
     </article>
   {% else %}
-    <p class="muted">{{ "No file observations at this offset." if total else "No matching file fingerprints were recorded." }}</p>
+    <p class="muted">{{ "No observations at this offset." if total else "No matching observations were recorded." }}</p>
   {% endfor %}
   {% include "pagination.html" %}
 {% endblock %}

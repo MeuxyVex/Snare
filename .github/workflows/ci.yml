@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,7 +30,27 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy --strict
+      - run: uv run --locked snare schema diff v1 current
       - run: uv run --locked pytest
+      - name: Check parser fuzz seeds
+        run: uv run --locked python fuzz/run.py --smoke
+      - name: Run coverage-guided parser fuzz checks
+        if: runner.os == 'Linux' && matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          for target in events findings profile; do
+            uv run --locked --with atheris==3.1.0 python fuzz/run.py "$target" \
+              -max_total_time=15 -timeout=10 -artifact_prefix="$RUNNER_TEMP/"
+          done
+      - name: Audit locked Python dependencies
+        if: matrix.python-version == '3.13'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $auditInput = Join-Path $env:RUNNER_TEMP 'snare-audit-requirements.txt'
+          uv export --locked --all-groups --all-extras --no-emit-project --no-header --no-annotate --output-file "$auditInput" | Out-Null
+          uvx --python 3.13 pip-audit==2.10.1 --strict --require-hashes --disable-pip --requirement "$auditInput"
       - name: Build wheel
         run: uv build --wheel
       - name: Test installed wheel
@@ -44,6 +65,7 @@ jobs:
           uv sync --locked --no-install-project --python '${{ matrix.python-version }}'
           uv pip install --python "$env:UV_PROJECT_ENVIRONMENT" --no-deps "$($wheels[0].FullName)"
           uv run --no-sync snare --version
+          uv run --no-sync snare schema diff v1 current
           uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
           $smokeTests = @(
             'tests/test_recorded_workflow.py'
@@ -54,5 +76,112 @@ jobs:
             'tests/test_file_inventory.py'
             'tests/test_correlation.py'
             'tests/test_run_fingerprint.py'
+            'tests/test_pe.py'
+            'tests/test_indicator_export.py'
           )
           uv run --no-sync pytest -q @smokeTests
+      - name: Test offline replay with Suricata
+        if: matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends suricata
+          SNARE_TEST_SURICATA="$(command -v suricata)"
+          export SNARE_TEST_SURICATA
+          suricata -V
+          uv run --locked pytest -q tests/test_suricata_engine.py
+      - name: Test offline replay with Zeek
+        if: matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.13'
+        shell: bash
+        env:
+          SNARE_ZEEK_IMAGE: zeek/zeek@sha256:011228e1be80ff212c8805afb89aa5eaa553a846b25ee5c798752013ca28b0d3
+        run: |
+          docker pull "$SNARE_ZEEK_IMAGE"
+          docker run --rm --network none "$SNARE_ZEEK_IMAGE" zeek --version
+          export SNARE_TEST_ZEEK="$RUNNER_TEMP/snare-zeek"
+          cat > "$SNARE_TEST_ZEEK" <<'ZEEK_WRAPPER'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          [[ $# -ge 2 && "$1" == -r ]]
+          capture=$2
+          shift 2
+          exec docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,mode=1777 \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$capture,target=/capture.pcap,readonly" \
+            --mount "type=bind,source=$PWD,target=/output" --workdir /output \
+            "$SNARE_ZEEK_IMAGE" zeek -r /capture.pcap "$@"
+          ZEEK_WRAPPER
+          chmod +x "$SNARE_TEST_ZEEK"
+          uv run --locked pytest -q tests/test_zeek_engine.py
+
+  package:
+    needs: python
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      SNARE_DIST: dist
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build wheel from the source archive
+        run: uv build --python 3.13 --out-dir "$SNARE_DIST"
+      - name: Check distribution metadata and hashes
+        shell: bash
+        run: |
+          args=("$SNARE_DIST")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--tag "$GITHUB_REF_NAME")
+          fi
+          uv run --no-project --python 3.13 python scripts/check_distribution.py "${args[@]}"
+      - name: Exercise the distribution wheel
+        shell: bash
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/snare-release-wheel
+        run: |
+          uv sync --locked --no-install-project --python 3.13
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps "$SNARE_DIST"/*.whl
+          uv run --no-sync snare --version
+          uv run --no-sync python -c "import sys, snare; from pathlib import Path; assert Path(snare.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
+          uv run --no-sync pytest -q tests/test_recorded_workflow.py tests/test_pe.py tests/test_indicator_export.py
+      - name: Upload verified Python distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: snare-python-dist
+          path: |
+            ${{ env.SNARE_DIST }}/*.whl
+            ${{ env.SNARE_DIST }}/*.tar.gz
+            ${{ env.SNARE_DIST }}/SHA256SUMS
+          if-no-files-found: error
+      - name: Build OCI archive and load the same image for testing
+        shell: bash
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt \
+            --output-file "$SNARE_DIST/runtime-requirements.txt"
+          docker buildx create --name snare-release --driver docker-container --use
+          docker buildx build --platform linux/amd64 --file Containerfile --tag snare:ci \
+            --load --output "type=oci,dest=$SNARE_DIST/snare-linux-amd64.oci.tar" .
+      - name: Test container with synthetic evidence and network disabled
+        shell: bash
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,mode=1777 \
+            --mount "type=bind,source=$PWD/tests/fixtures,target=/fixtures,readonly" \
+            --entrypoint /bin/sh snare:ci -ec '
+              test "$(id -u)" -ne 0
+              snare --version
+              snare doctor
+              run=$(snare runs import-recording /fixtures/recorded-session.toml --runs-dir /tmp/runs)
+              snare report run "$run" > /tmp/report.html
+              grep -F "Network observations" /tmp/report.html
+            '
+          cd "$SNARE_DIST"
+          sha256sum snare-linux-amd64.oci.tar > snare-linux-amd64.oci.tar.sha256
+      - name: Upload verified offline container
+        uses: actions/upload-artifact@v7
+        with:
+          name: snare-oci-image
+          path: |
+            ${{ env.SNARE_DIST }}/snare-linux-amd64.oci.tar
+            ${{ env.SNARE_DIST }}/snare-linux-amd64.oci.tar.sha256
+          if-no-files-found: error

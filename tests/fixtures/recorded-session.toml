@@ -14,6 +14,7 @@ conn = "network/zeek/conn-baseline.log"
 dns = "network/zeek/dns.log"
 ssl = "network/zeek/ssl.log"
 http = "network/zeek/http.log"
+files = "network/zeek/files.log"
 eve = "network/suricata/reference.jsonl"
 
 [baseline.file_hashes]
@@ -33,6 +34,7 @@ conn = "network/zeek/conn.log"
 dns = "network/zeek/dns.log"
 ssl = "network/zeek/ssl.log"
 http = "network/zeek/http.log"
+files = "network/zeek/files.log"
 eve = "network/suricata/observed.jsonl"
 
 [observed.file_hashes]

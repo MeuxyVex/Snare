@@ -24,16 +24,28 @@ class TimelinePage(Artifact):
     next_offset: int | None
 
 
+def recorded_capture_index(event: Event) -> int | None:
+    if event.source not in {"memory", "process", "kernel"}:
+        return None
+    value = event.data.get("capture_index")
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
 @dataclass(frozen=True)
 class TimelineFilter:
     source: str = ""
     kind: str = ""
     pid: int | None = None
+    capture: int | None = None
 
     def matches(self, event: Event) -> bool:
         if self.source and event.source != self.source:
             return False
         if self.kind and event.kind != self.kind:
+            return False
+        if self.capture is not None and recorded_capture_index(event) != self.capture:
             return False
         if self.pid is None:
             return True
@@ -65,15 +77,29 @@ def read_events(path: Path) -> Generator[Event, None, None]:
 
 def referenced_events(path: Path, references: Iterable[str]) -> dict[str, Event]:
     """Load only referenced rows, while validating the timeline in its entirety."""
+    return select_referenced_events(read_events(path), references)
+
+
+def timeline_reference_index(ref: str) -> str | None:
+    """Return the canonical row number of a timeline reference."""
+    prefix, _, index = ref.partition("#")
+    if prefix == "timeline" and index.isascii() and index.isdecimal():
+        return index.lstrip("0") or "0"
+    return None
+
+
+def select_referenced_events(
+    events: Iterable[Event], references: Iterable[str]
+) -> dict[str, Event]:
+    """Select references by absolute row index from an event stream."""
     by_index: dict[str, list[str]] = {}
     for ref in sorted(set(references)):
-        prefix, _, index = ref.partition("#")
-        if prefix == "timeline" and index.isascii() and index.isdecimal():
-            by_index.setdefault(index.lstrip("0") or "0", []).append(ref)
+        if (index := timeline_reference_index(ref)) is not None:
+            by_index.setdefault(index, []).append(ref)
 
     return {
         ref: event
-        for index, event in enumerate(read_events(path))
+        for index, event in enumerate(events)
         for ref in by_index.get(str(index), ())
     }
 
@@ -95,7 +121,7 @@ def filter_timeline_page(
     path: Path, offset: int, limit: int, filters: TimelineFilter
 ) -> tuple[TimelinePage, int | None]:
     """Use absolute timeline indices for cursors, even when filtering rows."""
-    if not filters.source and not filters.kind and filters.pid is None:
+    if filters == TimelineFilter():
         return read_timeline_page(path, offset, limit), max(
             0, offset - limit
         ) if offset else None

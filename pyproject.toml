@@ -20,6 +20,9 @@ dependencies = [
     "uvicorn>=0.34,<1",
 ]
 
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
 [project.scripts]
 snare = "snare.cli:main"
 
@@ -30,6 +33,7 @@ dev = [
     "mypy>=1.15,<3",
     "pytest>=8.3,<10",
     "ruff>=0.11,<1",
+    "snare[mcp]",
     "types-jsonschema>=4.23,<5",
     "types-pyyaml>=6.0.12,<7",
 ]
@@ -40,13 +44,16 @@ path = "src/snare/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/snare"]
 
+[tool.hatch.build.targets.sdist]
+include = ["/src/snare", "/pyproject.toml", "/README.md", "/LICENSE"]
+
 [tool.uv]
 link-mode = "copy"
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
-files = ["src", "tests"]
+files = ["src", "tests", "fuzz"]
 
 [tool.ruff]
 target-version = "py311"

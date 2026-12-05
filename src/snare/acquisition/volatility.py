@@ -1,7 +1,8 @@
-"""Read pre-generated Windows snapshot inventories from Volatility JSON."""
+"""Read Windows snapshot inventories from Volatility JSON."""
 
+import re
 from codecs import BOM_UTF8
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,7 +21,7 @@ from pydantic import (
 
 from snare.acquisition import CaptureOption, capture_time
 from snare.external import find_analysis_tool, run_tool
-from snare.models import Event, EventSource, NonEmptyStr
+from snare.models import Artifact, Event, EventSource, NonEmptyStr
 
 app = typer.Typer(help="Import recorded memory analysis metadata.")
 ProcessId = Annotated[int, Field(strict=True, ge=0)]
@@ -28,8 +29,16 @@ VirtualAddress = Annotated[int, Field(strict=True, ge=0, le=(1 << 64) - 1)]
 VersionPart = Annotated[int, Field(strict=True, ge=0, le=65535)]
 Row = TypeVar("Row", bound=BaseModel)
 InventoryPlugin = Literal[
-    "pslist", "dlllist", "modules", "threads", "vadinfo", "verinfo"
+    "pslist",
+    "dlllist",
+    "driverscan",
+    "handles",
+    "modules",
+    "threads",
+    "vadinfo",
+    "verinfo",
 ]
+DumpPlugin = InventoryPlugin | Literal["info"]
 SnapshotOption = Annotated[Path, typer.Argument(exists=True, dir_okay=False)]
 MEMORY_SUFFIXES = {".dmp", ".raw", ".elf", ".vmem"}
 
@@ -40,12 +49,43 @@ class SnapshotRow(BaseModel):
     )
 
 
+class InfoRow(SnapshotRow):
+    variable: NonEmptyStr = Field(alias="Variable")
+    value: str | None = Field(alias="Value")
+
+
+class WindowsDumpInfo(Artifact):
+    major_version: Annotated[int, Field(gt=0)]
+    minor_version: Annotated[int, Field(ge=0)]
+    machine: Annotated[int, Field(gt=0, le=65535)]
+    architecture: Literal["x86", "x64", "arm64", "unknown"]
+
+
+INFO_ROWS = TypeAdapter(list[InfoRow])
+MACHINE_ARCHITECTURES: dict[int, Literal["x86", "x64", "arm64"]] = {
+    0x014C: "x86",
+    0x8664: "x64",
+    0xAA64: "arm64",
+}
+
+
 class ProcessRow(SnapshotRow):
     pid: ProcessId = Field(alias="PID")
     parent: ProcessId = Field(alias="PPID")
     image: NonEmptyStr = Field(alias="ImageFileName")
     created: AwareDatetime | None = Field(default=None, alias="CreateTime")
     exited: AwareDatetime | None = Field(default=None, alias="ExitTime")
+
+
+class HandleRow(SnapshotRow):
+    pid: ProcessId = Field(alias="PID")
+    image: NonEmptyStr = Field(alias="Process")
+    object_type: NonEmptyStr = Field(alias="Type")
+    access: Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)] = Field(
+        alias="GrantedAccess"
+    )
+    name: str | None = Field(default=None, alias="Name")
+    handle_value: VirtualAddress | None = Field(default=None, alias="HandleValue")
 
 
 class ModuleRow(SnapshotRow):
@@ -64,6 +104,15 @@ class KernelModuleRow(SnapshotRow):
     size: ProcessId | None = Field(default=None, alias="Size")
     base: VirtualAddress | None = Field(default=None, alias="Base")
     offset: VirtualAddress | None = Field(default=None, alias="Offset")
+
+
+class DriverScanRow(SnapshotRow):
+    offset: VirtualAddress = Field(alias="Offset")
+    start: VirtualAddress | None = Field(default=None, alias="Start")
+    size: VirtualAddress | None = Field(default=None, alias="Size")
+    service_key: str | None = Field(default=None, alias="Service Key")
+    driver_name: str | None = Field(default=None, alias="Driver Name")
+    name: str | None = Field(default=None, alias="Name")
 
 
 class VadRow(SnapshotRow):
@@ -107,8 +156,10 @@ class ThreadRow(SnapshotRow):
 
 
 PROCESS_ROWS = TypeAdapter(list[ProcessRow])
+HANDLE_ROWS = TypeAdapter(list[HandleRow])
 MODULE_ROWS = TypeAdapter(list[ModuleRow])
 KERNEL_MODULE_ROWS = TypeAdapter(list[KernelModuleRow])
+DRIVER_SCAN_ROWS = TypeAdapter(list[DriverScanRow])
 VAD_ROWS = TypeAdapter(list[VadRow])
 VERSION_ROWS = TypeAdapter(list[VersionRow])
 THREAD_ROWS = TypeAdapter(list[ThreadRow])
@@ -164,6 +215,43 @@ def _module_events(source: Path, captured: datetime) -> Iterator[Event]:
         )
 
 
+def _handle_events(source: Path, captured: datetime) -> Iterator[Event]:
+    rows = _read_snapshot(source, HANDLE_ROWS)
+    yield _event(
+        captured, "process", "process.handle_inventory", {"row_count": len(rows)}
+    )
+    for row in rows:
+        if row.object_type != "Process" or row.name is None or row.pid == 0:
+            continue
+        target = re.fullmatch(r"(.+) Pid ([0-9]{1,10})", row.name)
+        if target is None or not target[1].strip():
+            continue
+        target_pid = int(target[2])
+        if not 0 < target_pid <= 0xFFFFFFFF:
+            continue
+        access: list[JsonValue] = [
+            name
+            for flag, name in (
+                (0x0008, "vm_operation"),
+                (0x0010, "vm_read"),
+                (0x0020, "vm_write"),
+            )
+            if row.access & flag
+        ]
+        data: dict[str, JsonValue] = {
+            "pid": row.pid,
+            "source_pid": row.pid,
+            "source_image": row.image,
+            "target_pid": target_pid,
+            "target_image": target[1],
+            "access": access,
+            "granted_access": hex(row.access),
+        }
+        if row.handle_value is not None:
+            data["handle_value"] = hex(row.handle_value)
+        yield _event(captured, "process", "process.handle_snapshot", data)
+
+
 def _version_events(source: Path, captured: datetime) -> Iterator[Event]:
     for row in _read_snapshot(source, VERSION_ROWS):
         parts = (row.major, row.minor, row.product, row.build)
@@ -205,6 +293,28 @@ def _kernel_module_events(source: Path, captured: datetime) -> Iterator[Event]:
             captured,
             "kernel",
             "kernel.module_snapshot",
+            {key: value for key, value in details.items() if value is not None},
+        )
+
+
+def _driver_scan_events(source: Path, captured: datetime) -> Iterator[Event]:
+    rows = _read_snapshot(source, DRIVER_SCAN_ROWS)
+    yield _event(
+        captured, "kernel", "kernel.driver_inventory", {"row_count": len(rows)}
+    )
+    for row in rows:
+        details: dict[str, JsonValue] = {
+            "offset": hex(row.offset),
+            "start": hex(row.start) if row.start is not None else None,
+            "size": row.size,
+            "service_key": row.service_key,
+            "driver_name": row.driver_name,
+            "name": row.name,
+        }
+        yield _event(
+            captured,
+            "kernel",
+            "kernel.driver_snapshot",
             {key: value for key, value in details.items() if value is not None},
         )
 
@@ -258,6 +368,8 @@ def snapshot_events(
     readers = {
         "pslist": _process_events,
         "dlllist": _module_events,
+        "driverscan": _driver_scan_events,
+        "handles": _handle_events,
         "modules": _kernel_module_events,
         "threads": _thread_events,
         "vadinfo": _vad_events,
@@ -287,6 +399,12 @@ def import_dlllist(source: SnapshotOption, observed_at: CaptureOption) -> None:
     _print_inventory(source, observed_at, "dlllist")
 
 
+@app.command("import-handles")
+def import_handles(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert recorded process handles from Volatility windows.handles JSON."""
+    _print_inventory(source, observed_at, "handles")
+
+
 @app.command("import-verinfo")
 def import_verinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert recorded PE version fields from Volatility windows.verinfo."""
@@ -299,6 +417,12 @@ def import_modules(source: SnapshotOption, observed_at: CaptureOption) -> None:
     _print_inventory(source, observed_at, "modules")
 
 
+@app.command("import-driverscan")
+def import_driverscan(source: SnapshotOption, observed_at: CaptureOption) -> None:
+    """Convert a recorded Volatility windows.driverscan inventory."""
+    _print_inventory(source, observed_at, "driverscan")
+
+
 @app.command("import-vadinfo")
 def import_vadinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.vadinfo memory region inventory."""
@@ -309,6 +433,101 @@ def import_vadinfo(source: SnapshotOption, observed_at: CaptureOption) -> None:
 def import_threads(source: SnapshotOption, observed_at: CaptureOption) -> None:
     """Convert a recorded Volatility windows.threads inventory."""
     _print_inventory(source, observed_at, "threads")
+
+
+def _dump_source(dump: Path) -> Path:
+    source = dump.resolve(strict=True)
+    if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
+        raise ValueError("Expected a saved .dmp, .raw, .elf, or .vmem memory capture.")
+    return source
+
+
+def _volatility_json(
+    executable: str, source: Path, plugin: DumpPlugin, *, timeout: int, directory: Path
+) -> str:
+    return run_tool(
+        [
+            executable,
+            "--offline",
+            "-q",
+            "-r",
+            "json",
+            "-f",
+            str(source),
+            "-o",
+            str(directory),
+            f"windows.{plugin}",
+        ],
+        label=f"Volatility windows.{plugin}",
+        timeout=timeout,
+        directory=directory,
+    )
+
+
+def memory_dump_events(
+    dump: Path,
+    captured: datetime,
+    plugins: Iterable[InventoryPlugin],
+    *,
+    config: Path | None,
+    timeout: int,
+) -> Iterator[Event]:
+    """Read inventories from a saved dump through the offline Volatility CLI."""
+    source = _dump_source(dump)
+    executable = find_analysis_tool("volatility", config)
+    with TemporaryDirectory(prefix="snare-volatility-") as temp:
+        directory = Path(temp)
+        for plugin in plugins:
+            raw = _volatility_json(
+                executable, source, plugin, timeout=timeout, directory=directory
+            )
+            inventory = directory / "inventory.json"
+            inventory.write_text(raw, encoding="utf-8")
+            yield from snapshot_events(inventory, captured, plugin)
+
+
+def _windows_dump_info(raw: str) -> WindowsDumpInfo:
+    fields = {"NtMajorVersion", "NtMinorVersion", "PE Machine"}
+    values: dict[str, str | None] = {}
+    for row in INFO_ROWS.validate_json(raw):
+        if row.variable in fields:
+            if row.variable in values:
+                raise ValueError(f"Volatility returned duplicate {row.variable} rows.")
+            values[row.variable] = row.value
+    numbers: dict[str, int] = {}
+    for field in sorted(fields):
+        value = values.get(field)
+        if value is None or not value.isascii() or not value.isdecimal():
+            raise ValueError(f"Volatility did not report a numeric {field}.")
+        numbers[field] = int(value)
+    machine = numbers["PE Machine"]
+    return WindowsDumpInfo(
+        major_version=numbers["NtMajorVersion"],
+        minor_version=numbers["NtMinorVersion"],
+        machine=machine,
+        architecture=MACHINE_ARCHITECTURES.get(machine, "unknown"),
+    )
+
+
+@app.command("check-dump")
+def check_dump(
+    dump: SnapshotOption,
+    config: Annotated[Path | None, typer.Option(exists=True, dir_okay=False)] = None,
+    timeout: Annotated[int, typer.Option(min=1, max=3600)] = 300,
+) -> None:
+    """Check that Volatility can read the Windows kernel in an offline capture."""
+    try:
+        source = _dump_source(dump)
+        executable = find_analysis_tool("volatility", config)
+        with TemporaryDirectory(prefix="snare-volatility-") as temp:
+            raw = _volatility_json(
+                executable, source, "info", timeout=timeout, directory=Path(temp)
+            )
+        result = _windows_dump_info(raw)
+    except (OSError, ValueError) as error:
+        typer.echo(f"Unable to verify Windows memory capture: {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(result.model_dump_json(indent=2))
 
 
 @app.command("inspect-dump")
@@ -324,35 +543,10 @@ def inspect_dump(
     """Run an offline Volatility inventory against an existing lab capture."""
     try:
         captured = capture_time(observed_at)
-        source = dump.resolve(strict=True)
-        if not source.is_file() or source.suffix.lower() not in MEMORY_SUFFIXES:
-            raise ValueError(
-                "Expected a saved .dmp, .raw, .elf, or .vmem memory capture."
-            )
-        executable = find_analysis_tool("volatility", config)
-        with TemporaryDirectory(prefix="snare-volatility-") as temp:
-            directory = Path(temp)
-            raw = run_tool(
-                [
-                    executable,
-                    "--offline",
-                    "-q",
-                    "-r",
-                    "json",
-                    "-f",
-                    str(source),
-                    "-o",
-                    str(directory),
-                    f"windows.{plugin}",
-                ],
-                label="Volatility",
-                timeout=timeout,
-                directory=directory,
-            )
-            inventory = directory / "inventory.json"
-            inventory.write_text(raw, encoding="utf-8")
-            for event in snapshot_events(inventory, captured, plugin):
-                typer.echo(event.model_dump_json())
+        for event in memory_dump_events(
+            dump, captured, (plugin,), config=config, timeout=timeout
+        ):
+            typer.echo(event.model_dump_json())
     except (OSError, OverflowError, ValueError) as error:
         typer.echo(f"Unable to inspect memory capture: {error}", err=True)
         raise typer.Exit(1) from error

@@ -1,0 +1,8 @@
+[
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 48, "Type": "Process", "GrantedAccess": 1040, "Name": "Viewer.exe Pid 201"},
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 52, "Type": "Process", "GrantedAccess": 48, "Name": "Viewer.exe Pid 201"},
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 56, "Type": "Process", "GrantedAccess": 32, "Name": "Viewer.exe Pid 201"},
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 60, "Type": "Process", "GrantedAccess": 48, "Name": "Reader.exe Pid 101"},
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 64, "Type": "Process", "GrantedAccess": 48, "Name": null},
+  {"PID": 101, "Process": "Reader.exe", "HandleValue": 68, "Type": "File", "GrantedAccess": 48, "Name": "other Pid 400"}
+]

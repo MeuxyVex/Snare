@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 from shutil import copyfile
@@ -34,6 +35,7 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
         copyfile(FIXTURE / "network" / "zeek" / "dns.log", directory / "dns.log")
         copyfile(FIXTURE / "network" / "zeek" / "ssl.log", directory / "ssl.log")
         copyfile(FIXTURE / "network" / "zeek" / "http.log", directory / "http.log")
+        copyfile(FIXTURE / "network" / "zeek" / "files.log", directory / "files.log")
         return ""
 
     monkeypatch.setattr("snare.network.zeek.find_analysis_tool", lambda *_: "zeek")
@@ -42,8 +44,13 @@ def test_packet_capture_has_fixed_offline_command_and_temp_logs(
     result = RUNNER.invoke(app, args + (["--community-id"] if community_id else []))
     assert result.exit_code == 0, result.output
     events = [Event.model_validate_json(line) for line in result.stdout.splitlines()]
-    assert len(events) == 6
-    assert [event.kind for event in events[-2:]] == ["network.tls", "network.http"]
+    assert len(events) == 8
+    assert [event.kind for event in events[-4:]] == [
+        "network.tls",
+        "network.http",
+        "network.file",
+        "network.file",
+    ]
     assert directories and not directories[0].exists()
 
 
@@ -120,7 +127,7 @@ def test_memory_capture_uses_a_fixed_offline_inventory(
             str(directory),
             f"windows.{plugin}",
         ]
-        assert label == "Volatility" and timeout == 300
+        assert label == f"Volatility windows.{plugin}" and timeout == 300
         directories.append(directory)
         return (FIXTURE / "memory" / fixture).read_text(encoding="utf-8")
 
@@ -172,3 +179,70 @@ def test_unrecognized_inventory_plugin_does_not_resolve_an_executable(
     )
     assert result.exit_code == 2
     assert not result.stdout
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            [
+                ("NtMajorVersion", "10"),
+                ("NtMinorVersion", "0"),
+                ("PE Machine", "34404"),
+            ],
+            None,
+        ),
+        ([("NtMajorVersion", "10"), ("NtMinorVersion", "0")], "numeric PE Machine"),
+        ([("PE Machine", "34404"), ("PE Machine", "332")], "duplicate PE Machine"),
+        ([("PE Machine", "34404"), ("NtMajorVersion", None)], "numeric NtMajorVersion"),
+    ],
+)
+def test_check_dump_validates_windows_info(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raw: list[tuple[str, str | None]],
+    expected: str | None,
+) -> None:
+    dump = tmp_path / "capture with spaces.elf"
+    dump.touch()
+    working: list[Path] = []
+
+    def run(args: list[str], *, label: str, timeout: int, directory: Path) -> str:
+        working.append(directory)
+        assert label == "Volatility windows.info" and timeout == 23
+        assert args == [
+            "vol",
+            "--offline",
+            "-q",
+            "-r",
+            "json",
+            "-f",
+            str(dump.resolve()),
+            "-o",
+            str(directory),
+            "windows.info",
+        ]
+        return json.dumps(
+            [
+                {"Variable": field, "Value": value, "__children": []}
+                for field, value in raw
+            ]
+        )
+
+    monkeypatch.setattr(
+        "snare.acquisition.volatility.find_analysis_tool", lambda *_: "vol"
+    )
+    monkeypatch.setattr("snare.acquisition.volatility.run_tool", run)
+    result = RUNNER.invoke(app, ["memory", "check-dump", str(dump), "--timeout", "23"])
+    assert working and not working[0].exists()
+    if expected is None:
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == {
+            "major_version": 10,
+            "minor_version": 0,
+            "machine": 34404,
+            "architecture": "x64",
+        }
+    else:
+        assert result.exit_code == 1 and not result.stdout
+        assert expected in result.stderr

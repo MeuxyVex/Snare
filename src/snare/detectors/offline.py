@@ -3,7 +3,8 @@
 from pydantic import JsonValue
 
 from snare.acquisition.file_hashes import file_hash_key
-from snare.detectors.inventory import inventory_key, version_key
+from snare.acquisition.watches import WATCH_CHANGED, WATCH_KIND, watch_key
+from snare.detectors.inventory import driver_aliases, inventory_key, version_key
 from snare.detectors.regions import private_executable_key
 from snare.models import Event, Finding, Severity
 from snare.network.summary import outbound_destination
@@ -49,7 +50,36 @@ def suricata_key(event: Event) -> tuple[JsonValue, ...] | None:
     )
 
 
-def classify(index: int, event: Event) -> Finding | None:
+def recorded_handle_access(event: Event) -> tuple[str, str, set[str]] | None:
+    if (event.source, event.kind) != ("process", "process.handle_snapshot"):
+        return None
+    source_pid = _positive_int(event.data.get("source_pid"))
+    target_pid = _positive_int(event.data.get("target_pid"))
+    source = event.data.get("source_image")
+    target = event.data.get("target_image")
+    access = event.data.get("access")
+    if (
+        source_pid is None
+        or target_pid is None
+        or source_pid == target_pid
+        or not isinstance(source, str)
+        or not source.strip()
+        or not isinstance(target, str)
+        or not target.strip()
+        or not isinstance(access, list)
+    ):
+        return None
+    rights: set[str] = {right for right in ("vm_read", "vm_write") if right in access}
+    return (
+        (source.strip().casefold(), target.strip().casefold(), rights)
+        if rights
+        else None
+    )
+
+
+def classify(
+    index: int, event: Event, *, reference_digest: str | None = None
+) -> Finding | None:
     """Describe the recorded observation without inferring malicious intent."""
     data = event.data
     target: dict[str, JsonValue]
@@ -57,6 +87,17 @@ def classify(index: int, event: Event) -> Finding | None:
     severity: Severity = "medium"
 
     match event.source, event.kind:
+        case "memory", kind if kind == WATCH_KIND:
+            watch = watch_key(event)
+            if watch is None or reference_digest is None:
+                return None
+            finding_type, detector, severity = WATCH_CHANGED, "inventory", "info"
+            target = {
+                "name": data["name"],
+                "size_bytes": data["size_bytes"],
+                "sha256": watch[1],
+                "reference_sha256": reference_digest,
+            }
         case "analyst", "file.hash_snapshot":
             if file_hash_key(event) is None:
                 return None
@@ -92,6 +133,15 @@ def classify(index: int, event: Event) -> Finding | None:
             target = {
                 key: data[key] for key in ("module", "path", "size") if key in data
             }
+        case "kernel", "kernel.driver_snapshot":
+            if not driver_aliases(event):
+                return None
+            finding_type, detector, severity = "driver.new", "inventory", "info"
+            target = {
+                key: data[key]
+                for key in ("driver_name", "name", "service_key", "size")
+                if key in data
+            }
         case "process", "process.handle_open":
             actor = _positive_int(data.get("source_pid"))
             pid = _positive_int(data.get("target_pid"))
@@ -108,6 +158,18 @@ def classify(index: int, event: Event) -> Finding | None:
             finding_type, detector = "access.cross_process", "diff"
             target = {"pid": pid}
             destination = {"pid": actor}
+        case "process", "process.handle_snapshot":
+            handle = recorded_handle_access(event)
+            if handle is None:
+                return None
+            finding_type, detector, severity = "access.cross_process", "diff", "info"
+            rights: list[JsonValue] = [right for right in sorted(handle[2])]
+            target = {
+                "pid": data["target_pid"],
+                "image": data["target_image"],
+                "access": rights,
+            }
+            destination = {"pid": data["source_pid"], "image": data["source_image"]}
         case "memory", "memory.image_integrity":
             pid = _positive_int(data.get("pid"))
             module = data.get("module")

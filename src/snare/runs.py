@@ -2,8 +2,10 @@
 
 import json
 import re
-from collections.abc import Iterable
+import sqlite3
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated
 
@@ -11,6 +13,11 @@ import typer
 from pydantic import TypeAdapter, ValidationError
 
 from snare.models import RUN_ID_PATTERN, Event, Finding, Run
+from snare.run_index import (
+    IndexEntry,
+    rebuild_index,
+    store_index_entry,
+)
 
 app = typer.Typer(help="Browse locally saved analysis runs.")
 FINDINGS = TypeAdapter(list[Finding])
@@ -32,7 +39,11 @@ def local_run_directory(root: Path, run_id: str, artifacts: tuple[str, ...]) -> 
 
 def load_run(path: Path, *, expected_id: str | None = None) -> Run:
     """Validate run metadata and its directory name when supplied."""
-    run = Run.model_validate_json(path.read_bytes())
+    return _validate_run(path, path.read_bytes(), expected_id)
+
+
+def _validate_run(path: Path, raw: bytes, expected_id: str | None) -> Run:
+    run = Run.model_validate_json(raw)
     if expected_id is not None and run.run_id != expected_id:
         raise ValueError(
             f"{path}: run_id does not match directory name {expected_id!r}"
@@ -57,14 +68,11 @@ def load_findings(path: Path) -> list[Finding]:
     return FINDINGS.validate_json(path.read_bytes())
 
 
-def list_runs(root: Path) -> list[Run]:
-    root = root.resolve()
+def _published_metadata(root: Path) -> Iterator[Path]:
     try:
         entries = sorted(root.iterdir())
     except FileNotFoundError:
-        return []
-
-    runs = []
+        return
     for directory in entries:
         if (
             directory.is_symlink()
@@ -74,12 +82,33 @@ def list_runs(root: Path) -> list[Run]:
             continue
         metadata = directory / "metadata.json"
         if metadata.is_file() and not metadata.is_symlink():
-            try:
-                runs.append(load_run(metadata, expected_id=directory.name))
-            except ValidationError as error:
-                issue = error.errors(include_input=False, include_url=False)[0]
-                field = ".".join(map(str, issue["loc"])) or "document"
-                raise ValueError(f"{metadata}: {field}: {issue['msg']}") from error
+            yield metadata
+
+
+def _listed_run(metadata: Path, raw: bytes) -> Run:
+    try:
+        return _validate_run(metadata, raw, metadata.parent.name)
+    except ValidationError as error:
+        issue = error.errors(include_input=False, include_url=False)[0]
+        field = ".".join(map(str, issue["loc"])) or "document"
+        raise ValueError(f"{metadata}: {field}: {issue['msg']}") from error
+
+
+def _index_entry(metadata: Path) -> IndexEntry:
+    raw = metadata.read_bytes()
+    run = _listed_run(metadata, raw)
+    return run.run_id, sha256(raw).hexdigest(), raw.decode("utf-8")
+
+
+def list_runs(root: Path) -> list[Run]:
+    root = root.resolve()
+    runs = []
+    for metadata in _published_metadata(root):
+        try:
+            raw = metadata.read_bytes()
+        except FileNotFoundError:
+            continue
+        runs.append(_listed_run(metadata, raw))
     return sorted(runs, key=lambda run: (run.started_at, run.run_id), reverse=True)
 
 
@@ -112,18 +141,36 @@ def save_run(
             stream.write(run.model_dump_json(indent=2) + "\n")
         pending.replace(directory / "metadata.json")
         rollback.pop_all()
+    try:
+        store_index_entry(root.resolve(), _index_entry(directory / "metadata.json"))
+    except (OSError, sqlite3.Error, ValueError):
+        # Metadata is already published. Listing can recover it directly from disk.
+        pass
     return directory
 
 
+RunsDirOption = Annotated[
+    Path,
+    typer.Option(dir_okay=True, file_okay=False, help="Root directory of saved runs."),
+]
+
+
+@app.command("reindex")
+def reindex_command(runs_dir: RunsDirOption = Path("runs")) -> None:
+    """Rebuild the SQLite index from the published run directories."""
+    try:
+        root = runs_dir.resolve(strict=True)
+        count = rebuild_index(
+            root, (_index_entry(path) for path in _published_metadata(root))
+        )
+    except (OSError, sqlite3.Error, ValueError) as error:
+        typer.echo(f"Unable to rebuild run index: {error}", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(json.dumps({"indexed": count}))
+
+
 @app.command("list")
-def list_command(
-    runs_dir: Annotated[
-        Path,
-        typer.Option(
-            dir_okay=True, file_okay=False, help="Root directory of saved runs."
-        ),
-    ] = Path("runs"),
-) -> None:
+def list_command(runs_dir: RunsDirOption = Path("runs")) -> None:
     """Print saved run metadata as a JSON array, newest first."""
     try:
         runs = list_runs(runs_dir)

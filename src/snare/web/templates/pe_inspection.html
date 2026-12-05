@@ -1,0 +1,42 @@
+{% extends "runs.html" %}
+{% block title %}PE section details{% endblock %}
+{% block heading %}PE section details{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">← Event #{{ index }}</a>
+    <a href="/runs/{{ run.run_id }}/files?kind=pe">PE inspections</a>
+    <a href="/runs/{{ run.run_id }}/timeline/{{ index }}/file-matches">Matching file fingerprints</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/timeline?offset={{ index }}&amp;limit=1">JSON</a>
+  </nav>
+{% endblock %}
+{% block content %}
+  <section class="panel record" aria-labelledby="inspected-file">
+    <h2 id="inspected-file">{{ event.data.path }}</h2>
+    <p>{{ inspection.image.format }} · Machine <code>0x{{ "%04X" | format(inspection.image.machine) }}</code> · Entry point RVA <code>0x{{ "%08X" | format(inspection.image.entry_point_rva) }}</code></p>
+    <p>SHA-256 <code>{{ inspection.image.sha256 }}</code></p>
+    {% for record in inspection.codeview %}
+      <p>CodeView GUID <code>{{ record.guid }}</code> · PDB age {{ record.age }}</p>
+    {% endfor %}
+    <p class="muted">{{ event.wall_time.isoformat() }}{% if inspection.size_bytes is not none %} · {{ inspection.size_bytes }} bytes{% endif %}</p>
+  </section>
+  <div class="panel pe-sections" role="region" aria-label="PE sections" tabindex="0">
+    <table aria-label="Recorded PE sections">
+      <thead><tr>
+        <th scope="col">Section</th><th scope="col">Executable</th><th scope="col">RVA</th>
+        <th scope="col">Virtual bytes</th><th scope="col">Raw bytes</th><th scope="col">Raw SHA-256</th>
+      </tr></thead>
+      <tbody>
+      {% for section in inspection.sections %}
+        <tr id="section-{{ loop.index }}">
+          <th scope="row">{{ loop.index }} · <code>{{ section.name or "Unnamed" }}</code></th>
+          <td>{{ "Yes" if section.executable else "No" }}</td>
+          <td><code>0x{{ "%08X" | format(section.rva) }}</code></td>
+          <td>{{ section.virtual_size }}</td>
+          <td>{{ section.raw_size }}</td>
+          <td>{% if section.raw_sha256 %}<code>{{ section.raw_sha256 }}</code>{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

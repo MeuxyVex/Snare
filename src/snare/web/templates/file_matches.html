@@ -1,0 +1,29 @@
+{% extends "runs.html" %}
+{% set index = result.selected.index %}
+{% block title %}Matching file fingerprints{% endblock %}
+{% block heading %}Matching file fingerprints{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}/timeline?offset={{ index }}#event-{{ index }}">← Event #{{ index }}</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/timeline/{{ index }}/file-matches">JSON</a>
+  </nav>
+  <p>SHA-256 <code>{{ result.sha256 }}</code></p>
+{% endblock %}
+{% block content %}
+  {% if result.total %}
+    <p class="muted">{{ result.matches | length }} of {{ result.total }} matching observations.</p>
+  {% else %}
+    <p class="muted">No matching file fingerprints in this run.</p>
+  {% endif %}
+  {% include "pagination.html" %}
+  {% for row in result.matches %}
+    <article class="panel record">
+      <h2><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">{{ row.event.data.get("path") or row.event.data.get("fuid") or row.event.kind }}</a></h2>
+      <p class="muted">#{{ row.index }} · {{ row.event.kind }} · {{ row.event.wall_time.isoformat() }}</p>
+      {% if pe_inspection_key(row.event) %}
+        <p><a href="/runs/{{ run.run_id }}/timeline/{{ row.index }}/pe">PE section details</a></p>
+      {% endif %}
+    </article>
+  {% endfor %}
+  {% include "pagination.html" %}
+{% endblock %}

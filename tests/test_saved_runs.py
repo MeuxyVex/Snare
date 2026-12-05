@@ -1,5 +1,8 @@
 import json
+import os
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from shutil import copyfile
 
@@ -126,3 +129,70 @@ def test_interrupted_save_removes_incomplete_run_directory(tmp_path: Path) -> No
         save_run(tmp_path, run, interrupted_events(), [])
 
     assert not (tmp_path / run.run_id).exists()
+    assert not (tmp_path / "index.sqlite").exists()
+
+
+def test_index_recovers_copied_changed_and_removed_run_metadata(tmp_path: Path) -> None:
+    run = load_run(FIXTURE / "metadata.json")
+    saved = save_run(tmp_path, run, [], [])
+    index = tmp_path / "index.sqlite"
+    copied_id = EARLY if run.run_id != EARLY else LATE
+    copied = write_run(tmp_path, copied_id, "2026-11-30T11:00:00Z")
+    arguments = ["--runs-dir", str(tmp_path)]
+
+    with closing(sqlite3.connect(index)) as db:
+        assert db.execute("SELECT run_id FROM runs").fetchall() == [(run.run_id,)]
+    listed = RUNNER.invoke(app, ["runs", "list", *arguments])
+    assert listed.exit_code == 0, listed.output
+    assert {row["run_id"] for row in json.loads(listed.stdout)} == {
+        run.run_id,
+        copied_id,
+    }
+    result = RUNNER.invoke(app, ["runs", "reindex", *arguments])
+    assert result.exit_code == 0 and json.loads(result.stdout) == {"indexed": 2}
+
+    metadata = copied / "metadata.json"
+    before = metadata.stat()
+    text = metadata.read_text(encoding="utf-8").replace(
+        "synthetic-demo", "synthetic-test"
+    )
+    metadata.write_text(text, encoding="utf-8")
+    os.utime(metadata, ns=(before.st_atime_ns, before.st_mtime_ns))
+    (saved / "metadata.json").unlink()
+    listed = RUNNER.invoke(app, ["runs", "list", *arguments])
+    assert listed.exit_code == 0, listed.output
+    (record,) = json.loads(listed.stdout)
+    assert record["run_id"] == copied_id and record["profile"] == "synthetic-test"
+    result = RUNNER.invoke(app, ["runs", "reindex", *arguments])
+    assert result.exit_code == 0 and json.loads(result.stdout) == {"indexed": 1}
+    with closing(sqlite3.connect(index)) as db:
+        assert db.execute("SELECT run_id FROM runs").fetchall() == [(copied_id,)]
+
+
+def test_index_rebuild_rolls_back_on_invalid_metadata(tmp_path: Path) -> None:
+    run = load_run(FIXTURE / "metadata.json")
+    save_run(tmp_path, run, [], [])
+    invalid_id = EARLY if run.run_id != EARLY else LATE
+    invalid = write_run(tmp_path, invalid_id, "2026-11-30T11:00:00Z")
+    (invalid / "metadata.json").write_text("{}", encoding="utf-8")
+    result = RUNNER.invoke(app, ["runs", "reindex", "--runs-dir", str(tmp_path)])
+    assert result.exit_code == 1 and "metadata.json: run_id:" in result.stderr
+    with closing(sqlite3.connect(tmp_path / "index.sqlite")) as db:
+        assert db.execute("SELECT run_id FROM runs").fetchall() == [(run.run_id,)]
+
+
+def test_foreign_index_does_not_prevent_saving_or_listing_runs(tmp_path: Path) -> None:
+    index = tmp_path / "index.sqlite"
+    with closing(sqlite3.connect(index)) as db, db:
+        db.execute("CREATE TABLE unrelated (value TEXT)")
+        db.execute("INSERT INTO unrelated VALUES ('preserve')")
+    run = load_run(FIXTURE / "metadata.json")
+    save_run(tmp_path, run, [], [])
+    args = ["--runs-dir", str(tmp_path)]
+    listed = RUNNER.invoke(app, ["runs", "list", *args])
+    assert listed.exit_code == 0
+    assert json.loads(listed.stdout)[0]["run_id"] == run.run_id
+    result = RUNNER.invoke(app, ["runs", "reindex", *args])
+    assert result.exit_code == 1 and "does not belong to Snare" in result.stderr
+    with closing(sqlite3.connect(index)) as db:
+        assert db.execute("SELECT value FROM unrelated").fetchall() == [("preserve",)]

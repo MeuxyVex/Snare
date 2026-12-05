@@ -190,6 +190,7 @@ runs/<run_id>/
 - **Goal:** Drive the VM lifecycle.
 - **Deliverables:** `src/snare/orchestrator/vm.py` (libvirt-python): `revert(snapshot)`, `start()`, `pause()`, `resume()`, `stop()`, `state()`. CLI: `snare vm revert|start|stop|status`. Every action writes an `orchestrator` Event.
 - **Acceptance:** Tests with a mocked libvirt connection; manual test log in the PR showing revert → start → stop.
+- **Progress:** P1.11 and P1.12 implement checked start, graceful stop, status, revert, pause and resume for the offline lab. P1.13 exports confirmed actions for the recorded run timeline. Live verification remains open.
 
 ### [ ] P1.5 Sample delivery without a guest agent
 - **Depends on:** P1.4
@@ -239,6 +240,33 @@ runs/<run_id>/
 
 ---
 
+### [x] P1.11 Start and stop the disconnected lab guest
+
+- **Depends on:** P1.9, P1.10
+- **Deliverables:** Add `vm start`, `vm stop` and `vm status` for the configured local offline guest. Boot paused, verify the active definition, and request a graceful shutdown.
+- **Acceptance:** Only the verified UUID can receive the lifecycle commands. Incorrect state, a managed save image, and isolation drift prevent a guest from being started or resumed. Shutdown waits for the guest to stop within a bounded interval.
+- **Done:** 2026-12-04, commit `ec36940`. Verified with simulated libvirt responses, including managed save, isolation drift after start, and a shutdown timeout. P1.4 tracks live validation.
+
+---
+
+### [x] P1.12 Restore and control the offline baseline guest
+
+- **Depends on:** P1.10, P1.11
+- **Deliverables:** Add checked pause, resume, and restoration of the configured powered-off internal snapshot.
+- **Acceptance:** Restore requires explicit authorization to discard guest changes, only targets the configured UUID and snapshot, and verifies the post-restore snapshot and state. Pause and resume recheck the requested transition on the same guest.
+- **Done:** 2026-12-04, commit `20c9bc7`. Tested simulated restore, pause, resume, and rejection paths. P1.4 tracks the live sequence.
+
+---
+
+### [x] P1.13 Record VM lifecycle evidence
+
+- **Depends on:** P1.11, P1.12, P2.31
+- **Deliverables:** Export confirmed VM actions as orchestrator events and import the logs with paired memory captures.
+- **Acceptance:** Failed actions emit no success event. Checked and saved timelines include the same lifecycle events in wall-clock order and fingerprinting covers the source logs.
+- **Done:** 2026-12-04, commit `561c924`. Verified simulated action export, comparison preview and publication, fingerprint coverage, and rejection of an input with the wrong event source.
+
+---
+
 ## Phase 2 — MVP analysis
 
 ### [ ] P2.1 Demo game and test cheats (ground truth)
@@ -257,18 +285,22 @@ runs/<run_id>/
 - **Goal:** One command produces one complete run directory.
 - **Deliverables:** `snare run --profile <yaml> [--sample <file>] --mode baseline|cheat --network cut|sim|vpn --duration <s>`; creates the run directory (section 2 contract), writes `metadata.json`, the timeline and the index entry; `snare runs list`.
 - **Acceptance:** A baseline run of the demo game produces a valid run directory; the index lists it.
+- **Progress:** P7.19 indexes published offline runs. P2.37 records a disconnected reference session from startup through capture and shutdown. General live run orchestration remains open.
 
 ### [ ] P2.3 Memory acquisition v0
 - **Depends on:** P2.2
 - **Goal:** Full guest memory snapshots from the host.
 - **Deliverables:** `src/snare/acquisition/dump.py`: pause → `virsh dump --memory-only --format elf` (or QMP `dump-guest-memory`) → resume. Triggers: interval (`--dump-every`), end of run, CLI/API on demand (`snare dump <run_id>`). Each dump emits an Event.
 - **Acceptance:** Dumps are readable by Volatility 3 (`windows.info`); the guest is paused less than 5 s per dump of 16 GB (document the measured value).
+- **Progress:** P2.29 adds standalone capture. P2.33 adds ELF segment and Volatility readability checks. P2.34 adds periodic captures with receipt and event output. Run-integrated triggers are pending.
+- **Verification pending:** A running Windows guest on a local KVM host is needed to verify Volatility readability and measure guest pause time for a 16 GB dump.
 
 ### [ ] P2.4 Volatility wrapper
 - **Depends on:** P2.3
 - **Goal:** Normalised forensic data from each dump.
 - **Deliverables:** `src/snare/acquisition/volatility.py` running plugins `windows.pslist`, `windows.dlllist`, `windows.vadinfo`, `windows.malfind`, `windows.modules`, `windows.driverscan`, `windows.handles`, `windows.threads` with `-r json`, saved in `volatility/` and parsed into typed models.
 - **Acceptance:** Parsers tested against recorded JSON fixtures in `tests/fixtures/`.
+- **Progress:** The offline wrapper accepts process, module, thread, VAD, version and handle inventories, plus driver scans. P2.38 adds linked handle findings, and P2.39 adds linked driver observations.
 
 ### [ ] P2.5 Differential engine
 - **Depends on:** P2.4
@@ -445,6 +477,114 @@ runs/<run_id>/
 
 ---
 
+### [x] P2.28 Replay recorded captures directly from a comparison manifest
+
+- **Depends on:** P2.18, P2.20, P4.8
+- **Deliverables:** Accept saved memory dumps and packet captures in a manifest and reuse the offline Volatility and Zeek adapters.
+- **Acceptance:** Both sessions declare equivalent analyzer coverage. The checked and saved results agree, and failed replay leaves no published run.
+- **Done:** 2026-12-04, commit `a3e2f0d`. Verified the full import workflow with simulated Volatility and Zeek replays and tested legacy manifests.
+
+---
+
+### [x] P2.29 Acquire an on-demand dump of the isolated lab guest
+
+- **Depends on:** P1.9, P2.28
+- **Deliverables:** A CLI command captures memory from the explicitly configured offline guest and supplies a capture timestamp for the comparison manifest.
+- **Acceptance:** The capture runs only after the saved and active guest checks pass. A completed ELF dump is published without replacing existing evidence. Tests verify error handling and the post-capture guest state.
+- **Done:** 2026-12-04, commit `cd9f072`. Verified with simulated libvirt responses on Python 3.11 and 3.13.
+
+---
+
+### [x] P2.30 Verify recorded comparison inputs
+
+- **Depends on:** P2.20, P2.28, P4.14
+- **Deliverables:** Export SHA-256 fingerprints of explicitly supplied comparison inputs and optionally enforce them on a subsequent import.
+- **Acceptance:** Moving unchanged inputs preserves verification. Alternate data or rules and changes during replay prevent publication. Existing imports still work without a fingerprint.
+- **Done:** 2026-12-04, commit `d9d543d`. Verified portable hashes, altered rules, and a capture changed during replay on Python 3.11 and 3.13.
+
+---
+
+### [x] P2.31 Compare memory captures from a disconnected guest
+
+- **Depends on:** P2.20, P2.28, P2.29
+- **Deliverables:** Import two recorded memory snapshots from a cut-mode run without requiring network input when the guest has no adapter.
+- **Acceptance:** The import invokes only Volatility for raw dumps, produces linked memory findings, and rejects asymmetric network coverage or missing network data in a connected mode.
+- **Done:** 2026-12-04, commit `5de84ce`. Verified preview, saved findings, and rejection cases using simulated Volatility. P2.3 tracks validation against a real guest dump.
+
+---
+
+### [x] P2.32 Prepare a comparison from lab capture receipts
+
+- **Depends on:** P2.29, P2.31
+- **Deliverables:** Generate a cut-mode recording manifest and metadata from the two JSON outputs of the memory capture command.
+- **Acceptance:** Compatible receipts produce an importable comparison without copying the dumps. Inconsistent capture identity, timing, or size is rejected and existing files are preserved.
+- **Done:** 2026-12-04, commit `93d64a7`. Verified compatible, incompatible, and interrupted preparations, plus import with simulated Volatility.
+
+---
+
+### [x] P2.33 Verify dump readability before comparison
+
+- **Depends on:** P2.28, P2.29
+- **Deliverables:** Validate ELF memory segments and provide an offline Volatility Windows kernel probe.
+- **Acceptance:** Incomplete segments are rejected before publication. The probe reports validated Windows version and architecture data and fails on incomplete or invalid Volatility output.
+- **Done:** 2026-12-04, commit `9bad95a`. Verified simulated kernel rows, truncated ELF segments, and rejection of a synthetic ELF without a Windows kernel by Volatility 3 2.28.2.
+
+---
+
+### [x] P2.34 Collect a series of offline VM memory dumps
+
+- **Depends on:** P2.29, P2.32, P2.33
+- **Deliverables:** Capture a finite series with independent receipts and timestamped host events for each completed memory dump.
+- **Acceptance:** Dumps never overlap within a series. Each capture revalidates the same guest UUID. Failed captures preserve all completed dump and receipt pairs.
+- **Done:** 2026-12-04, commit `fcf1b91`. Verified sequencing, UUID drift, dump failures, and receipt conflicts with simulated libvirt. P2.3 tracks live validation.
+
+---
+
+### [x] P2.35 Compare a sequence of recorded memory snapshots
+
+- **Depends on:** P2.28, P2.31, P2.34
+- **Deliverables:** Replay a memory series per side and pair the snapshots in capture order while retaining every observation in the saved timeline.
+- **Acceptance:** An observation at one capture position can only match its counterpart in the reference series. Validate times and inventory coverage, preserve evidence indices, and fingerprint every dump.
+- **Done:** 2026-12-04, commit `aee7613`. Verified simulated snapshot replay, corresponding-position matching, preview, saved evidence, and input fingerprinting.
+
+---
+
+### [x] P2.36 Prepare a comparison directly from capture-series directories
+
+- **Depends on:** P2.32, P2.34, P2.35
+- **Deliverables:** Generate a comparison manifest from two relocated or local directories produced by `vm capture-series`.
+- **Acceptance:** Pair numbered dumps with their receipts, reject incomplete or incompatible series, and import a generated manifest without manual edits.
+- **Done:** 2026-12-04, commit `608778c`. Verified moved series, receipt and sequence validation, and preview with simulated Volatility.
+
+---
+
+### [x] P2.37 Record a complete disconnected reference session
+
+- **Depends on:** P1.11, P1.13, P2.34, P2.36
+- **Deliverables:** Start the verified powered-off VM, capture a finite memory series, write lifecycle evidence and request a graceful shutdown.
+- **Acceptance:** A complete session produces replayable receipts and lifecycle events. Failed collection preserves completed captures and attempts an orderly shutdown only for the verified guest.
+- **Done:** 2026-12-04, commit `d8d2e9d`. Verified complete collection, partial capture, UUID drift, and shutdown failure with simulated libvirt.
+
+---
+
+### [x] P2.38 Compare recorded Windows process handles
+
+- **Depends on:** P2.4, P2.28, P2.35
+- **Deliverables:** Normalize Volatility process handle inventories and identify additional read or write rights between processes.
+- **Acceptance:** Equivalent observed rights are suppressed despite PID changes. Self-handles and unresolvable targets produce no finding. New rights link to the recorded handle and require corresponding baseline coverage.
+- **Done:** 2026-12-04, commit `2dd9781`. Verified recorded comparisons, linked handle evidence, and simulated offline Volatility replay.
+
+---
+
+### [x] P2.39 Compare recorded kernel driver objects
+
+- **Depends on:** P2.28, P2.35
+- **Deliverables:** Normalize Volatility driver scans and compare named driver objects against the corresponding reference capture.
+- **Acceptance:** Changes in offsets and name casing do not create findings. Results link to the recorded driver object and require a reference scan.
+- **Done:** 2026-12-04, commit `d21f72d`. Verified recorded scan comparison and simulated offline Volatility replay.
+
+---
+
 ## Phase 3 — Game-aware analysis
 
 ### [ ] P3.1 Symbol resolution
@@ -452,43 +592,49 @@ runs/<run_id>/
 - **Goal:** Addresses become names.
 - **Deliverables:** `src/snare/profiles/symbols.py`: load the game's PDB (profile `symbols`), fetch Windows PDBs from the Microsoft symbol server (cached), resolve `module+rva` → `symbol+offset`. All findings get resolved names when available.
 - **Acceptance:** Demo findings show `Weapon::Fire` and `CDXGISwapChain::Present` instead of raw addresses.
+- **Progress:** P3.16 resolves RVAs using a symbol map matched by SHA-256. P3.17 shows candidate names beside saved thread starts. P3.18 records CodeView identifiers and P3.19 uses them to verify local PDB identities. P3.20 exports exact public addresses. P3.21 derives and archives these maps directly during recorded imports.
 
 ### [ ] P3.2 Profile engine and behaviour rules
 - **Depends on:** P0.3, P3.1
 - **Goal:** Translate findings into cheat behaviour.
 - **Deliverables:** `schemas/profile.schema.json`; profile loader; address expressions (`Module.exe+0x1234 -> 0x1C8` pointer chains, or symbol names) resolved against a dump; rule engine (`when` conditions on finding type/target/tags, `means` strings mapped to a controlled vocabulary in `src/snare/profiles/behaviours.py` — `esp`, `wallhack`, `aimbot`, `silent_aim`, `trigger_bot`, `speed_hack`, `fly_hack`, `no_recoil`, `radar`, `overlay`, `memory_patch`, `injection`, `driver_abuse`, `stealer`, `rat`, `miner`); findings gain a `behaviour` field (nullable) populated by the engine.
 - **Acceptance:** Demo rules fire: `hook(Weapon::Fire)` → `aim manipulation`, `read(EntityList) by foreign code` → `esp`; a malformed profile fails loading with a line/column error.
+- **Progress:** P3.9 labels offline findings. P3.15 adds target and destination selectors and an explanation of matching rule order.
 
 ### [ ] P3.3 Memory watches via post-hoc diff
 - **Depends on:** P3.2, P2.3
 - **Goal:** Catch reads/writes of profile data between two dumps, even without VMI.
 - **Deliverables:** `src/snare/detectors/data_access.py`: resolve every profile `data` address in both dumps, hash the surrounding region, compare; cross-reference with any process holding a handle to the game with `VM_READ`/`VM_WRITE` at the second dump; emit `access.data_read`/`access.data_write` with the foreign process name. Dump cadence raised automatically when a profile declares `watch: hot` items.
 - **Acceptance:** `external_reader.exe` yields `access.data_read` on `EntityList`.
+- **Progress:** P3.22 compares analyst-provided digests across a baseline and observed capture. P3.23 tracks matching watches across consecutive captures within one session.
 
 ### [ ] P3.4 Timeline
 - **Depends on:** P2.4, P2.5, P1.6
 - **Goal:** One ordered stream of everything that happened.
 - **Deliverables:** `src/snare/timeline/build.py`: merge `orchestrator`, `process` (from Volatility pslist deltas), `memory` (dumps, new regions, hook sites), `network` (from PCAP: TCP/UDP flows, DNS queries, TLS handshakes) and `analyst` events into `timeline.jsonl`, sorted by `t_ns` (host monotonic). Guest-time events are translated with the clock offset recorded at snapshot start.
 - **Acceptance:** The demo cheat run's timeline contains, in order: VM revert → start → game pid seen → cheat loader pid → first `access.cross_process` → `hook.inline`.
+- **Progress:** P1.13 adds recorded lifecycle observations to comparisons ordered by host wall time.
 
 ### [ ] P3.5 Analyst markers
 - **Depends on:** P3.4
 - **Goal:** Humans annotate the timeline live.
 - **Deliverables:** `POST /api/runs/<id>/marker` + CLI `snare marker add <run_id> "<text>"`; markers persisted to `markers.jsonl` and merged into the timeline with `source=analyst`.
 - **Acceptance:** A marker added mid-run appears in the timeline and the report, at the right position.
+- **Progress:** P3.8 stores annotations for saved events. P6.16 exposes the same operation through the authenticated API and preserves the recorded timeline. Live-session markers remain open.
 
 ### [ ] P3.6 YARA and IOC export
 - **Depends on:** P2.6, P2.5
 - **Goal:** Produce reusable indicators from one run.
 - **Deliverables:** `src/snare/report/indicators.py`: dump each injected/manually-mapped region to `extracted/`, generate a YARA rule per region (hash + two most distinctive 32-byte sequences chosen by entropy), a `iocs.json` with network IOCs (domains, IPs, JA3/JA4 hashes) and file IOCs (SHA-256 of samples dropped on disk). `snare export <run_id> --yara --iocs`.
 - **Acceptance:** YARA rules compile with `yara -c`; running them against the extracted region matches, against a baseline dump does not.
-- **Progress:** P3.11 provides the offline DNS and IP export from saved runs.
+- **Progress:** P3.11 exports recorded network indicators. P3.13 combines them with file-change SHA-256 evidence and provides exact-file YARA rules.
 
 ### [ ] P3.7 JSON findings schema freeze v1
 - **Depends on:** P3.1, P3.2, P3.6
 - **Goal:** External consumers (CI, studio tooling, MCP) can rely on the contract.
 - **Deliverables:** Bump `schemas/finding.schema.json` to `$id: .../v1`; document every `type` slug in `docs/findings.md`; add `snare schema diff` to detect breaking changes between versions; CHANGELOG entry.
 - **Acceptance:** `snare schema diff v1 v1` returns clean; a hand-crafted broken schema fails the check.
+- **Progress:** P3.14 publishes the saved finding envelope as v1, documents the emitted types, and adds structural drift checks. The broader detector dependencies remain tracked above.
 
 ### [x] P3.8 Markers for saved offline runs
 - **Depends on:** P2.15
@@ -529,6 +675,83 @@ runs/<run_id>/
 - **Acceptance:** The default schema export remains compatible. Selected schemas validate representative payloads on both supported Python CI versions.
 - **Done:** 2026-12-03, commit `88125c9`. Verified default schema stability and the recorded preview response against the generated schema.
 
+### [x] P3.13 Export recorded file indicators and exact YARA rules
+
+- **Depends on:** P3.11, P6.8, P6.12
+- **Deliverables:** Export recorded network observations with SHA-256 indicators for evidenced file changes. Provide an exact-file YARA representation of the validated hashes.
+- **Acceptance:** File hashes are deduplicated and retain resolvable evidence. Broken file finding references prevent export. Rules match the observed file bytes and exclude a different file.
+- **Done:** 2026-12-04, commit `250756c`. Verified both output formats, evidence validation, and exact matching including an empty file with YARA 4.5.4.
+
+### [x] P3.14 Baseline the saved finding schema
+
+- **Depends on:** P3.12
+- **Deliverables:** Publish and package a versioned finding schema, document the emitted finding types, and provide a structural diff against the published baseline.
+- **Acceptance:** The installed CLI compares the bundled v1 schema with the current model. Annotation-only changes pass. A narrower candidate schema exits nonzero and identifies the changed validation path.
+- **Done:** 2026-12-04, commit `ff49756`. Verified bundled v1 in a wheel built from the source archive and exercised unchanged and breaking comparisons on Python 3.11 and 3.13.
+
+### [x] P3.15 Match and explain offline profile rules
+
+- **Depends on:** P3.9, P3.14
+- **Deliverables:** Allow rules to constrain recorded target and destination fields and show which rules would match saved findings in priority order.
+- **Acceptance:** Existing profiles retain first-match precedence and preserve behaviour labels already recorded. A rule can distinguish absent fields, null values, booleans and numbers. Explanation covers overlapping rules without rewriting findings.
+- **Done:** 2026-12-04, commit `bda8636`. Verified overlapping selectors, priority, preserved labels, schema export, and offline timeline analysis on Python 3.11 and 3.13.
+
+### [x] P3.16 Resolve relative addresses from recorded symbol ranges
+
+- **Depends on:** P6.10
+- **Deliverables:** Read analyst-supplied symbol ranges tied to a PE SHA-256 and resolve module-relative addresses to recorded names and offsets.
+- **Acceptance:** Reject a map from a different PE revision or a range outside the recorded section layout. Preserve unmapped and ambiguous results without inferring a symbol.
+- **Done:** 2026-12-04, commit `1b26995`. Verified offsets, overlap and section boundaries, and mismatched exports with synthetic PE metadata on Python 3.11 and 3.13.
+
+### [x] P3.17 Show recorded symbol candidates beside thread starts
+
+- **Depends on:** P3.16, P6.11, P7.21
+- **Deliverables:** Carry validated symbol maps in PE inspection events and use them to label recorded thread start candidates in the local dashboard and API.
+- **Acceptance:** A matching symbol links to the inspection that carries its map. Conflicting maps and overlapping names produce an ambiguity indication. Replays fingerprint the supplied symbol maps.
+- **Done:** 2026-12-04, commit `141ba1d`. Verified CLI and manifest import, source fingerprints, ambiguity handling, and dashboard and API evidence links on Python 3.11 and 3.13.
+
+### [x] P3.18 Record PE CodeView identities
+
+- **Depends on:** P6.10, P6.11
+- **Deliverables:** Capture the GUID and age from PE CodeView RSDS records and show them in saved inspections.
+- **Acceptance:** PE32 and PE32+ inspections decode the expected GUID and age. Malformed or unsupported debug records do not create identities. Embedded filesystem paths are excluded.
+- **Done:** 2026-12-04, commit `5fdda62`. Verified synthetic PE32 and PE32+ images, compared two Windows executables against .NET PEReader, and checked saved inspection rendering.
+
+### [x] P3.19 Match a local PDB to a PE inspection
+
+- **Depends on:** P3.18
+- **Deliverables:** Read the GUID and age from a native MSF 7 PDB and compare both against a saved PE inspection.
+- **Acceptance:** Match independent of filename, distinguish GUID and age mismatches from unreadable or unsupported inputs, and handle a split stream directory.
+- **Done:** 2026-12-04, commit `388aec5`. Verified valid and unrelated native PDBs built with MSVC, plus synthetic split directories, malformed metadata and GUID or age mismatches.
+
+### [x] P3.20 Export public symbol addresses from a native PDB
+
+- **Depends on:** P3.16, P3.19
+- **Deliverables:** Convert named public addresses from a matching local PDB into a reusable symbol map tied to the inspected image.
+- **Acceptance:** Resolve public names at their exact RVAs, preserve aliases, reject mismatched and address-remapped inputs, and avoid assigning inferred function sizes.
+- **Done:** 2026-12-04, commit `868f1b4`. Matched function and data RVAs against a native MSVC linker map. Synthetic coverage verifies split symbol records, aliases, exact resolution, malformed records and OMAP rejection.
+
+### [x] P3.21 Import a native PDB with a recorded PE inspection
+
+- **Depends on:** P3.17, P3.20
+- **Deliverables:** Accept a local PDB in standalone PE event imports and recording manifests, store the derived symbol map, and fingerprint the PDB with the other recording inputs.
+- **Acceptance:** Resolve a recorded thread start from a matching PDB and reject conflicting inputs, mismatched PDB identities and replay input changes.
+- **Done:** 2026-12-04, commit `5b79aeb`. Verified a native MSVC PDB import and a synthetic recording through replay fingerprinting, the saved event, and the process API and dashboard after the PDB was removed.
+
+### [x] P3.22 Compare recorded memory watch digests
+
+- **Depends on:** P2.12, P2.13, P2.20
+- **Deliverables:** Import analyst-named SHA-256 memory observations and compare the same watch and byte width across baseline and observed recordings.
+- **Acceptance:** Report changed digests with an evidence link, suppress unpaired widths and ambiguous reference digests, and include the exports in replay fingerprints.
+- **Done:** 2026-12-05, commit `f1f67c1`. Verified synthetic manifest replay, SHA-256 input fingerprints, ambiguity rejection and linked HTML evidence.
+
+### [x] P3.23 Compare consecutive captures in a watch series
+
+- **Depends on:** P3.22, P6.14
+- **Deliverables:** Replay ordered watch digest exports and report changes between adjacent captures from the same observed session.
+- **Acceptance:** Link both timeline rows, distinguish gaps and changed widths, and fingerprint each source export.
+- **Done:** 2026-12-05, commit `707a029`. Verified a four-capture replay, ordered input hashes, unchanged and missing observations, size changes, duplicate evidence rejection and both HTML evidence anchors.
+
 ---
 
 ## Phase 4 — Interactive desktop and deep network
@@ -544,26 +767,32 @@ runs/<run_id>/
 - **Goal:** Structured protocol logs out of every PCAP.
 - **Deliverables:** `src/snare/network/zeek.py`: run Zeek offline against `network/capture.pcapng`, parse `conn.log`, `dns.log`, `http.log`, `ssl.log`, `files.log` into Events (`source=network`); emit findings for suspicious uploads (`network.suspicious_upload`: outbound bytes > 1 MB to a non-CDN destination within 60 s of process start).
 - **Acceptance:** Sample PCAPs in `tests/fixtures/network/` produce the recorded Events; the upload rule matches the staged fixture, not the baseline browsing fixture.
+- **Progress:** Imports cover connection, DNS, HTTP, TLS and file logs. P4.16 links file observations to their recorded connections. The Linux CI replay in P4.21 is ready for its first run.
+- **Upload context:** P4.23 links nearby recorded process starts from an upload finding's evidence review.
 
-### [ ] P4.3 Suricata integration
+### [~] P4.3 Suricata integration
 - **Depends on:** P4.2
 - **Goal:** Signature-based detection on the captured traffic.
 - **Deliverables:** `src/snare/network/suricata.py`: run Suricata offline with ET Open rules (vendored path configurable); parse `eve.json` alerts into Events; findings `network.suricata_alert` with signature id and classification.
 - **Acceptance:** A canned PCAP containing a benign EICAR-over-HTTP flow triggers at least one alert in the Event stream.
-- **Progress:** Offline replay and EVE import are implemented in P4.10. Full acceptance still requires a real Suricata replay with the selected ruleset.
+- **Progress:** P4.10 implements offline replay and EVE import. Suricata 8.0.8 replayed generated positive and negative UDP captures against a local test rule. The CI workflow runs this integration test on Ubuntu with the distribution package.
+- **HTTP replay:** P4.24 verifies the published ET Open IDS test signature on a generated TCP/HTTP capture and verifies the absence of alerts in the control capture.
+- **Verification pending:** Replay the EICAR-over-HTTP capture with the selected ET Open ruleset.
 
 ### [ ] P4.4 TLS fingerprints and decryption
 - **Depends on:** P4.2
 - **Goal:** Identify and, where possible, read encrypted traffic.
 - **Deliverables:** JA3/JA4 computed from `ssl.log` and attached to flow Events; mitmproxy transparent proxy mode wired as an optional mode (`--mitm`) that installs the mitmproxy CA into the clean snapshot once (documented, baked at snapshot build time, not at run time); recovery of TLS session keys from guest memory dumps using `volatility windows.sslkey` (community plugin) when the key material is still resident, written to `network/sslkeys.log` and auto-attached to Wireshark.
 - **Acceptance:** With `--mitm`, a known HTTPS GET from the demo shows a decrypted record in the PCAP viewer; without `--mitm`, JA3/JA4 are still populated.
-- **Progress:** P4.11 imports TLS metadata and fingerprints already present in recorded logs.
+- **Progress:** P4.11 imports recorded Zeek TLS fingerprints. P4.20 imports fingerprints computed during passive Suricata replay and exposes the client values in saved reports.
 
 ### [ ] P4.5 Network IOCs in the report
 - **Depends on:** P4.2, P4.3, P4.4, P2.7
 - **Goal:** Network findings land in the HTML report next to memory findings.
 - **Deliverables:** Report section "Network": flow table, DNS queries, HTTP(S) targets with JA3/JA4, Suricata alerts, suspicious uploads; each row links to the right offset in the PCAP via `rawshark` filter.
 - **Acceptance:** The demo report's network section is non-empty for a cheat run, empty for a cut-mode baseline.
+- **Progress:** P4.17 adds outbound indicators and recorded alerts to the standalone report with links to the normalized timeline. P4.15 adds exact frame filters for alerts with packet numbers. P4.18 adds conversation filters for events with complete TCP or UDP tuples.
+- **Flow volumes:** P4.19 shows the outbound bytes reported for each displayed destination and how many flows contributed to the total. P4.22 lists individual flows and links their endpoints and byte counts to the recorded evidence.
 
 ### [x] P4.6 Import recorded Zeek telemetry
 - **Depends on:** P0.3, P2.10
@@ -620,12 +849,98 @@ runs/<run_id>/
 - **Acceptance:** Synthetic TLS, flow, and alert rows link across tools with a shared flow ID and comparable capture times. Rows with only an IP match stay out of the result.
 - **Done:** 2026-12-03, commit `1556bf9`. Verified the HTML and API links, time bounds, and an ambiguous join fixture.
 
+---
+
 ### [x] P4.13 Import recorded HTTP transaction metadata
 
 - **Depends on:** P4.6, P4.8, P4.12
 - **Deliverables:** Import Zeek HTTP host, method, status, and body length observations, with outbound host indicators and links to related flow evidence.
 - **Acceptance:** Optional fields and zero-length observations survive conversion. Normalized events contain no credentials, request URIs, or bodies from the input.
 - **Done:** 2026-12-03, commit `2aaea74`. Verified the synthetic HTTP logs, manifest import, and mocked Zeek replay.
+
+---
+
+### [x] P4.14 Replay Suricata from a recorded comparison
+
+- **Depends on:** P2.28, P4.10, P4.12
+- **Deliverables:** Use one Suricata configuration and rules file to inspect both packet captures from a comparison manifest.
+- **Acceptance:** Preview and saved findings agree, Zeek can link matching alerts through Community ID, and a failed replay leaves no published run.
+- **Done:** 2026-12-04, commit `6ae4843`. Verified with simulated Zeek and Suricata replays. P4.3 tracks validation with real tools and a packet capture.
+
+---
+
+### [x] P4.15 Locate packets referenced by saved alerts
+
+- **Depends on:** P4.10, P4.12, P4.14
+- **Deliverables:** Show a Wireshark display filter for the packet number recorded by an alert from the original capture.
+- **Acceptance:** Saved HTML and dashboard views show the same filter. Events without a valid packet number show no filter.
+- **Done:** 2026-12-04, commit `48548b1`. Verified the report and dashboard and checked the second frame of a generated capture with Suricata 8.0.8.
+
+---
+
+### [x] P4.16 Import recorded Zeek file observations
+
+- **Depends on:** P4.8, P4.12, P4.13
+- **Deliverables:** Import `files.log` from exports and packet capture replay. Preserve file metadata, reported digests and connection references without extracting file contents.
+- **Acceptance:** Older and newer Zeek connection references link to their saved flow evidence. Malformed metadata prevents publication.
+- **Done:** 2026-12-04, commit `7dabca6`. Verified synthetic file logs, simulated PCAP replay, manifest import and connection navigation.
+
+### [x] P4.17 Summarize recorded network evidence in HTML
+
+- **Depends on:** P4.11, P4.12, P4.14, P4.15
+- **Deliverables:** Show outbound destinations, DNS, HTTP and TLS indicators and recorded Suricata alerts in standalone reports with timeline evidence.
+- **Acceptance:** A report shows observations independently of findings, bounds the rendered evidence, and omits the section when there are no observations to display.
+- **Done:** 2026-12-04, commit `6f69edd`. Verified with synthetic recorded sessions and independent report inputs on Python 3.11 and 3.13.
+
+### [x] P4.18 Locate recorded TCP and UDP conversations
+
+- **Depends on:** P4.15, P4.17
+- **Deliverables:** Show Wireshark display filters alongside timeline evidence with both endpoints, ports, and the recorded TCP or UDP protocol.
+- **Acceptance:** The filter matches the recorded tuple in both directions. Alerts with a frame number keep their exact frame filter. Incomplete tuples do not produce a conversation filter.
+- **Done:** 2026-12-04, commit `1b781e1`. Verified with synthetic IPv4 UDP and IPv6 TCP captures in TShark 4.6.9 and with the report and dashboard tests.
+
+### [x] P4.19 Report measured outbound flow volumes
+
+- **Depends on:** P4.17, P4.18
+- **Deliverables:** Include reported bytes sent per displayed destination, coverage of the recorded flows, and links to a representative flow and the first flow with a byte measurement.
+- **Acceptance:** Zero-byte and unmeasured flows are distinguishable, and invalid counts do not contribute to totals. The totals agree with the existing network summary for displayed destinations.
+- **Done:** 2026-12-04, commit `157b9ca`. Verified offline with synthetic timelines and on Python 3.11 and 3.13.
+
+### [x] P4.20 Import passive TLS fingerprints from Suricata
+
+- **Depends on:** P4.10, P4.11, P4.12
+- **Deliverables:** Normalize TLS observations and their JA3, JA3S and JA4 fingerprints from recorded EVE logs and Suricata PCAP replay.
+- **Acceptance:** Preserve TCP endpoints and Community ID, classify direction using the guest addresses, and include outbound fingerprint evidence in saved indicators and reports.
+- **Done:** 2026-12-04, commit `95b6abd`. Suricata 8.0.8 computed JA3, JA3S and JA4 from a generated TLS 1.2 capture. Verified report and indicator links with a recorded EVE fixture.
+
+### [~] P4.21 Exercise Zeek offline replay in Linux CI
+
+- **Depends on:** P4.8, P4.12, P4.16
+- **Deliverables:** Generate a benign PCAP at test time, replay it with an official Zeek build, and check the normalized logs through Snare's CLI.
+- **Acceptance:** The Linux CI step runs Zeek without network access and checks the flow, DNS response, HTTP transaction, file metadata and connection identifiers.
+- **Implemented:** 2026-12-04, commit `657126b`. Validated the generated capture and its Community IDs with Suricata 8.0.8, and checked the CI wrapper's Bash syntax.
+- **Verification pending:** First Linux CI run with the pinned Zeek image. The local Windows host has no installed WSL distribution or Docker runtime.
+
+### [x] P4.22 Show recorded flows in HTML reports
+
+- **Depends on:** P4.17, P4.18, P4.19
+- **Deliverables:** Add a bounded flow table with endpoints, direction, transport, recorded byte counts and links to evidence.
+- **Acceptance:** Inbound and unknown-direction flows remain visible, zero and unavailable counts are distinct, and a complete TCP or UDP tuple links to a usable conversation filter.
+- **Done:** 2026-12-04, commit `084601c`. Verified reports from synthetic recordings, IPv6 and incomplete tuples, measured zeros, truncation and evidence anchors, and report rendering at desktop and narrow widths.
+
+### [x] P4.23 Review process starts near recorded outbound uploads
+
+- **Depends on:** P4.9, P6.14, P7.25
+- **Deliverables:** Add process start times and original snapshot references to the evidence review for an outbound upload finding.
+- **Acceptance:** Use recorded time within a 60-second window, preserve a bounded list of candidates, and identify the result as timing context.
+- **Done:** 2026-12-05, commit `45e0fc4`. Verified the inclusive window, repeated snapshots, known exits, PID reuse, bounded results and the dashboard and JSON review on a synthetic recording.
+
+### [x] P4.24 Verify Suricata replay with the ET Open test signature
+
+- **Depends on:** P4.10, P4.15
+- **Deliverables:** Replay a generated TCP/HTTP capture with the original ET Open IDS test rule SID 2100498.
+- **Acceptance:** Normalize the expected signature and packet reference on a matching response, and produce no alert for a control response.
+- **Done:** 2026-12-05, commit `995598d`. Suricata 8.0.8 normalized SID 2100498 with the correct Community ID and reported frame 9. TShark confirmed that this frame and the HTTP response at frame 7 are in the same TCP stream.
 
 ---
 
@@ -636,6 +951,7 @@ runs/<run_id>/
 - **Goal:** Performance-critical paths out of Python without losing the Python front.
 - **Deliverables:** `core/` Cargo crate exposed via PyO3 + maturin; initial API: `pe::load`, `pe::diff_executable_sections`, `disasm::decode_at`, `pattern::scan`, `hash::blake3`. Wheels built in CI for Linux x86_64.
 - **Acceptance:** `snare.core.pe_diff(a, b)` matches the Python reference on a fixture; benchmark shows ≥10× speed-up on a 4 MB module diff.
+- **Progress:** P6.10 provides the Python reference for on-disk executable section comparison.
 
 ### [ ] P5.2 VMI backend decision (ADR 0003)
 - **Depends on:** P1.4, P2.3
@@ -697,18 +1013,21 @@ runs/<run_id>/
 - **Goal:** Programmatic access to every run artifact.
 - **Deliverables:** FastAPI app under `src/snare/web/api.py`; endpoints: `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/timeline`, `GET /runs/{id}/findings`, `GET /runs/{id}/pcap`, `GET /runs/{id}/dumps/{t_ms}`, `POST /runs/{id}/marker`, `POST /analyze`, `GET /schemas/finding/v1`. OpenAPI published at `/openapi.json`; token auth from `snare.toml`.
 - **Acceptance:** `schemathesis run` against `/openapi.json` passes; curl examples in `docs/api.md` execute cleanly.
+- **Progress:** P6.15 publishes OpenAPI and authenticates the saved-run JSON routes in a standalone loopback service. P6.16 adds the scoped marker action for recorded events. The live actions, raw artifact endpoints and main configuration integration remain open.
 
 ### [ ] P6.4 MCP server (read-only by default)
 - **Depends on:** P6.3, P6.2
 - **Goal:** Expose Snare to AI assistants over MCP.
 - **Deliverables:** `src/snare/mcp/server.py` exposing tools: `list_runs`, `get_run`, `list_findings`, `read_timeline`, `read_memory(run, addr, size)`, `read_pcap(run, filter)`, `disassemble(run, addr, size)`, `decompile(run, finding_id)`, `search_strings(run, regex)`. Write tools (`add_marker`, `trigger_dump`, `start_run`) gated behind a `--allow-write` flag; every tool call logged to `mcp.jsonl` under the run directory.
 - **Acceptance:** A canned Claude transcript in `tests/mcp/test_demo_session.py` resolves the demo's cheat behaviour using only MCP tools; `--allow-write` is required to add a marker.
+- **Progress:** P6.13 provides local read-only access to saved runs, findings and timeline rows over MCP stdio, tested with the official Python client.
 
 ### [ ] P6.5 Explain engine
 - **Depends on:** P6.4, P3.2
 - **Goal:** Turn a finding into a paragraph a developer can act on.
 - **Deliverables:** `src/snare/report/explain.py`: for a given finding, assemble a prompt pack (finding JSON, nearby timeline window, disassembly window, decompiled C if available, matched profile rule) and render it via a local model backend (`llama-cpp-python`) or the MCP client; output a Markdown block stored at `report/explain/<finding_id>.md`. No telemetry; model path configurable; works fully offline.
 - **Acceptance:** On the demo, each expected finding produces an explanation that mentions the function/data name, the hook/access kind and the mapped behaviour.
+- **Progress:** P6.14 exports the saved finding, its evidence and nearby timeline rows, plus optional matching profile rules. It supports review through the CLI and MCP.
 
 ### [x] P6.6 Compare recorded PE version metadata
 - **Depends on:** P2.17
@@ -737,6 +1056,64 @@ runs/<run_id>/
 
 ---
 
+### [x] P6.9 Link network and static file observations by SHA-256
+
+- **Depends on:** P4.16, P6.8, P7.16
+- **Deliverables:** Browse file observations in the same run that report equal SHA-256 values across Zeek and the static inventory.
+- **Acceptance:** Both views retain the original timeline references. Known incomplete transfers and contradictory file sizes are excluded.
+- **Done:** 2026-12-04, commit `3719aa7`. Verified forward and reverse links, pagination and exclusion cases with synthetic observations.
+
+### [x] P6.10 Inspect and compare executable sections in PE files
+
+- **Depends on:** P6.6, P6.8
+- **Deliverables:** Inspect a PE32 or PE32+ file and compare executable sections in two on-disk images using bounded reads. Export section metadata and hashes as JSON.
+- **Acceptance:** A comparison distinguishes content, layout and permissions changes in executable sections. Non-executable-only changes are excluded from the section diff. Truncated or conflicting file ranges are rejected without partial output.
+- **Done:** 2026-12-04, commit `e99990b`. Verified synthetic PE32 and PE32+ images on Python 3.11 and 3.13 and cross-checked a Windows executable's file hash with PowerShell.
+
+### [x] P6.11 Import recorded PE inspections into saved runs
+
+- **Depends on:** P6.9, P6.10
+- **Deliverables:** Import PE inspection JSON into the timeline from the CLI or recording manifest. Include the exports in the input fingerprint and match their SHA-256 to recorded file and network observations.
+- **Acceptance:** An inspection can be replayed with just its JSON export. Its timeline row links to matching evidence in both directions. Malformed exports prevent run publication.
+- **Done:** 2026-12-04, commit `913a737`. Verified replay after removing the synthetic input binary, import fingerprints, bidirectional evidence and rejection of a malformed export.
+
+### [x] P6.12 Compare recorded PE sections in saved findings
+
+- **Depends on:** P6.10, P6.11
+- **Deliverables:** Compare saved PE inspections for the same guest path, PE format and machine. Include section changes and both file hashes in a finding linked to the observed event.
+- **Acceptance:** Report one finding per changed file revision with an unambiguous reference. Suppress findings for ambiguous references, repeat observations and changes confined to non-executable sections.
+- **Done:** 2026-12-04, commit `6379cfe`. Verified manifest replay, the linked HTML report and synthetic reference coverage cases on Python 3.11 and 3.13.
+
+### [x] P6.13 Expose saved run evidence over local MCP
+
+- **Depends on:** P6.7
+- **Deliverables:** Serve saved runs, findings and timeline pages through local MCP stdio using the validated saved-run readers.
+- **Acceptance:** An MCP client can follow a finding's evidence reference to the matching timeline row. Reads are scoped to the configured run root, preserve indices, and require no server-side changes to archived files.
+- **Done:** 2026-12-04, commit `485b599`. Official SDK client followed synthetic finding evidence over stdio and verified filtered pagination, input rejection and unchanged run files, including from an installed wheel.
+
+### [x] P6.14 Export a finding's saved evidence and context
+
+- **Depends on:** P6.13, P3.15
+- **Deliverables:** Assemble a structured evidence bundle for a selected finding, with timeline references, nearby rows and optional local profile matches. Expose it through the CLI and read-only MCP.
+- **Acceptance:** Preserve exact event indices, distinguish evidence from neighboring rows, report unresolved timeline references and export an offline Markdown review of the bundle.
+- **Done:** 2026-12-05, commit `14d32f2`. Verified a synthetic saved run from CLI and MCP, exact and overlapping evidence windows, unresolved references, optional profile matches, and a lossless Markdown export.
+
+### [x] P6.15 Serve the saved-run API with scoped local tokens
+
+- **Depends on:** P6.7, P6.14
+- **Deliverables:** Add a local API-only service that verifies bearer tokens against stored digests and scopes access to run metadata and evidence.
+- **Acceptance:** Reject invalid tokens, deny missing scopes, protect every saved-run route, and publish the standalone service's JSON contract.
+- **Done:** 2026-12-05, commit `3b7f1d5`. Checked authentication on every saved-run route and verified OpenAPI and bearer authentication over loopback with the standalone CLI.
+
+### [x] P6.16 Annotate saved events through the scoped API
+
+- **Depends on:** P3.8, P6.15
+- **Deliverables:** Provide an opt-in write scope and a marker route for an existing event index. Store annotations using the same mechanism as the CLI.
+- **Acceptance:** Prevent changes by read-only clients. Show a persisted note in the report without rewriting evidence. Repeating an identical request saves one note, and overlapping writers receive a conflict response.
+- **Done:** 2026-12-05, commit `324217d`. Tested scoped access, replay of a duplicate request, conflict handling, unchanged evidence files and escaped report rendering on Python 3.11 and 3.13.
+
+---
+
 ## Phase 7 — Web UI, multi-run and release
 
 ### [ ] P7.1 Web UI shell
@@ -762,6 +1139,7 @@ runs/<run_id>/
 - **Goal:** `uv tool install snare` and `docker run snare` both work.
 - **Deliverables:** `pyproject.toml` entry points; `Containerfile` building a rootless OCI image (Python side only; introspection backends run on the host); `snare doctor` prints host readiness (VT-x, IOMMU groups, libvirt reachable, tools on PATH, loldrivers snapshot date); versioning follows SemVer; `CHANGELOG.md` kept per release; GitHub Actions workflow builds wheels + OCI image on tag.
 - **Acceptance:** `snare doctor` on a fresh VM lists each check with pass/fail; a tagged release produces a wheel, an sdist and an image, all signed with `cosign`.
+- **Progress:** P7.22 stages checksummed Python packages in CI. P7.23 adds offline and KVM host diagnostics. P7.24 adds the OCI recipe and CI replay check, pending the first container run.
 
 ### [ ] P7.5 User documentation
 - **Depends on:** P7.4
@@ -867,6 +1245,66 @@ runs/<run_id>/
 
 ---
 
+### [x] P7.18 Navigate saved memory series by capture
+
+- **Depends on:** P2.35, P7.13
+- **Deliverables:** Filter timeline pages by the one-based memory capture number and link to that view from timeline entries and reports.
+- **Acceptance:** The dashboard and JSON API keep original evidence indices and retain the capture filter across pagination.
+- **Done:** 2026-12-04, commit `100f8e2`. Verified pagination, combined filters, and links from the dashboard and saved HTML report.
+
+---
+
+### [x] P7.19 Maintain a rebuildable index of saved runs
+
+- **Depends on:** P2.20, P7.6
+- **Deliverables:** Index published run metadata in the local SQLite catalog and rebuild it from existing run directories on demand.
+- **Acceptance:** Run listing preserves disk metadata ordering and includes copied runs. Missing, modified or stale entries cannot hide runs. An interrupted save publishes no index entry.
+- **Done:** 2026-12-04, commit `80d15ee`. Verified automatic indexing, copied and edited metadata, interrupted saves, and transactional rebuild.
+
+### [x] P7.20 Browse recorded PE sections from the dashboard
+
+- **Depends on:** P7.16, P6.11, P6.12
+- **Deliverables:** Search and page through recorded PE inspections by guest path or digest, open them from the timeline and module view, and show section metadata and hashes by evidence index.
+- **Acceptance:** The detail view reads saved metadata, preserves original timeline indices and handles missing or malformed inspections. Existing fingerprint searches continue to return inventory observations by default.
+- **Done:** 2026-12-04, commit `c3105bf`. Verified API and dashboard navigation on Python 3.11 and 3.13 and confirmed the new template is included in the wheel.
+
+### [x] P7.21 Relate recorded thread starts to PE sections
+
+- **Depends on:** P7.15, P7.20
+- **Deliverables:** Show the module-relative address of a recorded thread start and its candidate PE section when a saved inspection matches the module path and covers that relative address.
+- **Acceptance:** Preserve the original evidence indices and mark conflicting images or overlapping sections as ambiguous. Attribution within a process snapshot remains required.
+- **Done:** 2026-12-04, commit `e16bfe0`. Verified the API, dashboard links, and virtual section boundaries and ambiguity with synthetic observations.
+
+### [x] P7.22 Prepare checksummed Python distribution artifacts
+
+- **Depends on:** P7.12
+- **Deliverables:** Build the Snare source archive and its wheel, check metadata and release tags, and produce SHA-256 checksums. Expose verified files as workflow artifacts for tagged and manually started CI runs.
+- **Acceptance:** The wheel built from the source archive installs into a separate environment and passes the recorded workflow tests. Local reports, catalogues and run data are excluded from the source archive.
+- **Done:** 2026-12-04, commit `fe9b8de`. Verified the source archive, checksums, tag mismatch, installed wheel on Windows with Python 3.11 and 3.13, and workflow syntax. Hosted execution remains pending.
+
+### [x] P7.23 Diagnose offline and KVM host readiness
+
+- **Depends on:** P7.12, P1.9
+- **Deliverables:** Provide `snare doctor` with separate offline and lab checks, plain text and JSON, tool discovery and a bounded read-only local libvirt probe.
+- **Acceptance:** An offline workstation can run the check without KVM or external analyzers. A failed required lab check produces a failure exit status and actionable detail without manipulating the guest.
+- **Done:** 2026-12-04, commit `4c57381`. Verified Windows execution and Linux KVM/libvirt branches with controlled fixtures. A physical Linux lab run remains part of the full release verification.
+
+### [~] P7.24 Package the offline CLI as a non-root OCI image
+
+- **Depends on:** P7.22, P7.23
+- **Deliverables:** Build a Python-only image from the verified wheel and locked runtime dependencies. Exercise recorded evidence import and report generation without network or privileged access, then stage the OCI archive in CI.
+- **Acceptance:** The runtime uses a non-root UID. A container run imports synthetic evidence and renders an HTML report with a read-only root filesystem and no external network. The build context excludes local case data.
+- **Progress:** The Containerfile, restricted build context and CI replay are implemented. Verified Bash syntax and all 25 locked Linux runtime dependency hashes on 2026-12-04. A Linux container engine or a hosted CI run is required to verify the image build and replay.
+
+### [x] P7.25 Review one finding's evidence in the dashboard
+
+- **Depends on:** P6.14
+- **Deliverables:** Link report findings to a local evidence review with adjustable timeline context and a matching JSON API response.
+- **Acceptance:** Preserve absolute timeline references, distinguish direct evidence from neighbors, show unresolved references, and keep downloaded reports portable.
+- **Done:** 2026-12-05, commit `ef7e345`. Verified HTML and JSON evidence links, opaque finding IDs, context selection, unresolved references, and rendering at desktop and narrow widths.
+
+---
+
 ## Phase 8 — Ongoing stealth, scale and hardening
 
 ### [ ] P8.1 Calibration CI
@@ -898,6 +1336,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
+- **Progress:** P6.15 adds scoped authentication to the standalone saved-run API. P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories. P8.16 adds the three seeded parser fuzz targets and an Ubuntu CI step.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
@@ -916,12 +1355,65 @@ runs/<run_id>/
 - **Goal:** A studio's catalogue of what hit them, searchable across runs.
 - **Deliverables:** `signatures/` table in the workspace SQLite index: YARA rules, byte patterns, network IOCs, each with a source run and a notes field; `/signatures` UI page with search and tag filters; `snare match <run_id>` re-runs the local signature set against a new run.
 - **Acceptance:** A YARA rule emitted from run A matches the same region in a replay of run A and in a slightly mutated run A'; the UI lists both hits.
+- **Progress:** P8.10 matches exported file and network indicators against another run's saved timeline. P8.11 adds a durable local catalogue for those exports. P8.12 exposes the catalogue and matching evidence in the dashboard.
 
 ### [ ] P8.9 Reproducible lab image
 - **Depends on:** P1.1, P8.3, P8.2
 - **Goal:** `make lab` rebuilds a fresh hardened guest from scratch.
 - **Deliverables:** `stealth/image/` Packer + Ansible pipeline: unattended Windows install, driver set, aged profile, game install hook, final snapshot named `clean`; checksum of the resulting QCOW2 recorded in `stealth/image/MANIFEST`.
 - **Acceptance:** Two independent builds from the same inputs produce QCOW2 files with the same MANIFEST (deterministic within documented non-determinism — timestamps allow-listed).
+
+---
+
+### [x] P8.10 Match exported indicators against a saved run
+
+- **Depends on:** P3.13
+- **Deliverables:** Compare the JSON indicator export of one run with the recorded file, DNS, HTTP and TLS observations of another run. Return matching values and evidence references from both sides.
+- **Acceptance:** Matching values preserve their original timeline indices and deduplicate repeated indicators. Corrupt inputs prevent partial output. The match records the exact indicator export's SHA-256.
+- **Done:** 2026-12-04, commit `4f80bca`. Verified replay across two synthetic runs, deduplication, typed schema export and corrupt input handling.
+
+### [x] P8.11 Catalogue exported indicators locally
+
+- **Depends on:** P8.10
+- **Deliverables:** Register, search and reuse indicator exports by SHA-256 in a local SQLite catalogue with source run IDs and analyst notes.
+- **Acceptance:** Repeated imports do not duplicate entries. The original export is recoverable byte for byte. Rebuilding the run index preserves the catalogue.
+- **Done:** 2026-12-04, commit `1f2ffbd`. Verified exact byte recovery, note updates, matching from the catalogue, and independence from the rebuildable run index on Python 3.11 and 3.13.
+
+### [x] P8.12 Browse the indicator catalogue and matches in the dashboard
+
+- **Depends on:** P8.11, P7.6
+- **Deliverables:** Search the saved indicator exports, select a recorded session, and display exact file and network matches with evidence links.
+- **Acceptance:** The dashboard reads the same catalogue as the CLI and preserves the selected run across pagination. Observed references link to original events, and source references remain readable when the source run is unavailable.
+- **Done:** 2026-12-04, commit `a478db9`. Verified search, pagination, and evidence links across saved sessions on Python 3.11 and 3.13 and checked both templates in the wheel.
+
+### [x] P8.13 Sign normalized run fingerprints with a local key
+
+- **Depends on:** P7.6 saved runs and transfer fingerprints
+- **Deliverables:** Sign a saved fingerprint with Cosign and verify both the signature and the transferred run against an independently trusted public key.
+- **Acceptance:** Verify offline, reject a wrong key or altered manifest, and identify changed run files separately from signature failures.
+- **Done:** 2026-12-05, commit `0e5fdbd`. Verified with Cosign 3.1.6 on Windows, using synthetic transfer data and keys. Tested wrong-key rejection, manifest byte changes, modified run files and protection against bundle overwrite.
+
+### [x] P8.14 Document trust boundaries and harden portable HTML
+
+- **Depends on:** P8.13, P6.13, P7.25
+- **Deliverables:** Record a STRIDE threat model for the current lab and offline workflow and give standalone reports a restrictive browser content policy.
+- **Acceptance:** Identify controls and remaining exposure for each boundary. Preserve HTML evidence rendering and restrict browser resource loading when opened as a local file.
+- **Done:** 2026-12-05, commit `a54565d`. Verified the STRIDE table and links, saved report tests, and a controlled script-blocking check in a file opened with Edge.
+
+### [x] P8.15 Audit locked Python dependencies in CI
+
+- **Depends on:** P7.22, P8.14
+- **Deliverables:** Audit pinned runtime and development versions against PyPI advisories on Windows and Ubuntu, including the optional MCP runtime.
+- **Acceptance:** Audit the existing lock without re-resolving project dependencies, and fail on reported vulnerabilities or collection errors.
+- **Done:** 2026-12-05, commit `348f0ca`. Executed the CI step on Windows and checked the Ubuntu marker selection against the clean audit result. Positive and negative controls verified vulnerable-version and missing-hash failures. The first hosted Ubuntu execution is pending.
+
+### [~] P8.16 Fuzz the saved evidence and profile parsers
+
+- **Depends on:** P8.14, P3.14
+- **Deliverables:** Exercise the production event, finding and YAML profile readers through seeded Atheris targets. Add a portable smoke check and a bounded Linux CI campaign.
+- **Acceptance:** Seed each target with known-good synthetic inputs, treat only expected parser rejection as benign, and fail CI on unexpected exceptions.
+- **Implemented:** 2026-12-05, commit `fa159f9`. All three positive and negative controls and 384 deterministic mutations passed on Windows with Python 3.11 and 3.13. Validated the CI YAML and Bash syntax.
+- **Verification pending:** Execute the short Atheris campaign on Linux and the 24-hour campaign required by P8.5. The local Windows host has no installed WSL distribution.
 
 ---
 

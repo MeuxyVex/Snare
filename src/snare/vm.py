@@ -7,14 +7,32 @@ from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
 import typer
 
+from snare.acquisition.dump import capture_memory_command, capture_series_command
 from snare.lab_baseline import check_baseline
+from snare.lab_lifecycle import (
+    pause_guest,
+    resume_guest,
+    revert_guest,
+    start_guest,
+    stop_guest,
+)
 from snare.lab_preflight import preflight
+from snare.lab_recording import record_reference_command
 from snare.vm_isolation import GUEST_NAME_PATTERN, check_xml
 
 app = typer.Typer(help="Prepare an offline virtual machine definition.")
 app.command("check-xml")(check_xml)
 app.command("preflight")(preflight)
+app.command("status")(preflight)
+app.command("start")(start_guest)
+app.command("stop")(stop_guest)
+app.command("pause")(pause_guest)
+app.command("resume")(resume_guest)
+app.command("revert")(revert_guest)
 app.command("check-baseline")(check_baseline)
+app.command("capture-memory")(capture_memory_command)
+app.command("capture-series")(capture_series_command)
+app.command("record-reference")(record_reference_command)
 
 
 def host_path(value: str) -> str:

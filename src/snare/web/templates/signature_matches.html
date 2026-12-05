@@ -1,0 +1,50 @@
+{% extends "runs.html" %}
+{% block title %}Indicator matches{% endblock %}
+{% block heading %}Indicator matches{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Dashboard"><a href="/signatures">← Signature catalogue</a></nav>
+  <p>Source run <code>{{ reference.run_id }}</code></p>
+  <p class="muted run-id">Export SHA-256 {{ digest | lower }}</p>
+{% endblock %}
+{% macro evidence(refs, target_run, allow_links) %}
+  {% for ref in refs[:8] %}
+    {% set index = timeline_reference_index(ref) %}
+    {% if allow_links and index is not none %}
+      <a href="/runs/{{ target_run }}/timeline?offset={{ index }}#event-{{ index }}"><code>{{ ref }}</code></a>
+    {% else %}
+      <code>{{ ref }}</code>
+    {% endif %}
+  {% endfor %}
+  {% if refs | length > 8 %}<span class="muted">+ {{ (refs | length) - 8 }} more</span>{% endif %}
+{% endmacro %}
+{% block content %}
+  {% if runs %}
+    <form class="jump" method="get" action="/signatures/{{ digest }}">
+      <label>Saved run
+        <select name="run_id" required>
+          <option value="" disabled{% if not run_id %} selected{% endif %}>Select a run</option>
+          {% for run in runs %}
+            <option value="{{ run.run_id }}"{% if run.run_id == run_id %} selected{% endif %}>{{ run.run_id }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">Find matches</button>
+    </form>
+  {% else %}
+    <p>No saved runs available to search.</p>
+  {% endif %}
+  {% if matches is not none %}
+    <p class="muted">{{ total }} matching {{ "indicator" if total == 1 else "indicators" }}</p>
+    {% include "pagination.html" %}
+    {% for match in matches %}
+      <article class="panel record">
+        <h2>{{ match.kind | replace("_", " ") | title }} · <code>{{ match.value }}</code></h2>
+        <p class="links">Source evidence {{ evidence(match.reference_evidence, reference.run_id, reference_available) }}</p>
+        <p class="links">Observed evidence {{ evidence(match.observed_evidence, run_id, true) }}</p>
+      </article>
+    {% else %}
+      <p>{{ "No matches on this page." if total else "No indicators matched this saved run." }}</p>
+    {% endfor %}
+    {% include "pagination.html" %}
+  {% endif %}
+{% endblock %}

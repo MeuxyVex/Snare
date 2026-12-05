@@ -58,6 +58,20 @@ virsh -c qemu:///system list --all
 
 Expected: `/dev/kvm available`, successful hardware virtualization and KVM access checks, and a domain list without a connection or permission error. Optional capabilities can produce warnings on some hosts.
 
+Once `snare.toml` is in place, check the lab as the user who will run Snare:
+
+```sh
+uv run --locked snare doctor --mode lab --config snare.toml
+```
+
+The command reports visible virtualization flags, access to `/dev/kvm`,
+IOMMU group availability, and a read-only connection to local libvirt.
+Missing external analysis tools and IOMMU groups appear as warnings.
+Exit status 1 indicates a required check failed. Use `--format json` for
+structured results. Use `snare vm preflight` separately to verify the
+guest and snapshot. [KVM API](https://docs.kernel.org/virt/kvm/api.html) ·
+[virsh reference](https://www.libvirt.org/manpages/virsh.html)
+
 ## 4. Install a Windows guest with no network adapter
 
 Open Virtual Machine Manager (`virt-manager`) and select the local system QEMU/KVM connection. Create a VM from a legitimate Windows ISO. Before starting the installation, enable **Customize configuration before install**. Use these choices:
@@ -176,6 +190,9 @@ virsh -c qemu:///system snapshot-list snare-windows --name --inactive
 
 Expected: the create command reports that `clean` was created, and the inactive snapshot list contains `clean`. See the [virsh snapshot command reference](https://www.libvirt.org/manpages/virsh.html#snapshot-create-as).
 
+Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in
+`snare.toml`. Use [snare.example.toml](../snare.example.toml) as a starting point.
+
 To verify restoration, boot the VM and create a disposable file in the guest:
 
 ```powershell
@@ -186,16 +203,19 @@ Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"
 Expected: `True`. Shut down the guest normally. Reverting discards the VM disk changes since the snapshot. Use this only on the dedicated lab VM and keep any data you need outside the guest first.
 
 ```sh
-virsh -c qemu:///system domstate snare-windows
-# Continue only after the previous command reports "shut off".
-virsh -c qemu:///system snapshot-revert snare-windows clean
-virsh -c qemu:///system snapshot-current snare-windows --name
-virsh -c qemu:///system start snare-windows
+uv run --locked snare vm status --config snare.toml --check-layout
+# Continue after status reports "shut off" and the checks pass.
+uv run --locked snare vm revert --config snare.toml --discard-changes
+uv run --locked snare vm start --config snare.toml
 ```
 
-Expected: `clean` is current and the guest boots. Inside the guest, run `Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"`. Expected: `False`. Shut the guest down again. Record the host OS, `virsh --version`, guest edition, and the results of the checks in your local lab notes.
-
-Use `qemu:///system`, `snare-windows`, and `clean` for the matching settings in [snare.example.toml](../snare.example.toml). Set the actual network bridge when host-side network controls are available.
+Expected: the revert reports `clean` as the current snapshot and `shut off` as
+the guest state. It checks that libvirt lists the snapshot as internal and
+powered off. After the guest boots, run
+`Test-Path -LiteralPath "$env:PUBLIC\snare-restore-check.txt"` inside it.
+Expected: `False`. Shut the guest down again. Record the host OS,
+`virsh --version`, guest edition, and the results of the checks in your local
+lab notes. [libvirt snapshot restore](https://www.libvirt.org/manpages/virsh.html#snapshot-revert)
 
 On the Linux lab host, check the registered VM and baseline snapshot:
 
@@ -224,6 +244,107 @@ The XML check validates the layout only. It does not read the disk image or
 verify that the guest can actually restore. The
 [libvirt snapshot format](https://libvirt.org/formatsnapshot.html) documents
 the fields used by the check.
+
+## Capture guest memory on demand
+
+On the Linux lab host, use Snare to start or stop the configured disconnected
+guest after creating its clean snapshot:
+
+```sh
+uv run --locked snare vm status --config snare.toml --check-layout
+uv run --locked snare vm start --config snare.toml
+uv run --locked snare vm pause --config snare.toml
+uv run --locked snare vm resume --config snare.toml
+uv run --locked snare vm stop --config snare.toml --timeout 90
+```
+
+`start` checks the saved guest and baseline, starts the VM paused, then
+checks the active definition before letting it run. If the active definition
+fails validation, review the paused guest in libvirt. Review any managed save
+image before attempting to start the guest. `pause` and `resume` check the
+guest definition and confirm the new state. `stop` sends a graceful ACPI
+shutdown request and waits for libvirt to report `shut off`. If the request
+times out, check the guest state and its power-button settings before retrying.
+[libvirt start](https://www.libvirt.org/manpages/virsh.html#start) ·
+[libvirt shutdown](https://www.libvirt.org/manpages/virsh.html#shutdown)
+
+On the Linux lab host, start the disposable offline guest and capture to an
+existing local directory with space for the guest memory and permission to
+write through libvirt. Use a fresh filename on a filesystem that supports
+hard links.
+
+```sh
+uv run --locked snare vm capture-memory /path/to/lab/reference.elf --config snare.toml
+```
+
+Snare checks the saved and active guest definitions and baseline snapshot
+against the offline policy, then captures by the verified domain UUID.
+Libvirt can pause the guest during the memory-only dump. Snare checks for
+the running state before publishing the ELF file. The JSON result includes
+`requested_at`, which you can use as the capture timestamp in the recorded
+comparison manifest, and `duration_seconds`, the total dump command time.
+Measure guest downtime separately during lab validation. If the capture fails
+or times out, check the running state and libvirt job before retrying.
+[libvirt dump command](https://www.libvirt.org/manpages/virsh.html#dump)
+
+Verify that Volatility can read the saved Windows kernel before extracting
+inventories. The check uses already available local Windows symbols and
+prints the Windows version and CPU architecture as JSON:
+
+```sh
+uv run --locked snare memory check-dump /path/to/lab/reference.elf --config snare.toml
+```
+
+A successful run confirms that the
+[`windows.info` plugin](https://volatility3.readthedocs.io/en/v2.28.0/volatility3.plugins.windows.info.html)
+can read the required kernel fields. Record the output alongside the capture.
+
+To compare two dumps while the lab guest is disconnected, follow the
+[memory-only comparison procedure](recorded-workflow.md#compare-two-snapshots-from-a-disconnected-guest).
+It requires Volatility and local Windows symbols on the analysis host.
+
+### Collect recurring memory snapshots
+
+```sh
+uv run --locked snare vm capture-series /path/to/lab/series --count 3 --interval 60 \
+    --config snare.toml > /path/to/lab/series-events.jsonl
+```
+
+Choose a new output directory with capacity for all dumps. The first capture
+starts immediately. Snare waits the requested interval after committing a
+completed dump and receipt, then rechecks the guest and its UUID before
+capturing again. This interval excludes the dump time.
+
+The directory contains numbered `capture-0001.elf` and `capture-0001.json`
+pairs. Pass two of these directories to
+[`runs prepare-memory-recording`](recorded-workflow.md#compare-two-capture-series)
+to compare the full series, or pass two JSON receipts for a single pair. The stream
+on standard output contains `vm.capture_memory` events that can be included
+as [lifecycle evidence](recorded-workflow.md#include-vm-lifecycle-events).
+If a capture fails, the series stops and keeps the completed pairs. Check
+the guest state and libvirt job before starting another series.
+
+### Record a reference session with automatic shutdown
+
+With the prepared guest shut off, run:
+
+```sh
+uv run --locked snare vm record-reference /path/to/lab/reference --config snare.toml \
+    --count 2 --warmup 60 --interval 30
+```
+
+The session starts the verified offline guest from its current disk state,
+waits the requested warm-up, captures the memory series, and requests ACPI
+shutdown. Use the separate baseline restore procedure before starting if
+you need a fresh snapshot state. Set the warm-up long enough for Windows and
+your reference workload to be ready.
+
+Use the resulting directory as the reference for
+`runs prepare-memory-recording`. Pass its `events.jsonl` with
+`--reference-events` and pass the observed event log with
+`--observed-events` to include the start, capture, and shutdown evidence.
+If collection stops early, completed artifacts remain available. Check the
+guest state before another session if Snare reports a shutdown failure.
 
 ## Import existing network logs
 

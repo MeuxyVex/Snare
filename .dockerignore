@@ -1,0 +1,5 @@
+**
+!Containerfile
+!dist/
+!dist/snare-*.whl
+!dist/runtime-requirements.txt

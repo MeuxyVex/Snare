@@ -1,11 +1,14 @@
 from pathlib import Path
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
 from snare.acquisition.file_hashes import file_hash_events
+from snare.acquisition.pe_inspections import pe_inspection_event
 from snare.event_io import read_events
 from snare.file_inventory import FilePage
 from snare.models import Event
+from snare.pe import CodeViewIdentity, PeIdentity, PeImage, PeSection
 from snare.runs import load_run, save_run
 from snare.web.dashboard import create_dashboard
 
@@ -15,6 +18,32 @@ FIXTURES = Path(__file__).parent / "fixtures" / "memory"
 def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) -> None:
     run_metadata = load_run(FIXTURES / "recorded-run.json")
     captured = run_metadata.started_at
+    pe = PeImage(
+        image=PeIdentity(
+            sha256="c" * 64, format="PE32+", machine=0x8664, entry_point_rva=4096
+        ),
+        sections=[
+            PeSection(
+                name=".text",
+                name_hex="2e74657874",
+                rva=4096,
+                virtual_size=100,
+                raw_offset=512,
+                raw_size=512,
+                characteristics=0x60000020,
+                executable=True,
+                raw_sha256="e" * 64,
+            )
+        ],
+        size_bytes=4096,
+        codeview=[CodeViewIdentity(guid=UUID(int=42), age=2)],
+    )
+    export = tmp_path / "inspection.json"
+    export.write_text(pe.model_dump_json(), encoding="utf-8")
+    inspection = pe_inspection_event(export, "C:/Demo/Assets.dll", captured)
+    broken = inspection.model_copy(
+        update={"data": {**inspection.data, "sha256": "a" * 64, "sections": []}}
+    )
     recordings = [
         Event(
             source="process",
@@ -36,6 +65,8 @@ def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) ->
             },
         ),
         *file_hash_events(FIXTURES / "file-hashes-observed.json", captured),
+        inspection,
+        broken,
     ]
     directory = save_run(tmp_path, run_metadata, recordings, [])
     api = f"/api/v1/runs/{directory.name}/files"
@@ -52,10 +83,30 @@ def test_file_inventory_links_module_paths_to_static_evidence(tmp_path: Path) ->
 
         detail = client.get(f"/runs/{directory.name}/processes/0")
         assert f'href="{browser}?path=C%3A/DEMO/Assets.dll"' in detail.text
+        assert f'href="{browser}?kind=pe&amp;path=C%3A/DEMO/Assets.dll"' in detail.text
         files = client.get(browser, params={"path": "C:/DEMO/Assets.dll"})
         assert files.status_code == 200
         assert f"/runs/{directory.name}/timeline?offset=2#event-2" in files.text
         assert "Extra.dll" not in files.text
+
+        pe_route = f"/runs/{directory.name}/timeline/6/pe"
+        search = {"kind": "pe", "path": r"C:\DEMO\assets.dll", "q": "c" * 16}
+        pe_rows = FilePage.model_validate(client.get(api, params=search).json())
+        assert [item.index for item in pe_rows.items] == [6]
+        assert f'href="{pe_route}"' in client.get(browser, params=search).text
+        assert (
+            f'href="{pe_route}"' in client.get(f"/runs/{directory.name}/timeline").text
+        )
+        matches = client.get(f"/runs/{directory.name}/timeline/2/file-matches")
+        assert f'href="{pe_route}"' in matches.text
+        sections = client.get(pe_route)
+        assert sections.status_code == 200
+        assert "CodeView GUID" in sections.text and "PDB age 2" in sections.text
+        assert "<code>.text</code>" in sections.text and "e" * 64 in sections.text
+        assert f"/runs/{directory.name}/timeline?offset=6#event-6" in sections.text
+        assert client.get(f"/runs/{directory.name}/timeline/7/pe").status_code == 422
+        assert client.get(f"/runs/{directory.name}/timeline/2/pe").status_code == 404
+        assert client.get(f"/runs/{directory.name}/timeline/99/pe").status_code == 404
     assert list(read_events(directory / "timeline.jsonl")) == recordings
 
 

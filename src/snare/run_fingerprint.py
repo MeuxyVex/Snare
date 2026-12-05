@@ -73,6 +73,16 @@ def _changes(
     )
 
 
+def compare_fingerprint(run: Path, expected: RunFingerprint) -> FingerprintChanges:
+    requested = run.absolute()
+    if expected.run_id != requested.name:
+        raise ValueError("The fingerprint belongs to a different run ID.")
+    directory = local_run_directory(
+        requested.parent.resolve(), requested.name, ARTIFACTS
+    )
+    return _changes(expected, _digests(directory))
+
+
 def fingerprint_command(
     run: Annotated[Path, typer.Argument(exists=True, file_okay=False)],
     against: Annotated[
@@ -84,11 +94,11 @@ def fingerprint_command(
 ) -> None:
     """Print SHA-256 fingerprints or compare a transferred run with its manifest."""
     try:
-        requested = run.absolute()
-        directory = local_run_directory(
-            requested.parent.resolve(), requested.name, ARTIFACTS
-        )
         if against is None:
+            requested = run.absolute()
+            directory = local_run_directory(
+                requested.parent.resolve(), requested.name, ARTIFACTS
+            )
             metadata_path = directory / "metadata.json"
             if not metadata_path.is_file():
                 raise ValueError("metadata.json must be a regular file.")
@@ -101,9 +111,7 @@ def fingerprint_command(
         expected = RunFingerprint.model_validate_json(
             against.read_bytes().removeprefix(BOM_UTF8)
         )
-        if expected.run_id != requested.name:
-            raise ValueError("The fingerprint belongs to a different run ID.")
-        result = _changes(expected, _digests(directory))
+        result = compare_fingerprint(run, expected)
     except (OSError, RuntimeError, ValueError) as error:
         typer.echo(f"Unable to fingerprint run: {error}", err=True)
         raise typer.Exit(1) from error
