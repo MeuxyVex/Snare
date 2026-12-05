@@ -620,6 +620,7 @@ runs/<run_id>/
 - **Goal:** Humans annotate the timeline live.
 - **Deliverables:** `POST /api/runs/<id>/marker` + CLI `snare marker add <run_id> "<text>"`; markers persisted to `markers.jsonl` and merged into the timeline with `source=analyst`.
 - **Acceptance:** A marker added mid-run appears in the timeline and the report, at the right position.
+- **Progress:** P3.8 stores annotations for saved events. P6.16 exposes the same operation through the authenticated API and preserves the recorded timeline. Live-session markers remain open.
 
 ### [ ] P3.6 YARA and IOC export
 - **Depends on:** P2.6, P2.5
@@ -1012,7 +1013,7 @@ runs/<run_id>/
 - **Goal:** Programmatic access to every run artifact.
 - **Deliverables:** FastAPI app under `src/snare/web/api.py`; endpoints: `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/timeline`, `GET /runs/{id}/findings`, `GET /runs/{id}/pcap`, `GET /runs/{id}/dumps/{t_ms}`, `POST /runs/{id}/marker`, `POST /analyze`, `GET /schemas/finding/v1`. OpenAPI published at `/openapi.json`; token auth from `snare.toml`.
 - **Acceptance:** `schemathesis run` against `/openapi.json` passes; curl examples in `docs/api.md` execute cleanly.
-- **Progress:** P6.15 publishes OpenAPI and authenticates the saved-run JSON routes in a standalone loopback service. The live actions, raw artifact endpoints and main configuration integration remain open.
+- **Progress:** P6.15 publishes OpenAPI and authenticates the saved-run JSON routes in a standalone loopback service. P6.16 adds the scoped marker action for recorded events. The live actions, raw artifact endpoints and main configuration integration remain open.
 
 ### [ ] P6.4 MCP server (read-only by default)
 - **Depends on:** P6.3, P6.2
@@ -1103,6 +1104,13 @@ runs/<run_id>/
 - **Deliverables:** Add a local API-only service that verifies bearer tokens against stored digests and scopes access to run metadata and evidence.
 - **Acceptance:** Reject invalid tokens, deny missing scopes, protect every saved-run route, and publish the standalone service's JSON contract.
 - **Done:** 2026-12-05, commit `3b7f1d5`. Checked authentication on every saved-run route and verified OpenAPI and bearer authentication over loopback with the standalone CLI.
+
+### [x] P6.16 Annotate saved events through the scoped API
+
+- **Depends on:** P3.8, P6.15
+- **Deliverables:** Provide an opt-in write scope and a marker route for an existing event index. Store annotations using the same mechanism as the CLI.
+- **Acceptance:** Prevent changes by read-only clients. Show a persisted note in the report without rewriting evidence. Repeating an identical request saves one note, and overlapping writers receive a conflict response.
+- **Done:** 2026-12-05, commit `324217d`. Tested scoped access, replay of a duplicate request, conflict handling, unchanged evidence files and escaped report rendering on Python 3.11 and 3.13.
 
 ---
 
