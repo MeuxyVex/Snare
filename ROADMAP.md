@@ -1312,7 +1312,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
-- **Progress:** P8.13 verifies locally signed manifests for normalized saved artifacts after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts resource loading in portable HTML.
+- **Progress:** P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
@@ -1375,6 +1375,13 @@ runs/<run_id>/
 - **Deliverables:** Record a STRIDE threat model for the current lab and offline workflow and give standalone reports a restrictive browser content policy.
 - **Acceptance:** Identify controls and remaining exposure for each boundary. Preserve HTML evidence rendering and restrict browser resource loading when opened as a local file.
 - **Done:** 2026-12-05, commit `a54565d`. Verified the STRIDE table and links, saved report tests, and a controlled script-blocking check in a file opened with Edge.
+
+### [x] P8.15 Audit locked Python dependencies in CI
+
+- **Depends on:** P7.22, P8.14
+- **Deliverables:** Audit pinned runtime and development versions against PyPI advisories on Windows and Ubuntu, including the optional MCP runtime.
+- **Acceptance:** Audit the existing lock without re-resolving project dependencies, and fail on reported vulnerabilities or collection errors.
+- **Done:** 2026-12-05, commit `348f0ca`. Executed the CI step on Windows and checked the Ubuntu marker selection against the clean audit result. Positive and negative controls verified vulnerable-version and missing-hash failures. The first hosted Ubuntu execution is pending.
 
 ---
 
