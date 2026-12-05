@@ -994,6 +994,7 @@ runs/<run_id>/
 - **Goal:** Turn a finding into a paragraph a developer can act on.
 - **Deliverables:** `src/snare/report/explain.py`: for a given finding, assemble a prompt pack (finding JSON, nearby timeline window, disassembly window, decompiled C if available, matched profile rule) and render it via a local model backend (`llama-cpp-python`) or the MCP client; output a Markdown block stored at `report/explain/<finding_id>.md`. No telemetry; model path configurable; works fully offline.
 - **Acceptance:** On the demo, each expected finding produces an explanation that mentions the function/data name, the hook/access kind and the mapped behaviour.
+- **Progress:** P6.14 exports the saved finding, its evidence and nearby timeline rows, plus optional matching profile rules. It supports review through the CLI and MCP.
 
 ### [x] P6.6 Compare recorded PE version metadata
 - **Depends on:** P2.17
@@ -1056,6 +1057,13 @@ runs/<run_id>/
 - **Deliverables:** Serve saved runs, findings and timeline pages through local MCP stdio using the validated saved-run readers.
 - **Acceptance:** An MCP client can follow a finding's evidence reference to the matching timeline row. Reads are scoped to the configured run root, preserve indices, and require no server-side changes to archived files.
 - **Done:** 2026-12-04, commit `485b599`. Official SDK client followed synthetic finding evidence over stdio and verified filtered pagination, input rejection and unchanged run files, including from an installed wheel.
+
+### [x] P6.14 Export a finding's saved evidence and context
+
+- **Depends on:** P6.13, P3.15
+- **Deliverables:** Assemble a structured evidence bundle for a selected finding, with timeline references, nearby rows and optional local profile matches. Expose it through the CLI and read-only MCP.
+- **Acceptance:** Preserve exact event indices, distinguish evidence from neighboring rows, report unresolved timeline references and export an offline Markdown review of the bundle.
+- **Done:** 2026-12-05, commit `14d32f2`. Verified a synthetic saved run from CLI and MCP, exact and overlapping evidence windows, unresolved references, optional profile matches, and a lossless Markdown export.
 
 ---
 
