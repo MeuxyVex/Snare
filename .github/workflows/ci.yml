@@ -32,6 +32,16 @@ jobs:
       - run: uv run --locked mypy --strict
       - run: uv run --locked snare schema diff v1 current
       - run: uv run --locked pytest
+      - name: Check parser fuzz seeds
+        run: uv run --locked python fuzz/run.py --smoke
+      - name: Run coverage-guided parser fuzz checks
+        if: runner.os == 'Linux' && matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          for target in events findings profile; do
+            uv run --locked --with atheris==3.1.0 python fuzz/run.py "$target" \
+              -max_total_time=15 -timeout=10 -artifact_prefix="$RUNNER_TEMP/"
+          done
       - name: Audit locked Python dependencies
         if: matrix.python-version == '3.13'
         shell: pwsh

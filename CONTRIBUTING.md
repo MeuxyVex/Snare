@@ -18,6 +18,41 @@ license keys, and credentials out of the repository. Follow the
 [roadmap's lab safety rules](ROADMAP.md#1-hard-rules-never-break-these)
 when working on features that handle samples.
 
+## Fuzz saved evidence parsers
+
+Run the portable seed and mutation checks on Windows or Linux:
+
+```sh
+uv run --locked python fuzz/run.py --smoke
+```
+
+For the [Atheris](https://github.com/google/atheris) campaign on Linux with
+Python 3.13, run the three targets in separate processes. This example runs
+each target for 24 hours in parallel and leaves the generated artifacts in a
+dedicated temporary directory:
+
+```bash
+work="$(mktemp -d)"
+pids=()
+for target in events findings profile; do
+  uv run --locked --python 3.13 --with atheris==3.1.0 python fuzz/run.py "$target" \
+    -max_total_time=86400 -timeout=10 -artifact_prefix="$work/$target-" \
+    > "$work/$target.log" 2>&1 &
+  pids+=("$!")
+done
+failed=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || failed=1
+done
+printf '%s\n' "$work"
+exit "$failed"
+```
+
+Each target starts from an existing synthetic fixture and calls the production
+reader. The harness treats documented input rejection as a normal outcome
+and lets other exceptions fail the run. Keep generated corpora and failures
+outside the checkout. The Ubuntu CI job exercises each target in a short campaign.
+
 ## Build the Python distributions
 
 Use an empty output directory so the checker can identify the exact pair:
