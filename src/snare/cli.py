@@ -23,6 +23,7 @@ from snare.prepare_recording import prepare_memory_recording
 from snare.profiles import app as profile_app
 from snare.profiles.symbols import resolve_command as resolve_symbols_command
 from snare.recording import import_recording
+from snare.report.explain import explain_command
 from snare.report.html import app as report_app
 from snare.report.indicators import export_run_indicators
 from snare.run_fingerprint import fingerprint_command
@@ -63,6 +64,7 @@ app.add_typer(mcp_app, name="mcp")
 app.add_typer(memory_app, name="memory")
 app.add_typer(network_app, name="network")
 app.add_typer(profile_app, name="profile")
+report_app.command("explain")(explain_command)
 app.add_typer(report_app, name="report")
 runs_app.command("import-recording")(import_recording)
 runs_app.command("prepare-memory-recording")(prepare_memory_recording)

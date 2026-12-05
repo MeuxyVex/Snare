@@ -9,6 +9,7 @@ from snare.cli import app
 from snare.event_io import TimelinePage, read_events
 from snare.mcp.server import ResultPage
 from snare.models import Finding, Run
+from snare.report.explain import FindingContext
 
 FIXTURE = Path(__file__).parent / "fixtures" / "recorded-session.toml"
 
@@ -45,6 +46,7 @@ def test_mcp_stdio_follows_saved_finding_evidence_without_writing(
                 "get_run",
                 "list_findings",
                 "read_timeline",
+                "explain_finding",
             }
             for tool in tools:
                 assert tool.annotations is not None
@@ -79,6 +81,20 @@ def test_mcp_stdio_follows_saved_finding_evidence_without_writing(
             assert not timeline.is_error
             (row,) = TimelinePage.model_validate(timeline.structured_content).items
             assert row.index == index and row.event == expected_events[index]
+
+            summary = await client.call_tool(
+                "explain_finding",
+                {"run_id": run.run_id, "finding_id": finding.id, "radius": 0},
+            )
+            assert not summary.is_error
+            context = FindingContext.model_validate(summary.structured_content)
+            assert context.finding == finding and context.supplied_profile is None
+            assert any(
+                item.index == index
+                and item.event == row.event
+                and reference in item.evidence_references
+                for item in context.timeline
+            )
 
             filtered = await client.call_tool(
                 "read_timeline",

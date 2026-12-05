@@ -730,6 +730,27 @@ generates a temporary capture and checks the DNS, HTTP, file and connection
 events produced by `snare network import-pcap`. Linux CI uses the official
 Zeek container with networking disabled during replay.
 
+## Review a saved finding's evidence
+
+Copy the finding ID from the report or `findings.json` and choose the saved run:
+
+```powershell
+uv run --locked snare report explain "runs/<run_id>" "<finding_id>"
+uv run --locked snare report explain "runs/<run_id>" "<finding_id>" --radius 3 --format markdown
+```
+
+The review includes the recorded finding and events near its linked timeline
+rows. Direct evidence retains the original references, and context rows keep
+their absolute indices. Unresolved timeline references and references to
+other artifacts are listed separately. The command reads the saved metadata,
+findings and timeline and prints the review to standard output.
+
+Use `--profile profile.yaml` to evaluate a local profile against the saved
+finding. The result preserves the saved behaviour label and reports which
+rules in the supplied profile match, in profile order. Use the
+[`explain_finding` MCP tool](saved-run-api.md#read-saved-results-through-mcp)
+to read the same saved evidence through a local client.
+
 ## Export observed network indicators
 
 Replace `runs/<run_id>` with the saved directory printed by

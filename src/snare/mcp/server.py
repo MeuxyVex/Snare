@@ -14,6 +14,13 @@ from pydantic import Field
 from snare import __version__
 from snare.event_io import TimelineFilter, TimelinePage, filter_timeline_page
 from snare.models import RUN_ID_PATTERN, Artifact, EventSource, Finding, Run
+from snare.report.explain import (
+    DEFAULT_CONTEXT_RADIUS,
+    ContextRadius,
+    FindingContext,
+    FindingId,
+    finding_context,
+)
 from snare.runs import list_runs as read_saved_runs
 from snare.runs import load_findings, open_local_run
 
@@ -99,5 +106,15 @@ def saved_run_server(runs_dir: Path) -> MCPServer[None]:
                 TimelineFilter(source=source or "", kind=kind),
             )
             return page
+
+    @server.tool(annotations=READ_ONLY)
+    def explain_finding(
+        run_id: RunId,
+        finding_id: FindingId,
+        radius: ContextRadius = DEFAULT_CONTEXT_RADIUS,
+    ) -> FindingContext:
+        """Read a finding with linked timeline evidence and neighboring rows."""
+        with _read_artifacts():
+            return finding_context(root, run_id, finding_id, radius=radius)
 
     return server

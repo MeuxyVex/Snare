@@ -106,9 +106,17 @@ to read.
 | `get_run` | Validated metadata for a run ID |
 | `list_findings` | Findings in saved order, including their evidence references |
 | `read_timeline` | Timeline rows with absolute indices and optional source and kind filters |
+| `explain_finding` | One finding, its linked timeline rows and nearby context, using `run_id`, `finding_id` and optional `radius` |
 
 Pageable tools return `items` and `next_offset`. Pass that offset back with
 the same filters to continue. Page sizes range from 1 to 100, with a default
 of 25. For evidence `timeline#42`, call `read_timeline` with the same run ID,
 `offset: 42` and `limit: 1`. The tool returns saved structured evidence and
 leaves the run files intact.
+
+To prepare one finding for review, pass its ID to `explain_finding`. The
+default radius is two rows on either side of each linked event. Set it to
+zero for linked events only. Rows with a populated `evidence_references` list
+are direct evidence. See the
+[offline CLI review and profile matching](recorded-workflow.md#review-a-saved-findings-evidence)
+for Markdown export and optional rule evaluation.
