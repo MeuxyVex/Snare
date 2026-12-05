@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from snare.cli import app
@@ -236,7 +237,7 @@ def test_restore_only_targets_the_configured_internal_baseline(
     assert len(mutation) == int(mutated)
     if diagnostic:
         assert result.exit_code != 0 and not result.stdout
-        assert diagnostic in result.stderr
+        assert diagnostic in unstyle(result.stderr)
         if scenario == "no-authorization":
             assert not calls
     else:

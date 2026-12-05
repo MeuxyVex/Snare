@@ -5,6 +5,7 @@ from shutil import copyfile
 from typing import Literal
 
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from snare.cli import app
@@ -347,7 +348,7 @@ def test_suricata_replay_rejects_invalid_inputs(
         args.extend(["--suricata-rules", str(rules)])
     result = CliRunner().invoke(app, args, env={"NO_COLOR": "1", "COLUMNS": "120"})
     assert result.exit_code != 0
-    assert diagnostic in result.stderr
+    assert diagnostic in unstyle(result.stderr)
 
 
 @pytest.mark.parametrize("change", ["none", "rules", "during-replay"])
