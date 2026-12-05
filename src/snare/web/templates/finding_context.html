@@ -1,0 +1,63 @@
+{% extends "runs.html" %}
+{% set run = result.run %}
+{% set finding = result.finding %}
+{% block title %}Finding evidence{% endblock %}
+{% block heading %}Finding evidence{% endblock %}
+{% block intro %}
+  <nav class="links" aria-label="Run">
+    <a href="/runs/{{ run.run_id }}">← Run report</a>
+    <a href="/api/v1/runs/{{ run.run_id }}/finding-context?{{ {'finding_id': finding.id, 'radius': result.context_radius} | urlencode }}">JSON</a>
+    {% for row in result.timeline if row.evidence_references %}
+      {% if loop.first %}<a href="#review-event-{{ row.index }}">Jump to linked evidence</a>{% endif %}
+    {% endfor %}
+  </nav>
+  <article class="panel record">
+    <h2>{{ finding.type }}</h2>
+    <p class="muted">{{ finding.id }} · {{ finding.severity | title }} · {{ finding.first_seen.isoformat() }}</p>
+    {% if finding.behaviour %}<p>Recorded behaviour <code>{{ finding.behaviour }}</code></p>{% endif %}
+    <details>
+      <summary>Finding details</summary>
+      <pre><code>{{ finding.model_dump(mode="json") | tojson(indent=2) }}</code></pre>
+    </details>
+  </article>
+{% endblock %}
+{% block content %}
+  <form class="jump" method="get" action="/runs/{{ run.run_id }}/finding-context">
+    <input type="hidden" name="finding_id" value="{{ finding.id }}">
+    <label>Rows around each evidence event
+      <input type="number" name="radius" min="0" max="{{ max_radius }}" step="1" value="{{ result.context_radius }}" required>
+    </label>
+    <button type="submit">Update context</button>
+  </form>
+  <section aria-labelledby="review-timeline">
+    <h2 id="review-timeline">Timeline</h2>
+    {% for row in result.timeline %}
+      <article class="panel record" id="review-event-{{ row.index }}">
+        <h3 style="margin: 0; font-size: 1rem"><a href="/runs/{{ run.run_id }}/timeline?offset={{ row.index }}#event-{{ row.index }}">#{{ row.index }} · {{ row.event.kind }}</a></h3>
+        {% if row.evidence_references %}
+          <p><strong>Linked evidence</strong> <code>{{ row.evidence_references | join(', ') }}</code></p>
+        {% else %}
+          <p class="muted">Nearby event</p>
+        {% endif %}
+        <p class="muted">{{ row.event.wall_time.isoformat() }}</p>
+        <details>
+          <summary>Event data</summary>
+          <pre><code>{{ row.event.data | tojson(indent=2) }}</code></pre>
+        </details>
+      </article>
+    {% else %}
+      <p class="muted">No linked timeline events are available.</p>
+    {% endfor %}
+  </section>
+  {% for label, references in [
+    ("Unresolved timeline references", result.unresolved_timeline_references),
+    ("Other evidence references", result.other_evidence_references)
+  ] %}
+    {% if references %}
+      <section class="panel record">
+        <h2>{{ label }}</h2>
+        {% for ref in references %}<p><code>{{ ref }}</code></p>{% endfor %}
+      </section>
+    {% endif %}
+  {% endfor %}
+{% endblock %}

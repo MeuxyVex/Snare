@@ -83,6 +83,9 @@
               <td><code>{{ finding.target | tojson }}</code></td>
               <td>{% if finding.destination is not none %}<code>{{ finding.destination | tojson }}</code>{% else %}—{% endif %}</td>
               <td>
+                {% if show_dashboard_link and run %}
+                  <a href="/runs/{{ run.run_id }}/finding-context?{{ {'finding_id': finding.id} | urlencode }}">Review evidence</a>
+                {% endif %}
                 {% if finding.evidence %}
                   <ul>
                   {% for ref in finding.evidence %}

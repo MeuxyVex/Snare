@@ -732,7 +732,12 @@ Zeek container with networking disabled during replay.
 
 ## Review a saved finding's evidence
 
-Copy the finding ID from the report or `findings.json` and choose the saved run:
+In the dashboard report, select **Review evidence** beside a finding. Use
+**Rows around each evidence event** to adjust its context, select a row to
+open it in the timeline, or choose **JSON** for the structured review.
+
+For the command line, copy the finding ID from the report or `findings.json`
+and choose the saved run:
 
 ```powershell
 uv run --locked snare report explain "runs/<run_id>" "<finding_id>"

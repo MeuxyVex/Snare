@@ -9,6 +9,7 @@ dashboard. Use `--runs-dir` or `--port` to change the directory or port.
 | `/api/v1/runs` | Saved run metadata, newest first |
 | `/api/v1/runs/{run_id}` | Metadata for one saved run |
 | `/api/v1/runs/{run_id}/findings` | The run's findings and their evidence references |
+| `/api/v1/runs/{run_id}/finding-context?finding_id={id}&radius=2` | One finding, nearby timeline rows, and unresolved references |
 | `/api/v1/runs/{run_id}/indicators` | [Observed network indicators](recorded-workflow.md#export-observed-network-indicators) with their timeline references |
 | `/api/v1/runs/{run_id}/verification` | Run file counts and a report of duplicate finding IDs or unresolved evidence |
 | `/api/v1/runs/{run_id}/processes?q=demo&offset=0&limit=100` | Recorded process observations and their available parent and memory evidence indices |

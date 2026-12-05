@@ -324,6 +324,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
   - [x] Browse saved runs, findings and timeline evidence through [local read-only MCP](./docs/saved-run-api.md#read-saved-results-through-mcp).
   - [x] Export a finding's evidence, neighboring timeline rows and optional profile matches for review.
+  - [x] Open a finding's evidence review from the dashboard and retrieve it through the local JSON API.
   - [x] Compare exported guest file hashes and link changes to their static observations.
   - [x] Inspect PE section metadata and compare executable sections of two on-disk images.
   - [x] Resolve module-relative addresses using symbol ranges recorded for an exact PE revision.

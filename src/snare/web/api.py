@@ -24,8 +24,10 @@ from snare.process_inventory import (
     process_page,
     range_thread_starts,
 )
+from snare.report.explain import DEFAULT_CONTEXT_RADIUS, FindingContext, finding_context
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
+from snare.web.finding_query import ContextRadiusQuery, FindingIdQuery
 from snare.web.timeline_filters import TimelineFilterQuery
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
@@ -73,6 +75,20 @@ def saved_run_api(root: Path) -> APIRouter:
         with _read_artifacts():
             directory, _ = open_run(run_id, "findings.json")
             return load_findings(directory / "findings.json")
+
+    @router.get("/{run_id}/finding-context")
+    def context(
+        run_id: str,
+        finding_id: FindingIdQuery,
+        radius: ContextRadiusQuery = DEFAULT_CONTEXT_RADIUS,
+    ) -> FindingContext:
+        with _read_artifacts():
+            try:
+                return finding_context(root, run_id, finding_id, radius=radius)
+            except FileNotFoundError as error:
+                raise HTTPException(
+                    404, detail="Saved run or finding not found.", headers=CACHE_HEADERS
+                ) from error
 
     @router.get("/{run_id}/indicators")
     def indicators(run_id: str) -> IndicatorExport:

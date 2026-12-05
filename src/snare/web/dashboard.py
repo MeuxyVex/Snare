@@ -43,6 +43,11 @@ from snare.process_inventory import (
     process_page,
     range_thread_starts,
 )
+from snare.report.explain import (
+    DEFAULT_CONTEXT_RADIUS,
+    MAX_CONTEXT_RADIUS,
+    finding_context,
+)
 from snare.report.html import render_saved_run
 from snare.report.indicators import RunIndicators
 from snare.run_verification import verify_saved_run
@@ -60,6 +65,7 @@ from snare.signature_catalog import (
     load_catalog_export,
 )
 from snare.web.api import saved_run_api
+from snare.web.finding_query import ContextRadiusQuery, FindingIdQuery
 from snare.web.timeline_filters import TimelineFilterQuery, filter_query
 from snare.web.timeline_summary import TimelineSummary, summarize_timeline
 
@@ -197,6 +203,23 @@ def create_dashboard(runs_dir: Path, *, catalog: Path = DEFAULT_CATALOG) -> Fast
     @app.get("/runs/{run_id}/report.html", response_class=HTMLResponse)
     def download_report(run_id: str) -> HTMLResponse:
         return saved_report(run_id, attachment=True)
+
+    @app.get("/runs/{run_id}/finding-context", response_class=HTMLResponse)
+    def review_finding(
+        run_id: str,
+        finding_id: FindingIdQuery,
+        radius: ContextRadiusQuery = DEFAULT_CONTEXT_RADIUS,
+    ) -> HTMLResponse:
+        try:
+            result = finding_context(root, run_id, finding_id, radius=radius)
+        except FileNotFoundError:
+            return message("Run or finding not found.", 404)
+        except (OSError, RuntimeError, ValueError):
+            return message("Could not read the saved finding context.", 422)
+        page = TEMPLATES.get_template("finding_context.html").render(
+            result=result, max_radius=MAX_CONTEXT_RADIUS
+        )
+        return HTMLResponse(page, headers=HEADERS)
 
     @app.get("/runs/{run_id}/verification", response_class=HTMLResponse)
     def verification(run_id: str) -> HTMLResponse:
