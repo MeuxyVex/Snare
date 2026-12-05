@@ -1312,7 +1312,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
-- **Progress:** P8.13 verifies locally signed manifests for the normalized saved run artifacts after transfer.
+- **Progress:** P8.13 verifies locally signed manifests for normalized saved artifacts after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts resource loading in portable HTML.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
@@ -1368,6 +1368,13 @@ runs/<run_id>/
 - **Deliverables:** Sign a saved fingerprint with Cosign and verify both the signature and the transferred run against an independently trusted public key.
 - **Acceptance:** Verify offline, reject a wrong key or altered manifest, and identify changed run files separately from signature failures.
 - **Done:** 2026-12-05, commit `0e5fdbd`. Verified with Cosign 3.1.6 on Windows, using synthetic transfer data and keys. Tested wrong-key rejection, manifest byte changes, modified run files and protection against bundle overwrite.
+
+### [x] P8.14 Document trust boundaries and harden portable HTML
+
+- **Depends on:** P8.13, P6.13, P7.25
+- **Deliverables:** Record a STRIDE threat model for the current lab and offline workflow and give standalone reports a restrictive browser content policy.
+- **Acceptance:** Identify controls and remaining exposure for each boundary. Preserve HTML evidence rendering and restrict browser resource loading when opened as a local file.
+- **Done:** 2026-12-05, commit `a54565d`. Verified the STRIDE table and links, saved report tests, and a controlled script-blocking check in a file opened with Edge.
 
 ---
 
