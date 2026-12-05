@@ -1,4 +1,4 @@
-"""Read saved runs through the local dashboard's JSON API."""
+"""Serve saved runs through the local JSON API."""
 
 import sys
 from collections.abc import Iterator
@@ -8,11 +8,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi import Path as UrlPath
+from pydantic import Field, field_validator
 
 from snare.event_io import TimelinePage, filter_timeline_page, read_events
 from snare.file_correlation import FileMatches, matching_file_evidence
 from snare.file_inventory import FileKind, FilePage, file_page
-from snare.models import Finding, Run
+from snare.markers import MarkerWriteConflict, add_marker, marker_for_event
+from snare.models import Artifact, Finding, Marker, Run
 from snare.network.correlation import NetworkRelations, related_network_events
 from snare.network.indicators import IndicatorExport, collect_indicators
 from snare.process_inventory import (
@@ -33,6 +35,18 @@ from snare.web.timeline_filters import TimelineFilterQuery
 
 CACHE_HEADERS = {"Cache-Control": "no-store"}
 MAX_PAGE_SIZE = 500
+
+
+class MarkerRequest(Artifact):
+    event_index: Annotated[int, Field(strict=True, ge=0, le=sys.maxsize - 1)]
+    text: Annotated[str, Field(min_length=1, max_length=4096)]
+
+    @field_validator("text")
+    @classmethod
+    def require_note(cls, text: str) -> str:
+        if not text.strip():
+            raise ValueError("The note must contain text.")
+        return text
 
 
 def _no_store(response: Response) -> None:
@@ -237,4 +251,34 @@ def saved_run_api(root: Path, *, tokens: ApiTokenFile | None = None) -> APIRoute
 
     router.include_router(metadata, prefix="/api/v1/runs")
     router.include_router(evidence, prefix="/api/v1/runs")
+    if tokens is not None:
+
+        @router.post(
+            "/api/v1/runs/{run_id}/marker",
+            dependencies=[
+                Depends(tokens.require("runs:read", "evidence:read", "markers:write"))
+            ],
+        )
+        def annotate(run_id: str, note: MarkerRequest) -> Marker:
+            with _read_artifacts():
+                directory, _ = open_run(run_id, "timeline.jsonl")
+                marker = marker_for_event(
+                    directory / "timeline.jsonl", note.event_index, note.text
+                )
+            if marker is None:
+                raise HTTPException(
+                    404, "Timeline event not found.", headers=CACHE_HEADERS
+                )
+            try:
+                add_marker(directory / "markers.jsonl", marker, deduplicate=True)
+            except MarkerWriteConflict as error:
+                raise HTTPException(
+                    409, "Marker changes are locked.", headers=CACHE_HEADERS
+                ) from error
+            except (OSError, RuntimeError, ValueError) as error:
+                raise HTTPException(
+                    422, "Could not save the marker.", headers=CACHE_HEADERS
+                ) from error
+            return marker
+
     return router

@@ -13,7 +13,7 @@ from pydantic import Field, model_validator
 
 from snare.models import Artifact
 
-Scope = Literal["runs:read", "evidence:read"]
+Scope = Literal["runs:read", "evidence:read", "markers:write"]
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 MAX_TOKEN_FILE_BYTES = 64 * 1024
 BEARER = HTTPBearer(auto_error=False, scheme_name="SnareToken")

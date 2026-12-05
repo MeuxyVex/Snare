@@ -129,6 +129,39 @@ a valid token but insufficient scope return HTTP 403. The OpenAPI contract at
 `/openapi.json` is public on loopback and describes request and response shapes.
 Restrict access to the saved-run directory separately with OS permissions.
 
+### Annotate a saved event
+
+Add `markers:write` alongside `runs:read` and `evidence:read` for a client
+that can add notes. Use `POST /api/v1/runs/{run_id}/marker` on the
+authenticated service. The dashboard's listener has no marker write route.
+Pass the zero-based index from the saved timeline and up to 4096 characters of
+note text. Snare uses the saved event's timestamps and returns the marker as
+JSON.
+
+```powershell
+$runId = "20260101-120000-baseline-0123abcd" # Replace with a saved run ID
+$note = @{ event_index = 0; text = "Reviewed this observation." } | ConvertTo-Json
+$request = @{
+    Uri = "$api/api/v1/runs/$runId/marker"
+    Method = "Post"
+    ContentType = "application/json"
+    Headers = @{ Authorization = "Bearer $($credential.token)" }
+    Body = $note
+}
+Invoke-RestMethod @request
+```
+
+HTTP 200 returns the saved marker, including when the same timestamps and text
+are already present. HTTP 404 signals a missing run or event. HTTP 409 signals
+that another writer holds the lock and the client can retry after the writer
+finishes. HTTP 422 signals an invalid note or a saved file that could not be
+read or updated.
+
+Notes appear in the saved run's HTML report and annotated CLI timeline.
+Evidence indices still refer to the original recorded events. Adding a note
+changes the run fingerprint because it covers `markers.jsonl`. Generate and
+sign a fresh fingerprint if you want to transfer the annotated version.
+
 ## Read saved results through MCP
 
 Configure a local MCP client to launch Snare as a stdio subprocess. From a

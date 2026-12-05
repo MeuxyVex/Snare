@@ -8,6 +8,8 @@ from typer.testing import CliRunner
 
 from snare.cli import app
 from snare.event_io import read_events
+from snare.markers import read_markers
+from snare.models import Marker
 from snare.runs import load_findings, load_run, save_run
 from snare.web.api_service import create_api
 from snare.web.api_tokens import ApiTokenFile, load_api_tokens
@@ -60,6 +62,9 @@ def test_standalone_api_protects_every_saved_run_route(tmp_path: Path) -> None:
         assert f"{API}/{{run_id}}/timeline" in paths
         for path, methods in paths.items():
             assert path.startswith(API)
+            if path == f"{API}/{{run_id}}/marker":
+                assert methods["post"]["security"] == [{"SnareToken": []}]
+                continue
             assert methods["get"]["security"] == [{"SnareToken": []}]
             url = path.format(run_id=directory.name, index=0)
             denied = client.get(url)
@@ -87,6 +92,86 @@ def test_standalone_api_protects_every_saved_run_route(tmp_path: Path) -> None:
         invalid = client.get(API, headers={"Authorization": f"Bearer {'C' * 43}"})
         assert invalid.status_code == 401
         assert 'error="invalid_token"' in invalid.headers["www-authenticate"]
+
+
+def test_api_marker_updates_only_notes_and_handles_retries(tmp_path: Path) -> None:
+    directory = _save(tmp_path)
+    protected = ["metadata.json", "timeline.jsonl", "findings.json"]
+    original = {name: (directory / name).read_bytes() for name in protected}
+    selected = list(read_events(directory / "timeline.jsonl"))[1]
+    read_token, write_token = "R" * 43, "W" * 43
+    tokens = ApiTokenFile.model_validate(
+        {
+            "tokens": [
+                {
+                    "sha256": sha256(read_token.encode()).hexdigest(),
+                    "scopes": ["runs:read", "evidence:read"],
+                },
+                {
+                    "sha256": sha256(write_token.encode()).hexdigest(),
+                    "scopes": ["runs:read", "evidence:read", "markers:write"],
+                },
+            ]
+        }
+    )
+    url = f"{API}/{directory.name}/marker"
+    note = {"event_index": 1, "text": "Reviewed <script> evidence."}
+    headers = {"Authorization": f"Bearer {write_token}"}
+    path = directory / "markers.jsonl"
+    with TestClient(
+        create_api(tmp_path, tokens), base_url="http://127.0.0.1"
+    ) as client:
+        assert client.post(url, json=note).status_code == 401
+        denied = client.post(
+            url, json=note, headers={"Authorization": f"Bearer {read_token}"}
+        )
+        assert denied.status_code == 403
+        assert "markers:write" in denied.headers["www-authenticate"]
+        assert (
+            client.post(
+                url, json={**note, "event_index": 1000}, headers=headers
+            ).status_code
+            == 404
+        )
+        for payload in (
+            {**note, "text": "  "},
+            {**note, "text": "A" * 4097},
+            {**note, "event_index": True},
+            {**note, "t_ns": 0},
+        ):
+            assert client.post(url, json=payload, headers=headers).status_code == 422
+        assert not path.exists()
+
+        lock = directory / ".markers.lock"
+        lock.touch()
+        locked = client.post(url, json=note, headers=headers)
+        assert locked.status_code == 409
+        assert lock.exists()
+        assert not path.exists()
+        lock.unlink()
+
+        saved = client.post(url, json=note, headers=headers)
+        retry = client.post(url, json=note, headers=headers)
+        assert saved.status_code == retry.status_code == 200
+        assert saved.headers["cache-control"] == "no-store"
+        (marker,) = read_markers(path)
+        assert marker.t_ns == selected.t_ns
+        assert marker.wall_time == selected.wall_time
+        assert saved.json() == retry.json() == marker.model_dump(mode="json")
+        assert marker == Marker(
+            t_ns=selected.t_ns,
+            wall_time=selected.wall_time,
+            text="Reviewed <script> evidence.",
+        )
+
+    assert {name: (directory / name).read_bytes() for name in protected} == original
+    with TestClient(
+        create_dashboard(tmp_path), base_url="http://127.0.0.1"
+    ) as dashboard:
+        assert dashboard.post(url, json=note, headers=headers).status_code == 404
+        rendered = dashboard.get(f"/runs/{directory.name}/report.html")
+        assert rendered.status_code == 200
+        assert "Reviewed &lt;script&gt; evidence." in rendered.text
 
 
 def test_api_token_cli_loads_digests_and_hides_invalid_configuration(
