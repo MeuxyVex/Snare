@@ -1336,7 +1336,7 @@ runs/<run_id>/
 - **Goal:** The host surface is as small as the guest contains it.
 - **Deliverables:** Threat model in `docs/threat-model.md` (STRIDE on each component); API auth via per-token scopes; signed run manifests (`metadata.sig` with `cosign`); `fuzz/` targets for the finding/event parsers and the profile loader (`atheris` / `cargo-fuzz`); `cargo audit` and `pip-audit` in CI; every external tool invocation uses explicit allow-lists for paths and argv.
 - **Acceptance:** A one-day fuzzing run on each parser finds no new crashes; `cargo audit` and `pip-audit` clean on main.
-- **Progress:** P6.15 adds scoped authentication to the standalone saved-run API. P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories.
+- **Progress:** P6.15 adds scoped authentication to the standalone saved-run API. P8.13 verifies signed manifests after transfer. P8.14 documents [the current threat model](docs/threat-model.md) and restricts portable HTML. P8.15 audits locked Python dependencies against public advisories. P8.16 adds the three seeded parser fuzz targets and an Ubuntu CI step.
 
 ### [ ] P8.6 Engine integrations (Unity, Unreal, Godot)
 - **Depends on:** P3.2, P3.1
@@ -1406,6 +1406,14 @@ runs/<run_id>/
 - **Deliverables:** Audit pinned runtime and development versions against PyPI advisories on Windows and Ubuntu, including the optional MCP runtime.
 - **Acceptance:** Audit the existing lock without re-resolving project dependencies, and fail on reported vulnerabilities or collection errors.
 - **Done:** 2026-12-05, commit `348f0ca`. Executed the CI step on Windows and checked the Ubuntu marker selection against the clean audit result. Positive and negative controls verified vulnerable-version and missing-hash failures. The first hosted Ubuntu execution is pending.
+
+### [~] P8.16 Fuzz the saved evidence and profile parsers
+
+- **Depends on:** P8.14, P3.14
+- **Deliverables:** Exercise the production event, finding and YAML profile readers through seeded Atheris targets. Add a portable smoke check and a bounded Linux CI campaign.
+- **Acceptance:** Seed each target with known-good synthetic inputs, treat only expected parser rejection as benign, and fail CI on unexpected exceptions.
+- **Implemented:** 2026-12-05, commit `fa159f9`. All three positive and negative controls and 384 deterministic mutations passed on Windows with Python 3.11 and 3.13. Validated the CI YAML and Bash syntax.
+- **Verification pending:** Execute the short Atheris campaign on Linux and the 24-hour campaign required by P8.5. The local Windows host has no installed WSL distribution.
 
 ---
 
