@@ -752,6 +752,7 @@ runs/<run_id>/
 - **Deliverables:** `src/snare/network/zeek.py`: run Zeek offline against `network/capture.pcapng`, parse `conn.log`, `dns.log`, `http.log`, `ssl.log`, `files.log` into Events (`source=network`); emit findings for suspicious uploads (`network.suspicious_upload`: outbound bytes > 1 MB to a non-CDN destination within 60 s of process start).
 - **Acceptance:** Sample PCAPs in `tests/fixtures/network/` produce the recorded Events; the upload rule matches the staged fixture, not the baseline browsing fixture.
 - **Progress:** Imports cover connection, DNS, HTTP, TLS and file logs. P4.16 links file observations to their recorded connections. The Linux CI replay in P4.21 is ready for its first run.
+- **Upload context:** P4.23 links nearby recorded process starts from an upload finding's evidence review.
 
 ### [~] P4.3 Suricata integration
 - **Depends on:** P4.2
@@ -909,6 +910,13 @@ runs/<run_id>/
 - **Deliverables:** Add a bounded flow table with endpoints, direction, transport, recorded byte counts and links to evidence.
 - **Acceptance:** Inbound and unknown-direction flows remain visible, zero and unavailable counts are distinct, and a complete TCP or UDP tuple links to a usable conversation filter.
 - **Done:** 2026-12-04, commit `084601c`. Verified reports from synthetic recordings, IPv6 and incomplete tuples, measured zeros, truncation and evidence anchors, and report rendering at desktop and narrow widths.
+
+### [x] P4.23 Review process starts near recorded outbound uploads
+
+- **Depends on:** P4.9, P6.14, P7.25
+- **Deliverables:** Add process start times and original snapshot references to the evidence review for an outbound upload finding.
+- **Acceptance:** Use recorded time within a 60-second window, preserve a bounded list of candidates, and identify the result as timing context.
+- **Done:** 2026-12-05, commit `45e0fc4`. Verified the inclusive window, repeated snapshots, known exits, PID reuse, bounded results and the dashboard and JSON review on a synthetic recording.
 
 ---
 
