@@ -775,6 +775,7 @@ runs/<run_id>/
 - **Deliverables:** `src/snare/network/suricata.py`: run Suricata offline with ET Open rules (vendored path configurable); parse `eve.json` alerts into Events; findings `network.suricata_alert` with signature id and classification.
 - **Acceptance:** A canned PCAP containing a benign EICAR-over-HTTP flow triggers at least one alert in the Event stream.
 - **Progress:** P4.10 implements offline replay and EVE import. Suricata 8.0.8 replayed generated positive and negative UDP captures against a local test rule. The CI workflow runs this integration test on Ubuntu with the distribution package.
+- **HTTP replay:** P4.24 verifies the published ET Open IDS test signature on a generated TCP/HTTP capture and verifies the absence of alerts in the control capture.
 - **Verification pending:** Replay the EICAR-over-HTTP capture with the selected ET Open ruleset.
 
 ### [ ] P4.4 TLS fingerprints and decryption
@@ -932,6 +933,13 @@ runs/<run_id>/
 - **Deliverables:** Add process start times and original snapshot references to the evidence review for an outbound upload finding.
 - **Acceptance:** Use recorded time within a 60-second window, preserve a bounded list of candidates, and identify the result as timing context.
 - **Done:** 2026-12-05, commit `45e0fc4`. Verified the inclusive window, repeated snapshots, known exits, PID reuse, bounded results and the dashboard and JSON review on a synthetic recording.
+
+### [x] P4.24 Verify Suricata replay with the ET Open test signature
+
+- **Depends on:** P4.10, P4.15
+- **Deliverables:** Replay a generated TCP/HTTP capture with the original ET Open IDS test rule SID 2100498.
+- **Acceptance:** Normalize the expected signature and packet reference on a matching response, and produce no alert for a control response.
+- **Done:** 2026-12-05, commit `995598d`. Suricata 8.0.8 normalized SID 2100498 with the correct Community ID and reported frame 9. TShark confirmed that this frame and the HTTP response at frame 7 are in the same TCP stream.
 
 ---
 
