@@ -250,9 +250,11 @@ snare/
 ## Roadmap
 
 **Current stage · Working offline prototype.** You can try the full recorded
-workflow on Windows without a VM. It combines process, module, PE version, and
-network observations into one timeline and produces a saved report with linked
-evidence. The local dashboard can open those reports and compare saved runs.
+workflow on Windows without a VM. It combines recorded process, memory, PE and
+network observations into a timeline and generates an HTML report with linked
+evidence. The local dashboard compares saved runs. The standalone API provides
+scoped access to evidence and analyst notes, and the read-only MCP server exposes
+saved results to local clients.
 
 The checks below mark the parts that are implemented. A phase stays open until
 its remaining work is done. See [ROADMAP.md](./ROADMAP.md) for the detailed
@@ -353,13 +355,16 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [x] Compare saved file fingerprints across runs and open the original evidence on each side.
   - [x] Find matching SHA-256 observations across Zeek and the guest file inventory in a saved run.
   - [x] Export JSON schemas for the local API and import preview on demand.
-  - [ ] Add the MCP server and Ghidra integration.
-- [ ] **Ongoing · Lab hardening** · The calibration suite and hardening work are still planned.
+  - [ ] Extend MCP beyond the saved-result tools and integrate Ghidra for authorized offline analysis.
+- [ ] **Ongoing · Lab hardening**
+  - [x] Configure CI to audit locked Python dependencies on Windows and Ubuntu.
+  - [x] Add portable parser checks for saved events, findings and YAML profiles.
+  - [ ] Complete the Linux coverage-guided fuzzing campaign and validate containment on the dedicated lab host.
 
-**Next milestone.** Record a benign reference session on a dedicated Linux
-host, verify that the `clean` snapshot restores correctly, and compare two
-dumps with the memory-only workflow. Validate host-side network capture on
-the isolated lab network when it is available.
+**Next milestone.** Confirm the Linux test suite and the short Atheris campaigns,
+then record a benign reference session on a dedicated libvirt host. Verify
+restoration of the `clean` snapshot, compare two memory captures, and check
+host-side packet capture on the isolated lab network.
 
 ---
 
