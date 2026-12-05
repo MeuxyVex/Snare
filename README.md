@@ -323,6 +323,7 @@ milestones and [the walkthrough](./docs/recorded-workflow.md) to try the prototy
   - [ ] Add live VMI, EPT memory watches, and deeper kernel driver analysis.
 - [ ] **Phase 5 · AI and deep static analysis**
   - [x] Read metadata, findings, and paginated timeline evidence through the [local JSON API](./docs/saved-run-api.md).
+  - [x] Serve saved runs through a [standalone loopback API with scoped tokens](./docs/saved-run-api.md#serve-the-api-with-scoped-tokens).
   - [x] Browse saved runs, findings and timeline evidence through [local read-only MCP](./docs/saved-run-api.md#read-saved-results-through-mcp).
   - [x] Export a finding's evidence, neighboring timeline rows and optional profile matches for review.
   - [x] Open a finding's evidence review from the dashboard and retrieve it through the local JSON API.

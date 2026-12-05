@@ -27,6 +27,7 @@ from snare.process_inventory import (
 from snare.report.explain import DEFAULT_CONTEXT_RADIUS, FindingContext, finding_context
 from snare.run_verification import RunVerification, verify_saved_run
 from snare.runs import list_runs, load_findings, open_local_run
+from snare.web.api_tokens import ApiTokenFile
 from snare.web.finding_query import ContextRadiusQuery, FindingIdQuery
 from snare.web.timeline_filters import TimelineFilterQuery
 
@@ -48,8 +49,16 @@ def _read_artifacts() -> Iterator[None]:
         ) from error
 
 
-def saved_run_api(root: Path) -> APIRouter:
-    router = APIRouter(prefix="/api/v1/runs", dependencies=[Depends(_no_store)])
+def saved_run_api(root: Path, *, tokens: ApiTokenFile | None = None) -> APIRouter:
+    router = APIRouter(dependencies=[Depends(_no_store)])
+    metadata = APIRouter(
+        dependencies=[Depends(tokens.require("runs:read"))] if tokens else []
+    )
+    evidence = APIRouter(
+        dependencies=[Depends(tokens.require("runs:read", "evidence:read"))]
+        if tokens
+        else []
+    )
 
     def open_run(run_id: str, *artifacts: str) -> tuple[Path, Run]:
         try:
@@ -59,24 +68,24 @@ def saved_run_api(root: Path) -> APIRouter:
                 404, detail="Saved run not found.", headers=CACHE_HEADERS
             ) from error
 
-    @router.get("")
+    @metadata.get("")
     def runs() -> list[Run]:
         with _read_artifacts():
             return list_runs(root)
 
-    @router.get("/{run_id}")
+    @metadata.get("/{run_id}")
     def run(run_id: str) -> Run:
         with _read_artifacts():
             _, metadata = open_run(run_id)
             return metadata
 
-    @router.get("/{run_id}/findings")
+    @evidence.get("/{run_id}/findings")
     def findings(run_id: str) -> list[Finding]:
         with _read_artifacts():
             directory, _ = open_run(run_id, "findings.json")
             return load_findings(directory / "findings.json")
 
-    @router.get("/{run_id}/finding-context")
+    @evidence.get("/{run_id}/finding-context")
     def context(
         run_id: str,
         finding_id: FindingIdQuery,
@@ -90,19 +99,19 @@ def saved_run_api(root: Path) -> APIRouter:
                     404, detail="Saved run or finding not found.", headers=CACHE_HEADERS
                 ) from error
 
-    @router.get("/{run_id}/indicators")
+    @evidence.get("/{run_id}/indicators")
     def indicators(run_id: str) -> IndicatorExport:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl")
             return collect_indicators(run_id, read_events(directory / "timeline.jsonl"))
 
-    @router.get("/{run_id}/verification")
+    @evidence.get("/{run_id}/verification")
     def verification(run_id: str) -> RunVerification:
         with _read_artifacts():
             directory, _ = open_run(run_id, "timeline.jsonl", "findings.json")
             return verify_saved_run(directory, run_id)
 
-    @router.get("/{run_id}/processes")
+    @evidence.get("/{run_id}/processes")
     def processes(
         run_id: str,
         q: Annotated[str, Query(max_length=128)] = "",
@@ -118,7 +127,7 @@ def saved_run_api(root: Path) -> APIRouter:
                 limit=limit,
             )
 
-    @router.get("/{run_id}/files")
+    @evidence.get("/{run_id}/files")
     def files(
         run_id: str,
         q: Annotated[str, Query(max_length=256)] = "",
@@ -138,7 +147,7 @@ def saved_run_api(root: Path) -> APIRouter:
                 limit=limit,
             )
 
-    @router.get("/{run_id}/timeline")
+    @evidence.get("/{run_id}/timeline")
     def timeline(
         run_id: str,
         filters: TimelineFilterQuery,
@@ -152,7 +161,7 @@ def saved_run_api(root: Path) -> APIRouter:
             )
             return page
 
-    @router.get("/{run_id}/processes/{index}")
+    @evidence.get("/{run_id}/processes/{index}")
     def process_observations(
         run_id: str,
         index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
@@ -175,7 +184,7 @@ def saved_run_api(root: Path) -> APIRouter:
             )
         return details
 
-    @router.get("/{run_id}/timeline/{index}/related")
+    @evidence.get("/{run_id}/timeline/{index}/related")
     def relations(
         run_id: str, index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 1)]
     ) -> NetworkRelations:
@@ -188,7 +197,7 @@ def saved_run_api(root: Path) -> APIRouter:
             )
         return result
 
-    @router.get("/{run_id}/timeline/{index}/file-matches")
+    @evidence.get("/{run_id}/timeline/{index}/file-matches")
     def file_matches(
         run_id: str,
         index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
@@ -208,7 +217,7 @@ def saved_run_api(root: Path) -> APIRouter:
             )
         return result
 
-    @router.get("/{run_id}/timeline/{index}/thread-starts")
+    @evidence.get("/{run_id}/timeline/{index}/thread-starts")
     def range_threads(
         run_id: str,
         index: Annotated[int, UrlPath(ge=0, le=sys.maxsize - 2)],
@@ -226,4 +235,6 @@ def saved_run_api(root: Path) -> APIRouter:
             )
         return result
 
+    router.include_router(metadata, prefix="/api/v1/runs")
+    router.include_router(evidence, prefix="/api/v1/runs")
     return router

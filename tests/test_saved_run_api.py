@@ -1,10 +1,16 @@
+import json
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from typer.testing import CliRunner
 
+from snare.cli import app
 from snare.event_io import read_events
 from snare.runs import load_findings, load_run, save_run
+from snare.web.api_service import create_api
+from snare.web.api_tokens import ApiTokenFile, load_api_tokens
 from snare.web.dashboard import create_dashboard
 
 FIXTURE = Path(__file__).parent / "fixtures" / "detectors" / "v1"
@@ -18,6 +24,91 @@ def _save(root: Path) -> Path:
         read_events(FIXTURE / "observed.jsonl"),
         load_findings(FIXTURE / "expected-findings.json"),
     )
+
+
+def test_standalone_api_protects_every_saved_run_route(tmp_path: Path) -> None:
+    directory = _save(tmp_path)
+    metadata_token, evidence_token = "A" * 43, "B" * 43
+    tokens = ApiTokenFile.model_validate(
+        {
+            "tokens": [
+                {
+                    "sha256": sha256(metadata_token.encode()).hexdigest(),
+                    "scopes": ["runs:read"],
+                },
+                {
+                    "sha256": sha256(evidence_token.encode()).hexdigest(),
+                    "scopes": ["runs:read", "evidence:read"],
+                },
+            ]
+        }
+    )
+    metadata = {"Authorization": f"Bearer {metadata_token}"}
+    evidence = {"Authorization": f"Bearer {evidence_token}"}
+    with TestClient(
+        create_api(tmp_path, tokens), base_url="http://127.0.0.1"
+    ) as client:
+        assert client.get("/").status_code == 404
+        assert (
+            client.get(API, headers={**evidence, "Host": "outside.example"}).status_code
+            == 400
+        )
+        schema = client.get("/openapi.json")
+        assert schema.status_code == 200
+        paths = schema.json()["paths"]
+        assert API in paths
+        assert f"{API}/{{run_id}}/timeline" in paths
+        for path, methods in paths.items():
+            assert path.startswith(API)
+            assert methods["get"]["security"] == [{"SnareToken": []}]
+            url = path.format(run_id=directory.name, index=0)
+            denied = client.get(url)
+            assert denied.status_code == 401
+            assert denied.headers["cache-control"] == "no-store"
+            assert denied.headers["www-authenticate"] == 'Bearer realm="Snare"'
+            result = client.get(url, headers=metadata)
+            is_metadata = path in {API, f"{API}/{{run_id}}"}
+            assert result.status_code == (200 if is_metadata else 403)
+            assert result.headers["cache-control"] == "no-store"
+            if not is_metadata:
+                assert (
+                    'scope="runs:read evidence:read"'
+                    in result.headers["www-authenticate"]
+                )
+
+        url = f"{API}/{directory.name}"
+        assert client.get(f"{url}/findings", headers=evidence).json()
+        assert client.get(f"{url}/timeline", headers=evidence).json()["items"]
+        assert (
+            client.get(API, params={"access_token": evidence_token}).status_code == 401
+        )
+        duplicate = client.get(API, headers=list(evidence.items()) * 2)
+        assert duplicate.status_code == 401
+        invalid = client.get(API, headers={"Authorization": f"Bearer {'C' * 43}"})
+        assert invalid.status_code == 401
+        assert 'error="invalid_token"' in invalid.headers["www-authenticate"]
+
+
+def test_api_token_cli_loads_digests_and_hides_invalid_configuration(
+    tmp_path: Path,
+) -> None:
+    runner = CliRunner()
+    issued = runner.invoke(app, ["api", "generate-token"])
+    assert issued.exit_code == 0
+    credential = json.loads(issued.stdout)
+    assert len(credential["token"]) == 43
+    assert credential["sha256"] == sha256(credential["token"].encode()).hexdigest()
+    path = tmp_path / "tokens.toml"
+    entry = f'[[tokens]]\nsha256 = "{credential["sha256"]}"\nscopes = ["runs:read"]\n'
+    path.write_text(entry, encoding="utf-8")
+    assert load_api_tokens(path).tokens[0].scopes == frozenset({"runs:read"})
+    for invalid in (entry * 2, entry.replace("runs:read", credential["token"])):
+        path.write_text(invalid, encoding="utf-8")
+        result = runner.invoke(app, ["api", "serve", "--tokens", str(path)])
+        assert result.exit_code == 1
+        assert "Unable to load the token configuration" in result.output
+        assert credential["token"] not in result.output
+        assert credential["sha256"] not in result.output
 
 
 def test_api_resolves_saved_finding_evidence(tmp_path: Path) -> None:

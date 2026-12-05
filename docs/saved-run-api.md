@@ -81,6 +81,54 @@ uv run --locked snare schema export --kind timeline-page --kind process-page --k
 
 The default export continues to provide the event, finding, and profile
 schemas.
+
+## Serve the API with scoped tokens
+
+Use the standalone API to require authentication for HTTP access to saved runs.
+Launch only this service for the directory you want to protect. The dashboard
+has its own local listener and grants access to its runs to same-host clients.
+
+Generate one token per client. In PowerShell, capture the command output
+so the token stays available to your client without printing it:
+
+```powershell
+$credential = uv run --locked snare api generate-token | ConvertFrom-Json
+$credential.sha256
+```
+
+Put the displayed digest in an operator-controlled TOML file outside the
+checkout. Give the plaintext token to the client through its secret store.
+
+```toml
+[[tokens]]
+sha256 = "<paste the 64 lowercase hex digits here>"
+scopes = ["runs:read", "evidence:read"]
+```
+
+Use only `runs:read` for a client that needs the list and details of runs.
+The two scopes together also grant access to findings, timeline rows and all
+other evidence routes in the table above. Add a `[[tokens]]` entry for each
+client. To revoke or change access, edit the file and restart the service.
+
+```powershell
+uv run --locked snare api serve --tokens "$env:USERPROFILE/snare-api-tokens.toml" --runs-dir runs
+```
+
+The service binds to `127.0.0.1:8766` by default. To test it, run this
+in the PowerShell session where you saved `$credential`:
+
+```powershell
+$api = "http://127.0.0.1:8766"
+Invoke-RestMethod "$api/api/v1/runs" -Headers @{
+    Authorization = "Bearer $($credential.token)"
+}
+```
+
+Requests with missing or invalid credentials return HTTP 401. Requests with
+a valid token but insufficient scope return HTTP 403. The OpenAPI contract at
+`/openapi.json` is public on loopback and describes request and response shapes.
+Restrict access to the saved-run directory separately with OS permissions.
+
 ## Read saved results through MCP
 
 Configure a local MCP client to launch Snare as a stdio subprocess. From a

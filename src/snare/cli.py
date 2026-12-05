@@ -35,6 +35,7 @@ from snare.schema import app as schema_app
 from snare.signature_catalog import app as signature_app
 from snare.timeline import app as timeline_app
 from snare.vm import app as vm_app
+from snare.web.api_service import app as api_app
 from snare.web.dashboard import serve_dashboard
 
 
@@ -60,6 +61,7 @@ def root(
 
 app = typer.Typer(add_completion=False)
 app.callback(invoke_without_command=True)(root)
+app.add_typer(api_app, name="api")
 app.add_typer(config_app, name="config")
 app.add_typer(marker_app, name="marker")
 app.add_typer(mcp_app, name="mcp")
